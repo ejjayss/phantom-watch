@@ -50,7 +50,7 @@ sealed interface SettingItem {
     ) : SettingItem
 }
 
-enum class SettingsAction { ClearHistory, Updates, Licences, Privacy, ReportProblem, GetPhantom }
+enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom }
 
 data class SettingCategory(
     val id: String,
@@ -257,6 +257,12 @@ fun settingsCatalog(
                 value = version,
             ),
             SettingItem.Action(
+                SettingsAction.WhatsNew,
+                Res.string.you_about_whats_new,
+                Res.drawable.ic_whats_new,
+                Res.string.you_about_whats_new_note,
+            ),
+            SettingItem.Action(
                 SettingsAction.Updates,
                 if (update != null) Res.string.you_about_update_now else Res.string.you_about_updates,
                 Res.drawable.ic_row_refresh,
@@ -267,7 +273,7 @@ fun settingsCatalog(
             SettingItem.Action(
                 SettingsAction.Licences,
                 Res.string.you_about_licences,
-                Res.drawable.ic_row_document,
+                Res.drawable.ic_source_code,
                 Res.string.you_about_licences_note,
             ),
         ),

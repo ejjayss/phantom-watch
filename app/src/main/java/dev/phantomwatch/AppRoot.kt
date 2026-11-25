@@ -78,6 +78,8 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Resume
 import dev.phantomwatch.data.Downloads
 import dev.phantomwatch.data.Stream
+import dev.phantomwatch.data.WhatsNewEntry
+import dev.phantomwatch.data.WhatsNews
 import dev.phantomwatch.player.PhantomDownload
 import dev.phantomwatch.player.Pip
 import dev.phantomwatch.player.PlayerUi
@@ -101,6 +103,8 @@ import dev.phantomwatch.ui.settings.SettingsAction
 import dev.phantomwatch.ui.settings.SettingsData
 import dev.phantomwatch.ui.settings.SettingsScreen
 import dev.phantomwatch.ui.HomeScreen
+import dev.phantomwatch.ui.WhatsNewDialog
+import dev.phantomwatch.ui.WhatsNewScreen
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -162,6 +166,17 @@ internal fun AppRoot() {
     var updateStage by remember { mutableStateOf(0) }
     var settingsCategory by remember { mutableStateOf<String?>(null) }
     var showInstallDialog by remember { mutableStateOf(false) }
+    var whatsNewEntries by remember { mutableStateOf(emptyList<WhatsNewEntry>()) }
+    var whatsNew by remember { mutableStateOf<WhatsNewEntry?>(null) }
+    var whatsNewList by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val entries = withContext(Dispatchers.IO) { WhatsNews.load(context) }
+        whatsNewEntries = entries
+        if (BuildConfig.DEBUG || WhatsNews.shouldShow(context, entries)) whatsNew = entries.firstOrNull()
+    }
+    LaunchedEffect(whatsNew) {
+        if (whatsNew != null) WhatsNews.markSeen(context)
+    }
     LaunchedEffect(Unit) {
         val fresh = withContext(Dispatchers.IO) { UpdateChecker.refresh(context) }
         update = fresh?.takeIf { it.code > UpdateChecker.installedCode(context) }
@@ -200,6 +215,22 @@ internal fun AppRoot() {
         if (ask.kind != "tv") browse.openTitle = null
         screen = Route.Player(t.title, null, t, ask.season, ask.episode, Route.Home)
     }
+    AnimatedContent(
+        targetState = whatsNewList,
+        transitionSpec = {
+            val forward = targetState > initialState
+            val enter = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { if (forward) it / 20 else -it / 20 }
+            val exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { if (forward) -it / 24 else it / 24 }
+            enter togetherWith exit
+        },
+        label = "whatsnew",
+    ) { showWhatsNew ->
+        if (showWhatsNew) {
+            WhatsNewScreen(whatsNewEntries) {
+                settingsCategory = "about"
+                whatsNewList = false
+            }
+        } else {
     Box(Modifier.fillMaxSize()) {
         val tabBackdrop = rememberLayerBackdrop()
         LaunchedEffect(screen) {
@@ -325,6 +356,7 @@ internal fun AppRoot() {
                                             browse.recent = emptyList()
                                             toast(context, R.string.you_history_cleared)
                                         }
+                                        SettingsAction.WhatsNew -> whatsNewList = true
                                         SettingsAction.Updates -> scope.launch {
                                             val known = update ?: withContext(Dispatchers.IO) {
                                                 UpdateChecker.refresh(context, force = true)
@@ -444,6 +476,11 @@ internal fun AppRoot() {
                 onDismiss = { showInstallDialog = false },
             )
         }
+        }
+    }
+    }
+    whatsNew?.let { entry ->
+        WhatsNewDialog(entry = entry, onDismiss = { whatsNew = null })
     }
     crash?.let { text ->
         AlertDialog(
