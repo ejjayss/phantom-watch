@@ -7,6 +7,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -94,6 +95,9 @@ import dev.phantomwatch.provider.DeadHosts
 import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.ui.AvatarPickerScreen
+import dev.phantomwatch.ui.avatarBitmap
+import dev.phantomwatch.ui.avatarFor
+import dev.phantomwatch.ui.avatarNames
 import dev.phantomwatch.ui.BrowseState
 import dev.phantomwatch.ui.ClipsScreen
 import dev.phantomwatch.ui.DetailPane
@@ -102,6 +106,7 @@ import dev.phantomwatch.ui.countryChoiceCode
 import dev.phantomwatch.ui.HomeLiquidTabs
 import dev.phantomwatch.ui.settings.SettingsAction
 import dev.phantomwatch.ui.settings.SettingsData
+import dev.phantomwatch.ui.settings.ProfileScreen
 import dev.phantomwatch.ui.settings.SettingsScreen
 import dev.phantomwatch.ui.HomeScreen
 import dev.phantomwatch.ui.WhatsNewDialog
@@ -150,7 +155,10 @@ internal fun AppRoot() {
                             val ok = withContext(Dispatchers.IO) { Social.signInWithGoogle(r.idToken) }
                             if (ok) youRev++ else accountError = context.getString(R.string.you_sign_in_failed)
                         }
-                        GoogleAuth.Result.Cancelled -> Unit
+                        is GoogleAuth.Result.Cancelled ->
+                            accountError = context.getString(
+                                R.string.you_sign_in_cancelled, r.reason ?: "cancelled",
+                            )
                         is GoogleAuth.Result.Failed -> {
                             AppLog.d("google sign-in failed: ${r.reason}")
                             accountError = context.getString(R.string.you_sign_in_failed)
@@ -162,6 +170,11 @@ internal fun AppRoot() {
             }
         }
     }
+    val signOut: () -> Unit = {
+        Social.signOut()
+        accountError = null
+        youRev++
+    }
     var crash by remember { mutableStateOf(CrashReport.pending(context)) }
     var update by remember { mutableStateOf(UpdateChecker.available(context)) }
     var updateStage by remember { mutableStateOf(0) }
@@ -171,6 +184,38 @@ internal fun AppRoot() {
     var whatsNew by remember { mutableStateOf<WhatsNewEntry?>(null) }
     var whatsNewList by remember { mutableStateOf(false) }
     var showAvatarPicker by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
+    val account = remember(youRev) { Social.account() }
+    val handle = remember { Social.handle() }
+    val avatars = remember { avatarNames(context) }
+    val avatarKey = remember(youRev) { Social.avatarKey() }
+    val selectedAvatar = remember(youRev, account, avatars) {
+        avatarKey ?: if (account == null) null else avatarFor(Social.me().orEmpty(), avatars)
+    }
+    val avatar = remember(selectedAvatar) { selectedAvatar?.let { avatarBitmap(context, it) } }
+    var nameBusy by remember { mutableStateOf(false) }
+    val saveName: (String) -> Unit = { value ->
+        if (!nameBusy && value != account?.name) {
+            nameBusy = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { Social.updateName(value) }
+                if (ok) {
+                    youRev++
+                    toast(context, R.string.you_name_saved)
+                }
+                nameBusy = false
+            }
+        }
+    }
+    LaunchedEffect(account != null) {
+        if (account == null) return@LaunchedEffect
+        val key = Social.avatarKey()
+        if (key != null) withContext(Dispatchers.IO) { Social.saveAvatarKey(key) }
+        else withContext(Dispatchers.IO) { Social.loadAvatarKey() }?.let {
+            Social.setAvatarKey(it)
+            youRev++
+        }
+    }
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) { WhatsNews.load(context) }
         whatsNewEntries = entries
@@ -338,8 +383,9 @@ internal fun AppRoot() {
                                 version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                                 settings = settings,
                                 updateVersion = update?.tag,
-                                account = remember(youRev) { Social.account() },
-                                handle = remember(youRev) { Social.me()?.take(4) },
+                                account = account,
+                                handle = handle,
+                                avatar = avatar,
                                 accountBusy = accountBusy,
                                 accountError = accountError,
                                 googleReady = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
@@ -379,13 +425,8 @@ internal fun AppRoot() {
                                             else showInstallDialog = true
                                     }
                                 },
-                                onEditAvatar = { showAvatarPicker = true },
+                                onEditAvatar = { showProfile = true },
                                 onSignIn = signIn,
-                                onSignOut = {
-                                    Social.signOut()
-                                    accountError = null
-                                    youRev++
-                                },
                             ),
                         )
                     },
@@ -481,11 +522,43 @@ internal fun AppRoot() {
             )
         }
         AnimatedVisibility(
-            visible = showAvatarPicker,
-            enter = slideInHorizontally(tween(240)) { it } + fadeIn(tween(180)),
-            exit = slideOutHorizontally(tween(200)) { it } + fadeOut(tween(150)),
+            visible = showProfile,
+            enter = fadeIn(tween(280)),
+            exit = fadeOut(tween(280)),
         ) {
-            AvatarPickerScreen(onClose = { showAvatarPicker = false })
+            ProfileScreen(
+                name = account?.let { it.name.ifBlank { it.email.substringBefore('@') } }
+                    ?: handle?.let { stringResource(R.string.you_profile_anonymous_handle, it) }
+                        ?: stringResource(R.string.you_profile_anonymous),
+                subtitle = account?.email ?: stringResource(R.string.you_profile_note),
+                picture = account?.picture,
+                avatar = avatar,
+                anonymous = account == null,
+                busy = accountBusy,
+                error = accountError,
+                onSaveName = saveName,
+                onClose = { showProfile = false },
+                onPickAvatar = { showAvatarPicker = true },
+                onSignIn = signIn,
+                onSignOut = signOut,
+            )
+        }
+        AnimatedVisibility(
+            visible = showAvatarPicker,
+            enter = fadeIn(tween(280)) + scaleIn(tween(280), initialScale = 0.9f),
+            exit = fadeOut(tween(200)),
+        ) {
+            AvatarPickerScreen(
+                onClose = { showAvatarPicker = false },
+                onPick = { key ->
+                    Social.setAvatarKey(key)
+                    if (Social.account() != null) scope.launch {
+                        withContext(Dispatchers.IO) { Social.saveAvatarKey(key) }
+                    }
+                    youRev++
+                    showAvatarPicker = false
+                },
+            )
         }
         }
     }
