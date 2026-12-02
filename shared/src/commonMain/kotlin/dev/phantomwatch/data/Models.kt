@@ -9,6 +9,7 @@ data class Title(
     val rating: Double? = null,
     val year: String? = null,
     val overview: String? = null,
+    val tag: String = "",
 )
 
 data class Person(

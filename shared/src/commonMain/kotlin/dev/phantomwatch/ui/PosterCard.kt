@@ -145,7 +145,7 @@ private fun TopTenWide(rank: Int, item: Title, width: Dp, height: Dp, onOpen: (T
                 // 0.118 of card height so name keeps same share on tablet as phone
                 val name = (height * 0.118f).value.coerceIn(13f, 40f).sp
                 Text(
-                    item.title, color = Color.White,
+                    if (item.tag.isEmpty()) item.title else "${item.title}: ${item.tag}", color = Color.White,
                     style = TextStyle(
                         fontSize = name, lineHeight = name * 1.04f, fontFamily = Lilita,
                         fontWeight = FontWeight.Normal, lineBreak = LineBreak.Heading,
