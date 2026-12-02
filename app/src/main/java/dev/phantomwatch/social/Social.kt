@@ -22,8 +22,30 @@ import org.json.JSONObject
 internal object Social {
     const val LIKE = 1
     const val DISLIKE = -1
+    const val REACTION = 2
 
-    data class Stats(val likes: Int = 0, val dislikes: Int = 0, val mine: Int = 0)
+    fun reactionValue(index: Int): Int = REACTION + index
+
+    data class Stats(
+        val likes: Int = 0,
+        val dislikes: Int = 0,
+        val mine: Int = 0,
+        val comments: Int = 0,
+    ) {
+        fun toggled(value: Int): Stats {
+            fun up(v: Int) = if (v > 0) 1 else 0
+            fun down(v: Int) = if (v < 0) 1 else 0
+            return if (value == mine) copy(
+                mine = 0,
+                likes = (likes - up(value)).coerceAtLeast(0),
+                dislikes = (dislikes - down(value)).coerceAtLeast(0),
+            ) else copy(
+                mine = value,
+                likes = (likes + up(value) - up(mine)).coerceAtLeast(0),
+                dislikes = (dislikes + down(value) - down(mine)).coerceAtLeast(0),
+            )
+        }
+    }
     data class Comment(
         val id: Long,
         val body: String,
@@ -31,6 +53,7 @@ internal object Social {
         val author: String,
         val parent: Long,
         val mine: Boolean = false,
+        val avatar: String? = null,
     )
 
     enum class ReportReason(val wire: String) {
@@ -169,30 +192,63 @@ internal object Social {
             .also { statsCache["$kind:$id"] = it }
     }
 
+    suspend fun commentCount(kind: String, id: Int): Int? {
+        val (at, _) = session() ?: return null
+        if (kind !in setOf("movie", "tv") || id <= 0) return null
+        val r = call(
+            "/rest/v1/comments?kind=eq.$kind&tmdb_id=eq.$id&hidden=eq.false&moderation_status=eq.visible&select=id&limit=0",
+            "GET", at, headers = mapOf("Prefer" to "count=exact"),
+        )
+        if (r.code !in 200..299) return null
+        return r.headers["content-range"]?.substringAfter('/')?.toIntOrNull()
+            ?: if (r.body == "[]") 0 else null
+    }
+
     suspend fun comments(kind: String, id: Int): Page? {
         val (at, _) = session() ?: return null
         val base = "/rest/v1/comments?kind=eq.$kind&tmdb_id=eq.$id" +
             "&hidden=eq.false&moderation_status=eq.visible&order=created_at.desc&limit=200"
         val headers = mapOf("Prefer" to "count=exact")
-        // parent_id absent until the reply migration lands, fall back to flat shape
+        // parent_id absent before reply migration; use flat shape
         val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status", "GET", at, headers = headers)
             .takeIf { it.code in 200..299 }
             ?: call("$base&select=id,body,created_at,user_id", "GET", at, headers = headers)
         if (r.code !in 200..299) return null
         val arr = runCatching { JSONArray(r.body) }.getOrNull() ?: return null
-        val items = (0 until arr.length()).mapNotNull { i ->
+        val raw = (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val uid = o.optString("user_id")
             Comment(
                 id = o.optLong("id"),
                 body = o.optString("body"),
                 at = parseTime(o.optString("created_at")),
-                author = o.optString("user_id").take(4),
+                author = uid.take(4),
                 parent = o.optLong("parent_id"),
-                mine = o.optString("user_id") == me(),
-            )
+                mine = uid == me(),
+            ) to uid
         }
+        val keys = avatarKeys(raw.map { it.second }.distinct())
+        val items = raw.map { (c, uid) -> c.copy(avatar = keys[uid]) }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         return Page(items, total)
+    }
+
+    private suspend fun avatarKeys(ids: List<String>): Map<String, String> {
+        if (ids.isEmpty()) return emptyMap()
+        val (at, _) = session() ?: return emptyMap()
+        val csv = ids.joinToString(",") { "\"$it\"" }
+        val r = call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key", "GET", at)
+        if (r.code !in 200..299) return emptyMap()
+        return runCatching {
+            val out = HashMap<String, String>()
+            val a = JSONArray(r.body)
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                o.optString("avatar_key").takeIf { it.isNotEmpty() }
+                    ?.let { out[o.optString("user_id")] = it }
+            }
+            out
+        }.getOrDefault(emptyMap())
     }
 
     suspend fun post(kind: String, id: Int, text: String, parent: Long = 0): Int? {
@@ -286,7 +342,7 @@ internal object Social {
         val meta = user.optJSONObject("user_metadata")
         val name = meta?.optString("full_name").orEmpty().ifBlank { meta?.optString("name").orEmpty() }
         val email = user.optString("email").orEmpty()
-        // anonymous sessions have neither so they never wipe the google profile
+        // anonymous sessions lack both; keep google profile
         if (name.isNotEmpty() || email.isNotEmpty()) {
             edit.putString("name", name)
                 .putString("email", email)

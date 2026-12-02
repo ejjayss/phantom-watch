@@ -86,7 +86,7 @@
 <string name="sources_finding_release">Finding best release…</string>
 <string name="sources_trying_direct">Trying direct streams…</string>
 <string name="sources_no_streams">No streams found</string>
-<string name="comments_count">(%1$d)</string>
+<string name="comments_count">%1$d</string>
 <string name="comments_close">Close comments</string>
 <string name="comments_unavailable">Comments unavailable</string>
 <string name="comments_tap_retry">Tap to retry</string>
@@ -96,8 +96,9 @@
 <string name="comments_report_title">Report comment</string>
 <string name="comments_report_body">Choose the reason for your report.</string>
 <string name="comments_report">Report</string>
-    <string name="comments_actions">Comment actions</string>
 <string name="comments_copy">Copy</string>
+<string name="comments_like">Like</string>
+<string name="comments_unlike">Unlike</string>
 <string name="comments_reply">Reply</string>
 <string name="comments_react">React to this comment</string>
 <string name="comments_replying_to">Replying to %1$s</string>
