@@ -511,7 +511,7 @@ private fun RootRow(
         CommentAvatar(c, 40.dp)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
-            NameRow(c, 14, 12)
+            NameRow(c, 14, 12) { onActions(c) }
             Spacer(Modifier.height(4.dp))
             CommentBody(c.body, 15, 22, Modifier.padding(start = 4.dp))
             Spacer(Modifier.height(2.dp))
@@ -545,7 +545,7 @@ private fun ReplyRow(
         CommentAvatar(c, 24.dp)
         Spacer(Modifier.width(4.dp))
         Column(Modifier.weight(1f)) {
-            NameRow(c, 14, 12)
+            NameRow(c, 14, 12) { onActions(c) }
             Spacer(Modifier.height(3.dp))
             CommentBody(c.body, 14, 20, Modifier.padding(start = 4.dp))
             Spacer(Modifier.height(1.dp))
@@ -595,7 +595,7 @@ private fun ToggleRow(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NameRow(c: Social.Comment, nameSize: Int, metaSize: Int) {
+private fun NameRow(c: Social.Comment, nameSize: Int, metaSize: Int, onActions: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             "@${c.author}", color = BodyInk, fontSize = nameSize.sp, fontFamily = WorkSans,
@@ -609,6 +609,12 @@ private fun NameRow(c: Social.Comment, nameSize: Int, metaSize: Int) {
                 modifier = Modifier.padding(start = 13.dp),
             )
         }
+        Icon(
+            painter = painterResource(R.drawable.ic_more_vert),
+            contentDescription = stringResource(R.string.comments_actions),
+            tint = MetaInk,
+            modifier = Modifier.size(24.dp).clickable(onClick = onActions),
+        )
     }
 }
 

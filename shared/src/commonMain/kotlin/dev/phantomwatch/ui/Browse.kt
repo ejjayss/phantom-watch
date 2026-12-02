@@ -108,6 +108,7 @@ import dev.phantomwatch.core.Log
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.LazyListScope
@@ -153,11 +154,14 @@ fun HomeScreen(
     var selected by remember(browse.openTitle) { mutableStateOf(browse.openTitle) }
     val recents = remember { mutableStateListOf<Title>() }
     var feedLoading by remember { mutableStateOf(false) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    var loadSeq by remember { mutableStateOf(0) }
 
     fun loadBrowse() {
-        if (feedLoading) return
+        loadJob?.cancel()
+        val seq = ++loadSeq
         feedLoading = true
-        scope.launch {
+        val job = scope.launch {
             // failed refresh must not replace feed user is looking at
             browse.loading = true
             try {
@@ -190,12 +194,15 @@ fun HomeScreen(
             } catch (_: Exception) {
                 browse.failed = browse.trending.isEmpty() && browse.rails.all { it.items.isEmpty() }
             } finally {
-                feedLoading = false
-                browse.loading = false
-                browse.loaded = true
-                browse.loadedAt = nowMs()
+                if (seq == loadSeq) {
+                    feedLoading = false
+                    browse.loading = false
+                    browse.loaded = true
+                    browse.loadedAt = nowMs()
+                }
             }
         }
+        loadJob = job
     }
 
     LaunchedEffect(Unit) {

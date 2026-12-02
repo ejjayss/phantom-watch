@@ -18,8 +18,7 @@ object Chart {
                 val o = arr.optJSONObject(i) ?: continue
                 // title missing on tmdb leaves a hole, fall back to its list place
                 Tmdb.titleOf(o)?.let {
-                    val tag = o.optString("tag")
-                    out.add(Ranked(if (tag.isEmpty()) it else it.copy(title = "${it.title}: $tag"), o.optInt("rank", i + 1)))
+                    out.add(Ranked(it.copy(tag = o.optString("tag")), o.optInt("rank", i + 1)))
                 }
             }
             out.takeIf { it.isNotEmpty() }

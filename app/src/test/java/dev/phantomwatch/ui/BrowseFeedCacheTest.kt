@@ -39,7 +39,7 @@ class BrowseFeedCacheTest {
 
     @Test
     fun keepsTheLocalChartRailWithItsRanks() {
-        val raw = """{"v":4,"c":"PH","at":1,"rails":[{"key":"local","page":1,"pages":1,"ranks":[7],""" +
+        val raw = """{"v":5,"c":"PH","at":1,"rails":[{"key":"local","page":1,"pages":1,"ranks":[7],""" +
             """"items":[{"id":"438631","kind":"movie","title":"Dune"}]}]}"""
         val state = BrowseState()
         state.restoreFeed(raw, country)

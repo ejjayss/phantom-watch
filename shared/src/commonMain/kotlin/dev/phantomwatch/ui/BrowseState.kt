@@ -173,9 +173,9 @@ internal suspend fun railOf(def: RailDef, key: String, country: Country): RailSt
         ?: return RailState(def.key, def.title, def.path, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
     return RailState(def.key, def.title, def.path, r.items, 1, r.totalPages, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
 }
-private const val FEED_CACHE_VERSION = 4
+private const val FEED_CACHE_VERSION = 5
 
-private fun feedTitle(e: JSONObject): Title? {
+internal fun feedTitle(e: JSONObject): Title? {
     val id = e.optString("id")
     val kind = e.optString("kind")
     val name = e.optString("title")
@@ -187,16 +187,18 @@ private fun feedTitle(e: JSONObject): Title? {
         e.optDouble("rating").takeIf { !it.isNaN() },
         e.optString("year").ifEmpty { null },
         e.optString("overview").ifEmpty { null },
+        e.optString("tag"),
     )
 }
 
 private fun feedTitles(arr: JSONArray?): List<Title> =
     arr?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(::feedTitle) } }.orEmpty()
 
-private fun titleJson(t: Title): JSONObject = JSONObject()
+internal fun titleJson(t: Title): JSONObject = JSONObject()
     .put("id", t.id).put("kind", t.kind).put("title", t.title)
     .put("poster", t.poster).put("backdrop", t.backdrop)
     .put("rating", t.rating).put("year", t.year).put("overview", t.overview)
+    .put("tag", t.tag)
 
 class BrowseState {
     val nav = NavStack(Route.fromPath(initialPath()))

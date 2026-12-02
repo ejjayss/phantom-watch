@@ -163,15 +163,18 @@ private fun Modifier.reactionGesture(
 ) = pointerInput(mine) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
+        var timedOut = false
         val upChange = try {
             withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation() }
         } catch (_: PointerEventTimeoutCancellationException) {
+            timedOut = true
             null
         }
         if (upChange != null) {
             onVote(mine.takeIf { it > 0 } ?: Social.LIKE)
             return@awaitEachGesture
         }
+        if (!timedOut) return@awaitEachGesture
         down.consume()
         picker.open = true
         try {
