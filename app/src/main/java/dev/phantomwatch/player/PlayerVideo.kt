@@ -1,7 +1,6 @@
 package dev.phantomwatch.player
 
 import android.graphics.Bitmap
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -62,8 +61,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
-// the horizontal seek swipe is driven by the stage, but the scrubbed frame has to land on the
-// video rect and only the video knows what pinch zoom and fill mode did to it
+// horizontal seek driven by stage, scrubbed frame lands on video rect,
+// only video knows what pinch zoom and fill mode did to it
 internal val LocalSeekSwipe = compositionLocalOf<Float?> { null }
 internal val LocalVideoPreview = staticCompositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
 
@@ -87,21 +86,24 @@ fun PlayerVideo(
     modifier: Modifier = Modifier,
 ) {
     var videoSurface by remember { mutableStateOf<SurfaceView?>(null) }
-    // a 16:9 encode pads a wider picture with real black rows, measure and crop so the
-    // picture fills stage, view exists long before first frame
+    val hostCtx = LocalContext.current
+    val hdrPanel = remember(hostCtx) { hdrPanelOf(hostCtx) }
+    val fullscreen = PlayerUi.fullscreen
+    DisposableEffect(hostCtx) {
+        val a = hostCtx as? ComponentActivity
+        capWindowHeadroom(a)
+        onDispose { releaseWindowHeadroom(a) }
+    }
+    LaunchedEffect(videoSurface, fullscreen) { videoSurface?.let { applyHeadroom(it, fullscreen, hdrPanel) } }
     var padTarget by remember { mutableStateOf(0f) }
     val pad by animateFloatAsState(padTarget, tween(320), label = "pad")
     LaunchedEffect(videoSurface) {
         val sv = videoSurface ?: return@LaunchedEffect
-        // second pass with zoom on reads cropped view as bar free and undoes itself
         if (padTarget > 0f) return@LaunchedEffect
-        // one frame lies, fade or dark shot reads as bars so a few frames decide together
         val seen = ArrayList<Float>(5)
         repeat(100) {
             delay(400)
             seen += frameBars(sv) ?: return@repeat
-            // padding is always black, picture rows sometimes black so the smallest
-            // sample is honest, a 0 is a vetoed frame not a measurement
             padTarget = seen.filter { it > 0f }.minOrNull() ?: 0f
             if (seen.size < 5) return@repeat
             AppLog.d("video pad ${(padTarget * 100).toInt()}%")
@@ -109,7 +111,6 @@ fun PlayerVideo(
         }
         AppLog.d("video pad none")
     }
-    // a trip to background kills the surface, without rebind picture stays black
     val ctx = LocalContext.current
     var resumeTick by remember { mutableStateOf(0) }
     val bound = remember { intArrayOf(0) }
@@ -122,10 +123,8 @@ fun PlayerVideo(
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val aspect = if (pad > 0f && enhSession == null) videoAspect / (1f - pad) else videoAspect
         val fitH = minOf(maxVideoH?.coerceAtMost(maxHeight) ?: maxHeight, maxWidth / aspect)
-        // side bars mean picture can fill without covering notch strip first
         val safe = maxWidth / aspect >= maxHeight
         LaunchedEffect(safe) { onSafe(safe) }
-        // few percent bar is not worth a pinch, cropping costs almost nothing
         val near = !safe && maxWidth / aspect >= maxHeight * 0.9f
         LaunchedEffect(near) { onNear(near) }
         val safeW = (maxWidth - cutL - cutR).coerceAtLeast(maxWidth * 0.5f)
@@ -139,7 +138,6 @@ fun PlayerVideo(
             1 -> cutL + (if (vw <= safeW) (safeW - vw) / 2 else 0.dp) - (maxWidth - vw) / 2
             else -> 0.dp
         }
-        // glow side bands paint the strip safe fill leaves for notch
         if (glow && pad <= 0f && mode != 1) AmbientGlow(videoSurface, aspect, Modifier.fillMaxSize())
         if (enhSession != null) {
             AndroidView(
@@ -165,7 +163,6 @@ fun PlayerVideo(
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
-                        // before player, setPlayer auto shows controller and hide() animates
                         useController = false
                         this.player = exo
                         layoutParams = ViewGroup.LayoutParams(
@@ -181,11 +178,6 @@ fun PlayerVideo(
                         AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                     videoSurface = it.videoSurfaceView as? SurfaceView
-                    (it.videoSurfaceView as? SurfaceView)?.let { sv ->
-                        if (Build.VERSION.SDK_INT >= 35 && sv.display?.hdrCapabilities?.supportedHdrTypes?.isEmpty() == true) {
-                            sv.setDesiredHdrHeadroom(1f)
-                        }
-                    }
                     it.subtitleView?.visibility = View.GONE
                     if (resumeTick != bound[0]) {
                         bound[0] = resumeTick
@@ -198,13 +190,12 @@ fun PlayerVideo(
                 modifier = Modifier.requiredSize(vw, vh).offset(x = shift),
             )
         }
-        // scrubbed frame sits exactly where the picture sits, so zoom and fill mode still read true
         val swipeAt = LocalSeekSwipe.current
         val swipePreview = LocalVideoPreview.current
         if (swipeAt != null && swipePreview != null) {
-            // a texture view stretches the frame it is given, bars and all, while the picture above
-            // crops them. hold the frame at its own aspect at cover size and cut the overflow, so
-            // the scrubbed picture has the same height as the one it replaces
+            // texture view stretches frame it is given, bars and all, picture above
+            // crops them, hold frame at own aspect at cover size and cut overflow so
+            // scrubbed picture matches its height
             val coverW = maxOf(vw, vh * videoAspect)
             Box(
                 Modifier.requiredSize(vw, vh).offset(x = shift).clipToBounds(),
@@ -293,8 +284,6 @@ private fun OutlinedSubtitleText(cues: String, textPx: Float, lift: Float) {
     }
 }
 
-// rows black across the whole frame are padding not picture, a 2.39 film in 16:9
-// encode carries about 13% top and bottom and both sides have to match
 internal fun barFraction(px: IntArray, w: Int, h: Int): Float? {
     var top = -1
     var bottom = -1
@@ -312,7 +301,7 @@ internal fun barFraction(px: IntArray, w: Int, h: Int): Float? {
     if (top < 0) return null
     val bars = (top + (h - 1 - bottom)).toFloat() / h
     val skew = kotlin.math.abs(top - (h - 1 - bottom)).toFloat() / h
-    // 5% not 2%, one row of 48 is already 2.08% so a single row of asymmetry vetoed
+    // 5% not 2%, one row of 48 is 2.08%, single asymmetric row vetoes
     return if (bars >= 0.04f && bars <= 0.4f && skew <= 0.05f) bars else 0f
 }
 

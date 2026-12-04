@@ -81,6 +81,17 @@ storage. Subtitle state and the OS/AI pipelines live in
 in the repo; `checks/quality.py` caps it at its current size until it is split,
 and that baseline may only go down.
 
+An hdr stream makes SurfaceFlinger dim the sdr layers around the video too. On the
+Honor a 3840x1600 BT2020_ITU_PQ buffer held the player window at 18.55 nits of white
+with a dimmingRatio of 0.130132, so the theme and subtitles drew at about a seventh
+of white for as long as the player was open. `player/Headroom.kt` holds the player
+window at headroom 1 while it is open, and the video surface too unless the panel
+reports hdr types and playback is fullscreen; the cap flattens hdr highlights, and
+that is its cost. A panel with no hdr types is where the cap matters, so the test is
+`supportedHdrTypes.isNotEmpty()`. `setDesiredHdrHeadroom` needs API 35, so the API 31
+tablet behaves as before. Screenshots show none of it: screencap reads the sdr buffer
+before the compositor tone maps it.
+
 `shared/ui/Nav.kt` holds `Route`/`NavStack` and `BrowseState` drives it. Both
 shells navigate with the same types: Android maps a title or source pick to
 `Route.Player`/`Route.Sources`, and wasm keeps a `Route.Player?` in `WebApp`.
