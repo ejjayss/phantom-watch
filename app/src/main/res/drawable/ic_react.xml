@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M15.0013,15.6773C14.372,16.672,13.2626,17.3333,12.0013,17.3333C10.7399,17.3333,9.6306,16.672,9.0013,15.6773"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M8.0013,13.3333C8.7373,13.3333,9.3346,12.7364,9.3346,12C9.3346,11.2636,8.7373,10.6666,8.0013,10.6666C7.2653,10.6666,6.668,11.2636,6.668,12C6.668,12.7364,7.2653,13.3333,8.0013,13.3333Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M16.0013,13.3333C16.7373,13.3333,17.3346,12.7364,17.3346,12C17.3346,11.2636,16.7373,10.6666,16.0013,10.6666C15.2653,10.6666,14.668,11.2636,14.668,12C14.668,12.7364,15.2653,13.3333,16.0013,13.3333Z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M19.668,1.6667V8.3333"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M23.0013,5H16.3346"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M13.2782,2.4207C12.8604,2.3639,12.4346,2.3333,12.0013,2.3333C6.6626,2.3333,2.3346,6.6613,2.3346,12C2.3346,17.3386,6.6626,21.6666,12.0013,21.6666C17.34,21.6666,21.6679,17.3386,21.6679,12C21.6679,11.9328,21.6673,11.8656,21.6658,11.7986"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

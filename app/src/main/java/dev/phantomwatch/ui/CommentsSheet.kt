@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,7 +69,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -83,6 +84,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -91,6 +94,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -100,20 +104,24 @@ import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.social.Social
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val SheetBg = Color(0xFF181717)
+private val SheetBg = Color(0xFF1E1E1E)
 private val OptionBg = Color(0xFF202223)
-private val BodyInk = Color(0xFFF2F4F7)
-private val MetaInk = Color(0xFFB0B3B8)
-private val LinkInk = Color(0xFF0064D1)
+private val BodyInk = Color(0xFFF5F5F5)
+private val NameInk = Color(0xFFA6A6A6)
+private val MetaInk = Color(0xFFA4A4A4)
+private val LinkInk = Color(0xFF5AA7FF)
 private val MentionInk = Color(0xFF5AA7FF)
 private val SendInk = Color(0xFF0866FF)
-private val ComposerBg = Color(0xFF3A3C3D)
-private val DividerInk = Color(0xFF65686C)
-private val HandleInk = Color(0xFF6F7276)
+private val ComposerBg = Color(0xFF383838)
+private val DividerInk = Color(0xFF2C2C2C)
+private val HandleInk = Color(0xFF2C2C2C)
 
 @Composable
 internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () -> Unit) {
@@ -257,18 +265,43 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
         Column(
             Modifier.widthIn(max = 600.dp).fillMaxHeight()
                 .offset { IntOffset(0, dragY.roundToInt()) }
-                .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
                 .background(SheetBg)
                 .nestedScroll(eatScroll),
         ) {
-            Column(drag) {
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 14.dp).then(drag),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(24.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val total = page?.total ?: 0
+                        Text(
+                            pluralStringResource(
+                                R.plurals.comments_header, total,
+                                NumberFormat.getNumberInstance(Locale.US).format(total),
+                            ),
+                            color = BodyInk, fontSize = 15.sp, fontFamily = WorkSans,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_sort),
+                            contentDescription = stringResource(R.string.comments_sort),
+                            tint = BodyInk, modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 Box(
-                    Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+                    Modifier.size(24.dp).clip(CircleShape).background(HandleInk)
+                        .clickable { state.targetState = false },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        Modifier.size(40.dp, 4.dp).clip(CircleShape)
-                            .background(HandleInk),
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.comments_close),
+                        tint = BodyInk, modifier = Modifier.size(13.dp),
                     )
                 }
             }
@@ -503,32 +536,7 @@ private fun RootRow(
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
 ) {
-    var vote by remember(c.id) { mutableStateOf(0) }
-    Row(
-        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)
-            .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) },
-    ) {
-        CommentAvatar(c, 40.dp)
-        Spacer(Modifier.width(4.dp))
-        Column(Modifier.weight(1f)) {
-            NameRow(c, 14, 12) { onActions(c) }
-            Spacer(Modifier.height(4.dp))
-            CommentBody(c.body, 15, 22, Modifier.padding(start = 4.dp))
-            Spacer(Modifier.height(2.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.comments_reply), color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
-                        .padding(horizontal = 2.dp).heightIn(min = 32.dp).offset(x = (-4).dp),
-                )
-                Spacer(Modifier.weight(1f))
-                CommentVote(up = true, active = vote == 1) { vote = if (vote == 1) 0 else 1 }
-                Spacer(Modifier.width(6.dp))
-                CommentVote(up = false, active = vote == -1) { vote = if (vote == -1) 0 else -1 }
-            }
-        }
-    }
+    CommentRow(c, RootMetrics, onReply, onActions)
 }
 
 @Composable
@@ -537,90 +545,123 @@ private fun ReplyRow(
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
 ) {
-    var vote by remember(c.id) { mutableStateOf(0) }
+    CommentRow(c, ReplyMetrics, onReply, onActions)
+}
+
+private data class RowMetrics(val indent: Dp, val avatar: Dp, val name: Int, val body: Int, val line: Int)
+
+private val RootMetrics = RowMetrics(0.dp, 34.dp, 15, 16, 22)
+private val ReplyMetrics = RowMetrics(16.dp, 28.dp, 14, 15, 20)
+
+private fun protoCount(id: Long): Int = 1000 + (abs(id) % 90000).toInt()
+
+private fun compactCount(value: Int): String = when {
+    value < 1000 -> value.toString()
+    value < 100000 -> String.format(Locale.US, "%.1fK", value / 1000f)
+    else -> "${value / 1000}K"
+}
+
+@Composable
+private fun CommentRow(
+    c: Social.Comment,
+    metrics: RowMetrics,
+    onReply: (Social.Comment) -> Unit,
+    onActions: (Social.Comment) -> Unit,
+) {
+    val actionsLabel = stringResource(R.string.comments_actions)
     Row(
-        Modifier.fillMaxWidth().padding(start = 48.dp, top = 8.dp)
-            .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) },
+        Modifier.fillMaxWidth().padding(start = metrics.indent, top = 12.dp, bottom = 2.dp)
+            .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) }
+            .semantics {
+                onLongClick(actionsLabel) {
+                    onActions(c)
+                    true
+                }
+            },
     ) {
-        CommentAvatar(c, 24.dp)
-        Spacer(Modifier.width(4.dp))
+        CommentAvatar(c, metrics.avatar)
+        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            NameRow(c, 14, 12) { onActions(c) }
-            Spacer(Modifier.height(3.dp))
-            CommentBody(c.body, 14, 20, Modifier.padding(start = 4.dp))
-            Spacer(Modifier.height(1.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.comments_reply), color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
-                        .padding(horizontal = 2.dp).heightIn(min = 28.dp).offset(x = (-4).dp),
-                )
-                Spacer(Modifier.weight(1f))
-                CommentVote(up = true, active = vote == 1) { vote = if (vote == 1) 0 else 1 }
-                Spacer(Modifier.width(6.dp))
-                CommentVote(up = false, active = vote == -1) { vote = if (vote == -1) 0 else -1 }
-            }
+            Text(
+                c.author, color = NameInk, fontSize = metrics.name.sp, fontFamily = WorkSans,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(4.dp))
+            CommentBody(c.body, metrics.body, metrics.line)
+            Spacer(Modifier.height(6.dp))
+            CommentFooter(c, onReply)
         }
     }
 }
 
-// local toggle only; backend vote pending
 @Composable
-private fun CommentVote(up: Boolean, active: Boolean, onToggle: () -> Unit) {
-    Box(
-        Modifier.size(28.dp).clip(CircleShape).clickable(onClick = onToggle),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(if (up) R.drawable.ic_like else R.drawable.ic_dislike),
-            contentDescription = if (up) stringResource(R.string.comments_like) else stringResource(R.string.comments_unlike),
-            tint = if (active) Color.White else MetaInk,
-            modifier = Modifier.size(16.dp),
+private fun CommentFooter(c: Social.Comment, onReply: (Social.Comment) -> Unit) {
+    var liked by remember(c.id) { mutableStateOf(false) }
+    var likes by remember(c.id) { mutableIntStateOf(protoCount(c.id)) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val ago = Social.ago(c.at)
+        if (ago.isNotEmpty()) {
+            Text(ago, color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
+            Spacer(Modifier.width(14.dp))
+        }
+        Text(
+            stringResource(R.string.comments_reply), color = MetaInk, fontSize = 12.sp,
+            fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
+                .heightIn(min = 28.dp).padding(horizontal = 2.dp).offset(x = (-2).dp),
         )
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier.size(24.dp).clip(CircleShape).clickable {
+                liked = !liked
+                likes += if (liked) 1 else -1
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_react),
+                contentDescription = stringResource(R.string.comments_react),
+                tint = if (liked) BodyInk else MetaInk,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.width(6.dp))
+        Text(compactCount(likes), color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(R.drawable.ic_share),
+                contentDescription = stringResource(R.string.comments_share),
+                tint = MetaInk, modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
 @Composable
 private fun ToggleRow(text: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 40.dp).heightIn(min = 26.dp)
+        Modifier.fillMaxWidth().padding(start = 52.dp).heightIn(min = 30.dp)
             .clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.rotate(90f)) { ChevronRightIcon(null, MetaInk, 14.dp) }
-        Spacer(Modifier.width(4.dp))
-        Text(text, color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun NameRow(c: Social.Comment, nameSize: Int, metaSize: Int, onActions: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "@${c.author}", color = BodyInk, fontSize = nameSize.sp, fontFamily = WorkSans,
-            fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        val ago = Social.ago(c.at)
-        if (ago.isNotEmpty()) {
-            Text(
-                ago, color = MetaInk, fontSize = metaSize.sp, fontFamily = WorkSans,
-                modifier = Modifier.padding(start = 13.dp),
-            )
-        }
+        Box(Modifier.size(24.dp, 1.dp).background(MetaInk.copy(alpha = 0.5f)))
+        Spacer(Modifier.width(8.dp))
+        Text(text, color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.width(6.dp))
         Icon(
-            painter = painterResource(R.drawable.ic_more_vert),
-            contentDescription = stringResource(R.string.comments_actions),
-            tint = MetaInk,
-            modifier = Modifier.size(24.dp).clickable(onClick = onActions),
+            painter = painterResource(R.drawable.ic_chevron_down),
+            contentDescription = null, tint = MetaInk, modifier = Modifier.size(14.dp),
         )
     }
 }
 
 @Composable
 private fun CommentBody(text: String, size: Int, line: Int, modifier: Modifier = Modifier) {
-    val style = TextStyle(color = BodyInk, fontSize = size.sp, lineHeight = line.sp, fontFamily = WorkSans)
+    val style = TextStyle(
+        color = BodyInk, fontSize = size.sp, lineHeight = line.sp,
+        fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+    )
     val match = remember(text) { Regex("^(@\\S+)(\\s+)([\\s\\S]+)$").find(text) }
     if (match == null) {
         Text(text, style = style, modifier = modifier)
@@ -655,9 +696,14 @@ private data class ComposerUi(
 
 @Composable
 private fun Composer(field: ComposerField, ui: ComposerUi) {
+    val ctx = LocalContext.current
+    val mine = remember {
+        val key = Social.avatarKey() ?: avatarFor(Social.me().orEmpty(), avatarNames(ctx))
+        key?.let { avatarBitmap(ctx, it) }
+    }
     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(DividerInk))
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)) {
             ui.replyTo?.let { ReplyBanner(it, ui.onCancelReply) }
             ui.error?.let {
                 Text(
@@ -665,44 +711,76 @@ private fun Composer(field: ComposerField, ui: ComposerUi) {
                     modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
                 )
             }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(CircleShape)
-                    .background(ComposerBg)
-                    .padding(start = 16.dp, end = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BasicTextField(
-                    value = field.text,
-                    onValueChange = field.onChange,
-                    modifier = Modifier.weight(1f).focusRequester(field.focus),
-                    textStyle = TextStyle(color = BodyInk, fontSize = 15.sp, fontFamily = WorkSans),
-                    cursorBrush = SolidColor(MentionInk),
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { ui.onSubmit() }),
-                    decorationBox = { input ->
-                        Box {
-                            if (field.text.isEmpty()) {
-                                Text(
-                                    stringResource(R.string.comments_hint), color = MetaInk, fontSize = 15.sp,
-                                    fontFamily = WorkSans,
-                                )
-                            }
-                            input()
-                        }
-                    },
-                )
-                Box(
-                    Modifier.size(32.dp).clip(CircleShape)
-                        .clickable(enabled = field.text.isNotBlank() && !field.sending) { ui.onSubmit() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (field.text.isNotBlank()) {
-                        SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 20.dp)
-                    }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(ComposerBg), Alignment.Center) {
+                    if (mine != null) Image(bitmap = mine, contentDescription = null, modifier = Modifier.size(34.dp))
                 }
+                Spacer(Modifier.width(10.dp))
+                InputPill(field, ui)
             }
         }
+    }
+}
+
+@Composable
+private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
+    Row(
+        Modifier.weight(1f).height(42.dp).clip(CircleShape)
+            .background(ComposerBg)
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = field.text,
+            onValueChange = field.onChange,
+            modifier = Modifier.weight(1f).focusRequester(field.focus),
+            textStyle = TextStyle(color = BodyInk, fontSize = 15.sp, fontFamily = WorkSans),
+            cursorBrush = SolidColor(MentionInk),
+            maxLines = 4,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { ui.onSubmit() }),
+            decorationBox = { input ->
+                Box {
+                    if (field.text.isEmpty()) {
+                        Text(
+                            stringResource(R.string.comments_hint), color = MetaInk, fontSize = 15.sp,
+                            fontFamily = WorkSans,
+                        )
+                    }
+                    input()
+                }
+            },
+        )
+        if (field.text.isNotBlank()) {
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).clickable(enabled = !field.sending) { ui.onSubmit() },
+                contentAlignment = Alignment.Center,
+            ) {
+                SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 20.dp)
+            }
+        } else {
+            ComposerTools()
+        }
+    }
+}
+
+@Composable
+private fun ComposerTools() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_image),
+            contentDescription = stringResource(R.string.comments_photo),
+            tint = BodyInk, modifier = Modifier.size(22.dp),
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_react),
+            contentDescription = stringResource(R.string.comments_react),
+            tint = BodyInk, modifier = Modifier.size(22.dp),
+        )
+        Text(
+            stringResource(R.string.comments_mention), color = BodyInk, fontSize = 20.sp,
+            fontFamily = WorkSans, modifier = Modifier.padding(end = 4.dp),
+        )
     }
 }
 

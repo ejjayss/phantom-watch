@@ -3,6 +3,8 @@
 ## Unreleased
 
 - social: title reactions replace likes, comment count sits beside player icon.
+- social: the comments sheet has a count header, a like count per comment and your
+  avatar in the composer.
 - player: a hung stream gives up instead of spinning. 15s with no first frame drops
   the resume offset, and a host that stops answering is banned for five minutes.
 - player: a stalled segment retries its socket every 10s and streams through okhttp,

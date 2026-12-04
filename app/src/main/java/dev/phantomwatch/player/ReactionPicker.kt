@@ -1,7 +1,6 @@
 package dev.phantomwatch.player
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -82,8 +82,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 
-
-// popup coordinates use window origin
 private object ScreenOrigin : PopupPositionProvider {
     override fun calculatePosition(
         anchorBounds: IntRect,
@@ -100,54 +98,70 @@ private val PillHeight = 56.dp
 
 @Composable
 internal fun ThumbButton(
-    up: Boolean, stats: Social.Stats, size: Dp,
+    stats: Social.Stats, size: Dp,
     onVote: (Int) -> Unit,
 ) {
-    val selected = stats.mine == if (up) Social.LIKE else Social.DISLIKE
-    val reaction = if (up) ReactionFiles.getOrNull(stats.mine - Social.REACTION) else null
-    val shown = selected || reaction != null
+    val selected = stats.mine == Social.LIKE
+    val reaction = ReactionFiles.getOrNull(stats.mine - Social.REACTION)
     val picker = remember { ThumbPickerState() }
-    val label = stringResource(if (up) R.string.player_like else R.string.player_dislike)
-    Box(
-        Modifier.size(40.dp).clip(CircleShape)
-            .onGloballyPositioned { picker.anchor = it }
-            .clickable(
-                enabled = !up,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-            ) { onVote(Social.DISLIKE) }
-            .then(if (up) Modifier.reactionGesture(picker, stats.mine, onVote) else Modifier)
-            .semantics {
-                role = Role.Button
-                contentDescription = label
-                onClick(label) {
-                    if (up) onVote(stats.mine.takeIf { it > 0 } ?: Social.LIKE)
-                    else onVote(Social.DISLIKE)
-                    true
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        ThumbArtwork(up, reaction, shown, selected, size)
-    }
-    val rect = picker.anchor?.boundsInWindow()
-    if (picker.open && rect != null) {
-        ReactionPill(
-            anchor = rect,
-            hover = picker.hover,
-            onLayout = { picker.pillRect = it },
-            onPick = { index ->
-                picker.open = false
-                picker.hover = null
-                onVote(Social.reactionValue(index))
-            },
-            onDismiss = {
-                picker.open = false
-                picker.hover = null
-            },
-        )
+    val label = stringResource(R.string.player_react)
+    Box {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape)
+                .onGloballyPositioned { picker.anchor = it }
+                .reactionGesture(picker, onVote)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = label
+                    onClick(label) {
+                        picker.open = true
+                        true
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            ThumbArtwork(reaction, selected, size)
+        }
+        val rect = picker.anchor?.boundsInWindow()
+        if (picker.open && rect != null) {
+            ReactionPill(
+                anchor = rect,
+                hover = picker.hover,
+                onLayout = { picker.pillRect = it },
+                onPick = { index ->
+                    picker.open = false
+                    picker.hover = null
+                    onVote(Social.reactionValue(index))
+                },
+                onDismiss = {
+                    picker.open = false
+                    picker.hover = null
+                },
+            )
+        }
     }
 }
+
+@Composable
+internal fun InlineReactions(size: Dp) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy((-4).dp),
+    ) {
+        FacePreview.forEach { (file, scale) ->
+            Box(
+                Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale },
+                contentAlignment = Alignment.Center,
+            ) { ReactionArt(file, size, static = true, tint = Slate300) }
+        }
+    }
+}
+
+private val FacePreview = listOf(
+    "a006.json" to 1.09f,
+    "a071.json" to 1f,
+    "a045.json" to 1f,
+)
 
 private class ThumbPickerState {
     var anchor by mutableStateOf<LayoutCoordinates?>(null)
@@ -158,9 +172,8 @@ private class ThumbPickerState {
 
 private fun Modifier.reactionGesture(
     picker: ThumbPickerState,
-    mine: Int,
     onVote: (Int) -> Unit,
-) = pointerInput(mine) {
+) = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         var timedOut = false
@@ -171,7 +184,7 @@ private fun Modifier.reactionGesture(
             null
         }
         if (upChange != null) {
-            onVote(mine.takeIf { it > 0 } ?: Social.LIKE)
+            picker.open = true
             return@awaitEachGesture
         }
         if (!timedOut) return@awaitEachGesture
@@ -197,12 +210,10 @@ private fun Modifier.reactionGesture(
 }
 
 @Composable
-private fun ThumbArtwork(up: Boolean, reaction: String?, shown: Boolean, selected: Boolean, size: Dp) {
-    val fill by animateFloatAsState(if (selected) 1f else 0f, tween(160), label = "thumb")
-    val tint by animateColorAsState(if (shown) Color.White else Slate300, tween(160), label = "tint")
+private fun ThumbArtwork(reaction: String?, selected: Boolean, size: Dp) {
     val pop = remember { Animatable(1f) }
     var loaded by remember { mutableStateOf(false) }
-    LaunchedEffect(shown) {
+    LaunchedEffect(selected) {
         if (!loaded) {
             loaded = true
             return@LaunchedEffect
@@ -219,31 +230,23 @@ private fun ThumbArtwork(up: Boolean, reaction: String?, shown: Boolean, selecte
                 (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.82f))
         },
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size + 4.dp),
+        modifier = Modifier.size(size + 8.dp),
         label = "reaction",
     ) { target ->
         if (target != null) {
-            ReactionArt(target, size + 4.dp, static = true)
+            ReactionArt(target, size + 8.dp, static = true, tint = Slate300)
         } else {
             Icon(
-                painter = painterResource(if (up) R.drawable.ic_like else R.drawable.ic_dislike),
+                painter = painterResource(R.drawable.ic_react),
                 contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(size),
+                tint = Slate300,
+                modifier = Modifier.requiredSize(size).graphicsLayer {
+                    scaleX = pop.value
+                    scaleY = pop.value
+                },
             )
         }
     }
-    Icon(
-        painter = painterResource(if (up) R.drawable.ic_like_filled else R.drawable.ic_dislike_filled),
-        contentDescription = null,
-        tint = tint,
-        modifier = Modifier.size(size).graphicsLayer {
-            alpha = fill
-            val scale = (0.72f + 0.28f * fill) * pop.value
-            scaleX = scale
-            scaleY = scale
-        },
-    )
 }
 
 private fun pillSlot(pos: Offset?, rect: Rect?): Int? {
