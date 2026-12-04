@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,7 +77,6 @@ private data class Clip(val title: Title, val key: String)
 
 private enum class ClipStage { Idle, Prewarm, Active }
 
-// survives tab switch which disposes this screen and refetches every key
 private val clipKeys = ConcurrentHashMap<String, String>()
 
 internal suspend fun clipKeyOf(t: Title): String? {
@@ -113,7 +113,6 @@ private suspend fun loadClips(titles: List<Title>, publish: (List<Clip>) -> Unit
     titles.forEachIndexed { i, t ->
         clipKeys["${t.kind}:${t.id}"]?.let { slots[i] = Clip(t, it) }
     }
-    // only ready prefix published, late reply never shifts open page
     fun publishReady() {
         var n = 0
         while (n < slots.size && slots[n] != null) n++
@@ -215,8 +214,7 @@ private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: Clip
         CompositionLocalProvider(
             LocalTrailerChrome provides TrailerChrome(
                 bottomInset = frame.tabClear,
-                muteBottom = frame.tabClear + 132.dp,
-                muteEnd = 42.dp + frame.side,
+                muteOverPlay = true,
                 prewarm = stage == ClipStage.Prewarm,
                 paused = paused,
             ),
@@ -255,6 +253,26 @@ private fun BoxScope.ClipOverlay(clip: Clip, frame: ClipFrame, onOpen: (Title) -
         clip.title.overview?.takeIf { it.isNotBlank() }?.let { ClipOverview(it, frame.cap) }
     }
     ClipPoster(clip.title, frame.side, frame.tabClear, onOpen)
+    ClipActions(frame.side, frame.tabClear)
+}
+
+@Composable
+private fun BoxScope.ClipActions(side: Dp, tabClear: Dp) {
+    Column(
+        Modifier.align(Alignment.BottomEnd)
+            .padding(end = 12.dp + side, bottom = tabClear + 140.dp),
+        verticalArrangement = Arrangement.spacedBy(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ClipAction(R.drawable.ic_react, stringResource(R.string.player_react))
+        ClipAction(R.drawable.ic_comment, stringResource(R.string.comments_title))
+        ClipAction(R.drawable.ic_reply, stringResource(R.string.common_share))
+    }
+}
+
+@Composable
+private fun ClipAction(icon: Int, label: String) {
+    Icon(painterResource(icon), contentDescription = label, tint = Color.White, modifier = Modifier.size(32.dp))
 }
 
 @Composable
@@ -308,13 +326,11 @@ private fun ClipOverview(overview: String, cap: Dp) {
     )
 }
 
-// text sits inside pager so leftover drag at its ends flips clip
 private object KeepPageScroll : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(0f, available.y)
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(0f, available.y)
 }
 
-// tail cut by hand so bold more lands on last line not after ellipsis
 private fun clipBody(overview: String, open: Boolean) = buildAnnotatedString {
     val flat = overview.replace('\n', ' ').trim()
     if (open) {

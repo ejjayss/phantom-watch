@@ -30,6 +30,8 @@
   0.130132), so `player/Headroom.kt` holds the player window at headroom 1 while it
   is open, and the video surface too unless the panel reports hdr types and playback
   is fullscreen.
+- clips: a 4k vp9 trailer that loses the race for a decoder instance drops to 1080p
+  and retries once, so the tile plays instead of holding a poster.
 - subs: a rung with no captions gets none. Subs never cross legs, and a dub keeps its
   own cut's file.
 - subs: an embedded English track skips the OpenSubtitles fetch, and an undetermined
