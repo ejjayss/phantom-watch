@@ -38,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,6 +52,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -244,7 +247,8 @@ private fun ClipPage(
             WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
             WindowInsets.displayCutout.asPaddingValues().calculateTopPadding(),
         )
-        // landscape trailers need width*9/16 of height, sheet gets whatever is left
+        var aspect by remember(clip.key) { mutableFloatStateOf(16f / 9f) }
+        // strip height is fixed, sheet gets the rest; the picture zooms to fill it
         val anchorH = ((minOf(reel, maxWidth) * 9f / 16f) + topInset).coerceIn(maxHeight * 0.18f, maxHeight * 0.5f)
         val tyAnchor = -(maxHeight - anchorH) / 2f
         val sheetHeightPx = with(density) { (maxHeight - anchorH).toPx() }
@@ -257,21 +261,36 @@ private fun ClipPage(
                 (base + with(density) { drag.toDp() } / 2f).coerceAtMost(0.dp)
             }
         }
+        // picture scales to fill the fixed strip plus the corner radius, so it runs under the sheet corners
+        val renderedH = minOf(reel, maxWidth) / aspect
+        val stripH = anchorH - topInset
+        val openScale = ((stripH + CommentsSheetCorner) / renderedH).coerceIn(1f, 1.5f)
+        val drop = (renderedH * openScale - stripH).coerceAtLeast(0.dp) / 2f
+        val openness: () -> Float = {
+            if (!commentsOpen) 0f
+            else (1f - (sheetDrag.slidePx / sheetHeightPx).coerceIn(0f, 1f) - sheetDrag.offsetPx / sheetHeightPx).coerceIn(0f, 1f)
+        }
+        val openScaleAnim by animateFloatAsState(openScale, tween(300, easing = FastOutSlowInEasing), label = "openScale")
+        val dropAnim by animateDpAsState(drop, tween(300, easing = FastOutSlowInEasing), label = "drop")
+        val videoScale: () -> Float = { 1f + (openScaleAnim - 1f) * openness() }
+        val videoShiftDown: () -> Dp = { videoShift() + dropAnim * openness() }
         val overlayAlpha = remember(clip.key) { Animatable(1f) }
         LaunchedEffect(commentsOpen, sheetDrag.closing) {
             overlayAlpha.animateTo(
                 if (commentsOpen && !sheetDrag.closing) 0f else 1f,
-                tween(280, easing = FastOutSlowInEasing),
+                tween(320, easing = FastOutSlowInEasing),
             )
         }
         Box(
             Modifier.align(Alignment.TopCenter).width(reel).fillMaxHeight()
                 .padding(top = topInset).clipToBounds(),
         ) {
-            ClipVideo(
-                clip, stage, paused, frame, progress = !commentsOpen || sheetDrag.closing,
-                shift = videoShift,
-            )
+            CompositionLocalProvider(LocalTrailerAspect provides { aspect = it }) {
+                ClipVideo(
+                    clip, stage, paused, frame, progress = !commentsOpen || sheetDrag.closing,
+                    shift = videoShiftDown, scale = videoScale,
+                )
+            }
             if (commentsOpen) {
                 Box(
                     Modifier.fillMaxSize().clickable(
@@ -310,7 +329,7 @@ private fun ClipPage(
 private data class ClipFrame(val tabClear: Dp, val side: Dp, val cap: Dp)
 
 @Composable
-private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, shift: () -> Dp) {
+private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, shift: () -> Dp, scale: () -> Float) {
     val art = clip.title.backdrop ?: clip.title.poster
     if (stage != ClipStage.Idle) {
         CompositionLocalProvider(
@@ -324,13 +343,15 @@ private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: Clip
         ) {
             TrailerHero(
                 videoId = clip.key, poster = art,
-                modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) }, fit = true,
+                modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) }
+                    .graphicsLayer { val s = scale(); scaleX = s; scaleY = s }, fit = true,
             )
         }
     } else if (art != null) {
         AsyncImage(
             model = art, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) },
+            modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) }
+                .graphicsLayer { val s = scale(); scaleX = s; scaleY = s },
         )
     }
     Box(

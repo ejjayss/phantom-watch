@@ -14,3 +14,5 @@ internal data class TrailerChrome(
 )
 
 internal val LocalTrailerChrome = compositionLocalOf { TrailerChrome() }
+
+internal val LocalTrailerAspect = compositionLocalOf<((Float) -> Unit)?> { null }

@@ -114,6 +114,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal val CommentsSheetCorner = 12.dp
+
 private val SheetBg = Color(0xFF1E1E1E)
 private val OptionBg = Color(0xFF202223)
 private val BodyInk = Color(0xFFF5F5F5)
@@ -137,7 +139,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     LaunchedEffect(Unit) {
         if (hostDriven) {
             state.targetState = true
-            animate(dragBridge.slidePx, 0f, animationSpec = tween(260, easing = FastOutSlowInEasing)) { y, _ -> dragBridge.slidePx = y }
+            animate(dragBridge.slidePx, 0f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { y, _ -> dragBridge.slidePx = y }
         } else {
             dragBridge.offsetPx = 0f
             state.targetState = true
@@ -154,7 +156,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             val target = if (sheetHPx > 0f) sheetHPx + closePx else closePx * 8
             animate(
                 dragBridge.offsetPx, target,
-                animationSpec = tween(240, easing = FastOutSlowInEasing),
+                animationSpec = tween(280, easing = FastOutSlowInEasing),
             ) { y, _ -> dragBridge.offsetPx = y }
             if (scrim) state.targetState = false else onDismiss()
         }
@@ -321,7 +323,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     }
     AnimatedVisibility(
         visibleState = state,
-        enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
+        enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
         exit = if (hostDriven) ExitTransition.None else slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it },
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -329,7 +331,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             Modifier.widthIn(max = 600.dp).fillMaxHeight()
                 .offset { IntOffset(0, (dragBridge.slidePx + dragBridge.offsetPx).roundToInt()) }
                 .onGloballyPositioned { sheetHPx = it.size.height.toFloat() }
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .clip(RoundedCornerShape(topStart = CommentsSheetCorner, topEnd = CommentsSheetCorner))
                 .background(SheetBg)
                 .nestedScroll(sheetNested),
         ) {
