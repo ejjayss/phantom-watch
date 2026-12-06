@@ -259,6 +259,18 @@ private fun ClipPage(
                 (base + with(density) { drag.toDp() } / 2f).coerceAtMost(0.dp)
             }
         }
+        // frame grows by the corner radius so it runs under the sheet corners, sheet drawn over it
+        val renderedH = minOf(reel, maxWidth) / aspect
+        val cover = (CommentsSheetCorner + (anchorH - topInset - renderedH) / 2f).coerceAtLeast(0.dp)
+        val openScale = (1f + 2f * (cover / renderedH)).coerceAtMost(1.5f)
+        val videoScale: () -> Float = {
+            if (!commentsOpen) 1f
+            else {
+                val slideP = 1f - (sheetDrag.slidePx / sheetHeightPx).coerceIn(0f, 1f)
+                val openness = (slideP - sheetDrag.offsetPx / sheetHeightPx).coerceIn(0f, 1f)
+                1f + (openScale - 1f) * openness
+            }
+        }
         val overlayAlpha = remember(clip.key) { Animatable(1f) }
         LaunchedEffect(commentsOpen, sheetDrag.closing) {
             overlayAlpha.animateTo(
@@ -273,7 +285,7 @@ private fun ClipPage(
             CompositionLocalProvider(LocalTrailerAspect provides { aspect = it }) {
                 ClipVideo(
                     clip, stage, paused, frame, progress = !commentsOpen || sheetDrag.closing,
-                    shift = videoShift,
+                    shift = videoShift, scale = videoScale,
                 )
             }
             if (commentsOpen) {
@@ -314,7 +326,7 @@ private fun ClipPage(
 private data class ClipFrame(val tabClear: Dp, val side: Dp, val cap: Dp)
 
 @Composable
-private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, shift: () -> Dp) {
+private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, shift: () -> Dp, scale: () -> Float) {
     val art = clip.title.backdrop ?: clip.title.poster
     if (stage != ClipStage.Idle) {
         CompositionLocalProvider(
@@ -328,13 +340,15 @@ private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: Clip
         ) {
             TrailerHero(
                 videoId = clip.key, poster = art,
-                modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) }, fit = true,
+                modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) }
+                    .graphicsLayer { val s = scale(); scaleX = s; scaleY = s }, fit = true,
             )
         }
     } else if (art != null) {
         AsyncImage(
             model = art, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) },
+            modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) }
+                .graphicsLayer { val s = scale(); scaleX = s; scaleY = s },
         )
     }
     Box(

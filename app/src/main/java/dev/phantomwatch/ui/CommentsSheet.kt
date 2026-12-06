@@ -114,6 +114,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal val CommentsSheetCorner = 24.dp
+
 private val SheetBg = Color(0xFF1E1E1E)
 private val OptionBg = Color(0xFF202223)
 private val BodyInk = Color(0xFFF5F5F5)
@@ -329,7 +331,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             Modifier.widthIn(max = 600.dp).fillMaxHeight()
                 .offset { IntOffset(0, (dragBridge.slidePx + dragBridge.offsetPx).roundToInt()) }
                 .onGloballyPositioned { sheetHPx = it.size.height.toFloat() }
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .clip(RoundedCornerShape(topStart = CommentsSheetCorner, topEnd = CommentsSheetCorner))
                 .background(SheetBg)
                 .nestedScroll(sheetNested),
         ) {
