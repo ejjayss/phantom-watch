@@ -5,10 +5,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
@@ -47,6 +48,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -72,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -124,16 +127,42 @@ private val DividerInk = Color(0xFF2C2C2C)
 private val HandleInk = Color(0xFF2C2C2C)
 
 @Composable
-internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () -> Unit) {
+internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Boolean = false, onDismiss: () -> Unit) {
     val id = media.id.toIntOrNull() ?: 0
     if (id <= 0) return
 
     val scope = rememberCoroutineScope()
     val state = remember { MutableTransitionState(false) }
-    LaunchedEffect(Unit) { state.targetState = true }
+    val dragBridge = LocalSheetDragBridge.current
+    LaunchedEffect(Unit) {
+        if (hostDriven) {
+            state.targetState = true
+            animate(dragBridge.slidePx, 0f, animationSpec = tween(260, easing = FastOutSlowInEasing)) { y, _ -> dragBridge.slidePx = y }
+        } else {
+            dragBridge.offsetPx = 0f
+            state.targetState = true
+        }
+    }
     val density = LocalDensity.current
     val closePx = with(density) { 120.dp.toPx() }
-    var dragY by remember { mutableFloatStateOf(0f) }
+    var sheetHPx by remember { mutableFloatStateOf(0f) }
+    var seenClose by remember { mutableStateOf(dragBridge.closeSignal) }
+    fun closeSheet() {
+        if (dragBridge.closing) return
+        dragBridge.closing = true
+        scope.launch {
+            val target = if (sheetHPx > 0f) sheetHPx + closePx else closePx * 8
+            animate(
+                dragBridge.offsetPx, target,
+                animationSpec = tween(240, easing = FastOutSlowInEasing),
+            ) { y, _ -> dragBridge.offsetPx = y }
+            if (scrim) state.targetState = false else onDismiss()
+        }
+    }
+    LaunchedEffect(dragBridge.closeSignal) {
+        if (dragBridge.closeSignal > seenClose) { if (hostDriven) closeSheet() else state.targetState = false }
+        seenClose = dragBridge.closeSignal
+    }
     var page by remember { mutableStateOf<Social.Page?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
@@ -169,8 +198,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
     )
     var open by remember { mutableStateOf(emptySet<Long>()) }
     val focus = remember { FocusRequester() }
-
-    BackHandler(enabled = state.currentState && !actionShown) { state.targetState = false }
+    BackHandler(enabled = state.currentState && !actionShown) { if (hostDriven) closeSheet() else state.targetState = false }
     LaunchedEffect(id, attempt) {
         failed = false
         page = Social.comments(media.kind, id)
@@ -179,6 +207,10 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
     LaunchedEffect(state.isIdle, state.currentState) {
         if (state.isIdle && !state.currentState) onDismiss()
     }
+    LaunchedEffect(state.targetState) {
+        if (!state.targetState && state.currentState) dragBridge.closing = true
+        else if (state.targetState) dragBridge.closing = false
+    }
     LaunchedEffect(actionError) {
         if (actionError != null) {
             delay(4000)
@@ -186,7 +218,6 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
         }
     }
     LaunchedEffect(actionsTarget) { if (actionsTarget != null) actionShown = true }
-
     val startReply: (Social.Comment) -> Unit = { c ->
         replyParent = if (c.parent == 0L) c.id else c.parent
         replyName = c.author
@@ -223,28 +254,60 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
         replyName = null
         Unit
     }
+    fun settleSheet(v: Float) {
+        if (dragBridge.offsetPx > closePx || v > 900f) closeSheet()
+        else {
+            scope.launch {
+                animate(
+                    dragBridge.offsetPx, 0f, initialVelocity = v,
+                    animationSpec = spring(stiffness = 900f),
+                ) { y, _ -> dragBridge.offsetPx = y.coerceAtLeast(-dragBridge.maxUpPx) }
+            }
+        }
+    }
 
-    val eatScroll = remember {
+    val listState = rememberLazyListState()
+    val sheetNested = remember {
         object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity.Zero
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                val y = available.y
+                if (dragBridge.offsetPx > 0f && y < 0f) {
+                    val consumed = y.coerceAtLeast(-dragBridge.offsetPx)
+                    dragBridge.offsetPx += consumed
+                    return Offset(0f, consumed)
+                }
+                if (y > 0f && dragBridge.offsetPx >= 0f && !listState.canScrollBackward) {
+                    dragBridge.offsetPx = (dragBridge.offsetPx + y).coerceAtLeast(-dragBridge.maxUpPx)
+                    return Offset(0f, y)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y > 0f && !listState.canScrollBackward) {
+                    dragBridge.offsetPx = (dragBridge.offsetPx + available.y).coerceAtLeast(-dragBridge.maxUpPx)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (dragBridge.offsetPx > 0f) {
+                    settleSheet(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
         }
     }
     val drag = Modifier.draggable(
-        state = rememberDraggableState { d -> dragY = (dragY + d).coerceAtLeast(0f) },
-        orientation = Orientation.Vertical,
-        onDragStopped = { v ->
-            if (dragY > closePx || v > 900f) {
-                scope.launch {
-                    animate(dragY, closePx * 8, animationSpec = tween(180)) { y, _ -> dragY = y }
-                    state.targetState = false
-                }
-            } else {
-                scope.launch {
-                    animate(dragY, 0f, animationSpec = spring(stiffness = 900f)) { y, _ -> dragY = y }
-                }
-            }
+        state = rememberDraggableState { d ->
+            dragBridge.offsetPx = (dragBridge.offsetPx + d).coerceAtLeast(-dragBridge.maxUpPx)
         },
+        orientation = Orientation.Vertical,
+        onDragStopped = { v -> settleSheet(v) },
     )
 
     val scrimAlpha by animateFloatAsState(if (state.targetState && scrim) 0.45f else 0f, tween(260), label = "scrim")
@@ -258,16 +321,17 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
     }
     AnimatedVisibility(
         visibleState = state,
-        enter = slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
-        exit = slideOutVertically(tween(200, easing = FastOutSlowInEasing)) { it },
+        enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
+        exit = if (hostDriven) ExitTransition.None else slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it },
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.widthIn(max = 600.dp).fillMaxHeight()
-                .offset { IntOffset(0, dragY.roundToInt()) }
-                .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
+                .offset { IntOffset(0, (dragBridge.slidePx + dragBridge.offsetPx).roundToInt()) }
+                .onGloballyPositioned { sheetHPx = it.size.height.toFloat() }
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .background(SheetBg)
-                .nestedScroll(eatScroll),
+                .nestedScroll(sheetNested),
         ) {
             Row(
                 Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 14.dp).then(drag),
@@ -295,7 +359,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
                 }
                 Box(
                     Modifier.size(24.dp).clip(CircleShape).background(HandleInk)
-                        .clickable { state.targetState = false },
+                        .clickable { if (hostDriven) closeSheet() else state.targetState = false },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -307,35 +371,42 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, onDismiss: () ->
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val p = page
-                when {
-                    p == null && failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.comments_unavailable), color = Slate500, fontSize = 13.sp, fontFamily = WorkSans)
-                            Text(
-                                stringResource(R.string.comments_tap_retry), color = Cyan, fontSize = 12.sp, fontFamily = WorkSans,
-                                modifier = Modifier.padding(top = 6.dp).clickable { attempt++ },
-                            )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+                ) {
+                    when {
+                        p == null && failed -> item {
+                            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(R.string.comments_unavailable), color = Slate500, fontSize = 13.sp, fontFamily = WorkSans)
+                                    Text(
+                                        stringResource(R.string.comments_tap_retry), color = Cyan, fontSize = 12.sp, fontFamily = WorkSans,
+                                        modifier = Modifier.padding(top = 6.dp).clickable { attempt++ },
+                                    )
+                                }
+                            }
                         }
-                    }
-                    p == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Cyan, modifier = Modifier.size(20.dp))
-                    }
-                    p.items.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            stringResource(R.string.comments_empty),
-                            color = Slate500, fontSize = 13.sp, fontFamily = WorkSans,
-                        )
-                    }
-                    else -> {
-                        val roots = p.items.filter { it.parent == 0L }
-                        val kids = p.items.filter { it.parent != 0L }
-                            .groupBy { it.parent }
-                            .mapValues { (_, v) -> v.sortedBy { it.at } }
-                        val threadActions = ThreadActions(startReply) { actionsTarget = it }
-                        LazyColumn(
-                            Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-                        ) {
+                        p == null -> item {
+                            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = Cyan, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                        p.items.isEmpty() -> item {
+                            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                Text(
+                                    stringResource(R.string.comments_empty),
+                                    color = Slate500, fontSize = 13.sp, fontFamily = WorkSans,
+                                )
+                            }
+                        }
+                        else -> {
+                            val roots = p.items.filter { it.parent == 0L }
+                            val kids = p.items.filter { it.parent != 0L }
+                                .groupBy { it.parent }
+                                .mapValues { (_, v) -> v.sortedBy { it.at } }
+                            val threadActions = ThreadActions(startReply) { actionsTarget = it }
                             items(roots, key = { it.id }) { root ->
                                 RootThread(
                                     root = root,

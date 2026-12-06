@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.LayoutInflater
 import android.view.TextureView
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -273,9 +274,13 @@ internal fun TrailerHero(
                 }
             }
         }
-        if (chrome.progress && stream != null) {
+        val progressAlpha by animateFloatAsState(
+            if (chrome.progress && stream != null) 1f else 0f,
+            tween(250, easing = FastOutSlowInEasing), label = "progressAlpha",
+        )
+        if (stream != null && (chrome.progress || progressAlpha > 0f)) {
             Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().alpha(progressAlpha)
                     .background(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.62f)))
                     .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 12.dp + chrome.bottomInset),
                 verticalAlignment = Alignment.CenterVertically,

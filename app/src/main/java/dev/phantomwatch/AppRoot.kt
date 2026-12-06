@@ -2,8 +2,8 @@ package dev.phantomwatch
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -127,6 +127,15 @@ internal fun AppRoot() {
         )
     }
     val browse = remember { BrowseState() }
+    var clipsCommentsOpen by remember { mutableStateOf(false) }
+    var pillInstant by remember { mutableStateOf(false) }
+    LaunchedEffect(clipsCommentsOpen) {
+        if (clipsCommentsOpen) pillInstant = true
+        else {
+            delay(400)
+            pillInstant = false
+        }
+    }
     var forward by remember { mutableStateOf(true) }
     var instant by remember { mutableStateOf(false) }
     var autoRelease by remember { mutableStateOf(true) }
@@ -383,7 +392,10 @@ internal fun AppRoot() {
                         DetailPane(item, onClose, onPlay, startEpisodes, onClose)
                     },
                     clipsScreen = { open ->
-                        ClipsScreen(titles = browse.trending, onOpen = open, paused = browse.openTitle != null)
+                        ClipsScreen(
+                            titles = browse.trending, onOpen = open, paused = browse.openTitle != null,
+                            onCommentsOpenChange = { clipsCommentsOpen = it },
+                        )
                     },
                     readFeed = { feedFile.takeIf { it.exists() }?.readText() },
                     writeFeed = { feedFile.writeText(it) },
@@ -507,9 +519,9 @@ internal fun AppRoot() {
             }
         }
         AnimatedVisibility(
-            visible = screen is Route.Home && browse.openTitle == null,
-            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(tween(150)),
-            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(150)),
+            visible = screen is Route.Home && browse.openTitle == null && !clipsCommentsOpen,
+            enter = if (pillInstant) EnterTransition.None else slideInVertically(initialOffsetY = { it }) + fadeIn(tween(150)),
+            exit = if (clipsCommentsOpen) fadeOut(tween(150)) else slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(150)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 20.dp)
