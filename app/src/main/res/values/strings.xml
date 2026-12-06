@@ -87,6 +87,14 @@
 <string name="sources_trying_direct">Trying direct streams…</string>
 <string name="sources_no_streams">No streams found</string>
 <string name="comments_count">%1$d</string>
+<plurals name="comments_header">
+    <item quantity="one">%1$s comment</item>
+    <item quantity="other">%1$s comments</item>
+</plurals>
+<string name="comments_sort">Sort comments</string>
+<string name="comments_share">Share comment</string>
+<string name="comments_photo">Add photo</string>
+<string name="comments_mention">@</string>
 <string name="comments_close">Close comments</string>
 <string name="comments_unavailable">Comments unavailable</string>
 <string name="comments_tap_retry">Tap to retry</string>
@@ -96,10 +104,8 @@
 <string name="comments_report_title">Report comment</string>
 <string name="comments_report_body">Choose the reason for your report.</string>
 <string name="comments_report">Report</string>
-    <string name="comments_actions">Comment actions</string>
+<string name="comments_actions">Comment actions</string>
 <string name="comments_copy">Copy</string>
-<string name="comments_like">Like</string>
-<string name="comments_unlike">Unlike</string>
 <string name="comments_reply">Reply</string>
 <string name="comments_react">React to this comment</string>
 <string name="comments_replying_to">Replying to %1$s</string>

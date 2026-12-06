@@ -131,14 +131,12 @@ import kotlinx.coroutines.withContext
 
 private val RailColor = Color(0xFF0A0A0B)
 
-// strip width derived from these, cut always lands mid chip
 private val EpisodeChip = 46.dp
 private val EpisodeGap = 8.dp
 private val EpisodePad = 20.dp
 private val EpisodePeek = 12.dp
 private const val EpisodesVisible = 10
 
-// AppRoot swaps in fresh Route.Player per episode, nothing remembered survives, strip stays where user left it
 private object EpisodeStripScroll {
     var key: String? = null
     var index = 0
@@ -436,7 +434,6 @@ private fun PlayerInfo(
 ) {
     val context = LocalContext.current
     var moreExpanded by remember { mutableStateOf(false) }
-    // only episode changes reset cyan, vote refresh must not
     var freshChip by remember { mutableStateOf(true) }
     LaunchedEffect(episode) {
         freshChip = true
@@ -497,15 +494,15 @@ private fun PlayerInfo(
                     Row(
                         Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                    ThumbButton(true, stats, 24.dp, onVote)
-                    ThumbButton(false, stats, 24.dp, onVote)
+                        ThumbButton(stats, 28.dp, onVote)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier.size(40.dp).clip(CircleShape).clickable { onComments() },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                CommentIcon(contentDescription = stringResource(R.string.comments_title), tint = Slate300, size = 24.dp)
+                                CommentIcon(contentDescription = stringResource(R.string.comments_title), tint = Slate300, size = 28.dp)
                             }
                             if (stats.comments > 0) {
                                 Text(
@@ -519,6 +516,7 @@ private fun PlayerInfo(
                             }
                         }
                         Spacer(Modifier.weight(1f))
+                        InlineReactions(24.dp)
                         Box {
                             ActionIcon(onClick = { moreExpanded = true }) {
                                 MoreIcon(
@@ -553,7 +551,6 @@ private fun PlayerInfo(
                                         shareLink(context)
                                     },
                                 )
-                                // shown while stream still fetching, disabled/gray until download job can be built
                                 DropdownMenuItem(
                                     enabled = onDownload != null,
                                     text = {
