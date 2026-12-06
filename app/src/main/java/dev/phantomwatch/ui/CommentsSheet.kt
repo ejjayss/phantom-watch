@@ -114,7 +114,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal val CommentsSheetCorner = 24.dp
+internal val CommentsSheetCorner = 12.dp
 
 private val SheetBg = Color(0xFF1E1E1E)
 private val OptionBg = Color(0xFF202223)

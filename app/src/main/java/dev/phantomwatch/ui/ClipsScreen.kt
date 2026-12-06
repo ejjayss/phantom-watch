@@ -52,6 +52,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -246,8 +248,8 @@ private fun ClipPage(
             WindowInsets.displayCutout.asPaddingValues().calculateTopPadding(),
         )
         var aspect by remember(clip.key) { mutableFloatStateOf(16f / 9f) }
-        // strip fits the real video aspect once known, sheet gets the rest
-        val anchorH = ((minOf(reel, maxWidth) / aspect) + topInset).coerceIn(maxHeight * 0.18f, maxHeight * 0.5f)
+        // strip height is fixed, sheet gets the rest; the picture zooms to fill it
+        val anchorH = ((minOf(reel, maxWidth) * 9f / 16f) + topInset).coerceIn(maxHeight * 0.18f, maxHeight * 0.5f)
         val tyAnchor = -(maxHeight - anchorH) / 2f
         val sheetHeightPx = with(density) { (maxHeight - anchorH).toPx() }
         val videoShift: () -> Dp = {
@@ -259,18 +261,19 @@ private fun ClipPage(
                 (base + with(density) { drag.toDp() } / 2f).coerceAtMost(0.dp)
             }
         }
-        // frame grows by the corner radius so it runs under the sheet corners, sheet drawn over it
+        // picture scales to fill the fixed strip plus the corner radius, so it runs under the sheet corners
         val renderedH = minOf(reel, maxWidth) / aspect
-        val cover = (CommentsSheetCorner + (anchorH - topInset - renderedH) / 2f).coerceAtLeast(0.dp)
-        val openScale = (1f + 2f * (cover / renderedH)).coerceAtMost(1.5f)
-        // baked letterbox bars sit inside the frame, the drop pushes the picture under the corners
-        val drop = (renderedH * 0.13f).coerceAtMost(28.dp)
+        val stripH = anchorH - topInset
+        val openScale = ((stripH + CommentsSheetCorner) / renderedH).coerceIn(1f, 1.5f)
+        val drop = (renderedH * openScale - stripH).coerceAtLeast(0.dp) / 2f
         val openness: () -> Float = {
             if (!commentsOpen) 0f
             else (1f - (sheetDrag.slidePx / sheetHeightPx).coerceIn(0f, 1f) - sheetDrag.offsetPx / sheetHeightPx).coerceIn(0f, 1f)
         }
-        val videoScale: () -> Float = { 1f + (openScale - 1f) * openness() }
-        val videoShiftDown: () -> Dp = { videoShift() + drop * openness() }
+        val openScaleAnim by animateFloatAsState(openScale, tween(300, easing = FastOutSlowInEasing), label = "openScale")
+        val dropAnim by animateDpAsState(drop, tween(300, easing = FastOutSlowInEasing), label = "drop")
+        val videoScale: () -> Float = { 1f + (openScaleAnim - 1f) * openness() }
+        val videoShiftDown: () -> Dp = { videoShift() + dropAnim * openness() }
         val overlayAlpha = remember(clip.key) { Animatable(1f) }
         LaunchedEffect(commentsOpen, sheetDrag.closing) {
             overlayAlpha.animateTo(

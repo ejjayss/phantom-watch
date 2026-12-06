@@ -1,6 +1,7 @@
 package dev.phantomwatch.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.view.LayoutInflater
 import android.view.TextureView
 import androidx.compose.animation.core.animateFloatAsState
@@ -94,6 +95,9 @@ internal fun TrailerHero(
     var buffering by remember(videoId) { mutableStateOf(true) }
     var pos by remember(videoId) { mutableStateOf(0L) }
     val frac = remember(videoId) { mutableFloatStateOf(0f) }
+    var trackAspect by remember(videoId) { mutableFloatStateOf(0f) }
+    var texView by remember { mutableStateOf<TextureView?>(null) }
+    var bestFrac by remember(videoId) { mutableFloatStateOf(0f) }
     val exo = remember(videoId) {
         val b = if (audio != null) ExoPlayer.Builder(ctx, audio.renderers(ctx)) else ExoPlayer.Builder(ctx)
         val cap = if (chrome.prewarm) 12_000 else 30_000
@@ -101,7 +105,23 @@ internal fun TrailerHero(
             .build().also { AppLog.d("trailer make $videoId ${System.identityHashCode(it)}") }
     }
     val fade by animateFloatAsState(if (started) 1f else 0f, label = "trailerFade")
-    val onAspectNow = rememberUpdatedState(LocalTrailerAspect.current)
+    val aspectCb = LocalTrailerAspect.current
+    val onAspectNow = rememberUpdatedState(aspectCb)
+    val trackAspectNow = rememberUpdatedState(trackAspect)
+
+    fun trySample() {
+        if (aspectCb == null || !started) return
+        val tex = texView
+        val track = trackAspectNow.value
+        if (tex == null || !tex.isAvailable || track <= 0f) return
+        val bmp = runCatching { tex.getBitmap(160, 90) }.getOrNull() ?: return
+        val frac = pictureFraction(bmp) ?: return
+        if (frac < 0.55f || frac <= bestFrac) return
+        bestFrac = frac
+        val pic = track / frac
+        AppLog.d("trailer pic ${"%.2f".format(track)} -> ${"%.2f".format(pic)}")
+        onAspectNow.value?.invoke(pic)
+    }
 
     fun toggle() {
         if (exo.playWhenReady) exo.pause() else exo.play()
@@ -119,7 +139,9 @@ internal fun TrailerHero(
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 val ratio = videoSize.pixelWidthHeightRatio
                 if (videoSize.width > 0 && videoSize.height > 0 && ratio > 0f) {
-                    onAspectNow.value?.invoke(videoSize.width * ratio / videoSize.height)
+                    val a = videoSize.width * ratio / videoSize.height
+                    trackAspect = a
+                    onAspectNow.value?.invoke(a)
                 }
             }
 
@@ -185,6 +207,24 @@ internal fun TrailerHero(
         exo.volume = if (muted || chrome.prewarm) 0f else 1f
         exo.playWhenReady = !chrome.prewarm && !chrome.paused
     }
+    // baked letterbox bars are inside the track, sample the surface to size the picture itself
+    LaunchedEffect(videoId, started) {
+        if (!started || aspectCb == null) return@LaunchedEffect
+        delay(700)
+        repeat(5) {
+            trySample()
+            if (bestFrac >= 0.97f) return@LaunchedEffect
+            delay(1200)
+        }
+    }
+    LaunchedEffect(chrome.progress) {
+        if (chrome.progress || aspectCb == null) return@LaunchedEffect
+        repeat(3) {
+            trySample()
+            if (bestFrac >= 0.97f) return@LaunchedEffect
+            delay(900)
+        }
+    }
 
     Box(modifier) {
         if (poster != null && !(fit && started)) {
@@ -197,7 +237,9 @@ internal fun TrailerHero(
                 factory = { c ->
                     val v = LayoutInflater.from(c).inflate(R.layout.trailer_view, null) as PlayerView
                     v.player = exo
-                    onSurface(v.videoSurfaceView as? TextureView)
+                    val surf = v.videoSurfaceView as? TextureView
+                    texView = surf
+                    onSurface(surf)
                     v
                 },
                 update = { v ->
@@ -318,6 +360,26 @@ internal fun TrailerHero(
             }
         }
     }
+}
+
+private fun pictureFraction(bmp: Bitmap): Float? {
+    val w = bmp.width
+    val h = bmp.height
+    val pixels = IntArray(w * h)
+    bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+    bmp.recycle()
+    fun pictureRow(y: Int): Boolean {
+        var sum = 0
+        for (x in 0 until w) {
+            val p = pixels[y * w + x]
+            sum += ((p shr 16) and 0xFF) + ((p shr 8) and 0xFF) + (p and 0xFF)
+        }
+        return sum / w > 9
+    }
+    val first = (0 until h).indexOfFirst { pictureRow(it) }
+    if (first < 0) return null
+    val fromBottom = (h - 1 downTo 0).indexOfFirst { pictureRow(it) }
+    return (h - fromBottom - first).toFloat() / h
 }
 
 private fun source(ctx: Context, s: TrailerBridge.Result): MediaSource {
