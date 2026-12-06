@@ -38,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -244,8 +245,9 @@ private fun ClipPage(
             WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
             WindowInsets.displayCutout.asPaddingValues().calculateTopPadding(),
         )
-        // landscape trailers need width*9/16 of height, sheet gets whatever is left
-        val anchorH = ((minOf(reel, maxWidth) * 9f / 16f) + topInset).coerceIn(maxHeight * 0.18f, maxHeight * 0.5f)
+        var aspect by remember(clip.key) { mutableFloatStateOf(16f / 9f) }
+        // strip fits the real video aspect once known, sheet gets the rest
+        val anchorH = ((minOf(reel, maxWidth) / aspect) + topInset).coerceIn(maxHeight * 0.18f, maxHeight * 0.5f)
         val tyAnchor = -(maxHeight - anchorH) / 2f
         val sheetHeightPx = with(density) { (maxHeight - anchorH).toPx() }
         val videoShift: () -> Dp = {
@@ -261,17 +263,19 @@ private fun ClipPage(
         LaunchedEffect(commentsOpen, sheetDrag.closing) {
             overlayAlpha.animateTo(
                 if (commentsOpen && !sheetDrag.closing) 0f else 1f,
-                tween(280, easing = FastOutSlowInEasing),
+                tween(320, easing = FastOutSlowInEasing),
             )
         }
         Box(
             Modifier.align(Alignment.TopCenter).width(reel).fillMaxHeight()
                 .padding(top = topInset).clipToBounds(),
         ) {
-            ClipVideo(
-                clip, stage, paused, frame, progress = !commentsOpen || sheetDrag.closing,
-                shift = videoShift,
-            )
+            CompositionLocalProvider(LocalTrailerAspect provides { aspect = it }) {
+                ClipVideo(
+                    clip, stage, paused, frame, progress = !commentsOpen || sheetDrag.closing,
+                    shift = videoShift,
+                )
+            }
             if (commentsOpen) {
                 Box(
                     Modifier.fillMaxSize().clickable(

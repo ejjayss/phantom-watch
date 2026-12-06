@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -99,6 +101,7 @@ internal fun TrailerHero(
             .build().also { AppLog.d("trailer make $videoId ${System.identityHashCode(it)}") }
     }
     val fade by animateFloatAsState(if (started) 1f else 0f, label = "trailerFade")
+    val onAspectNow = rememberUpdatedState(LocalTrailerAspect.current)
 
     fun toggle() {
         if (exo.playWhenReady) exo.pause() else exo.play()
@@ -111,6 +114,13 @@ internal fun TrailerHero(
         val l = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 started = true
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                val ratio = videoSize.pixelWidthHeightRatio
+                if (videoSize.width > 0 && videoSize.height > 0 && ratio > 0f) {
+                    onAspectNow.value?.invoke(videoSize.width * ratio / videoSize.height)
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {

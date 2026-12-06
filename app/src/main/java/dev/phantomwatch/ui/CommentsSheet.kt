@@ -137,7 +137,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     LaunchedEffect(Unit) {
         if (hostDriven) {
             state.targetState = true
-            animate(dragBridge.slidePx, 0f, animationSpec = tween(260, easing = FastOutSlowInEasing)) { y, _ -> dragBridge.slidePx = y }
+            animate(dragBridge.slidePx, 0f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { y, _ -> dragBridge.slidePx = y }
         } else {
             dragBridge.offsetPx = 0f
             state.targetState = true
@@ -154,7 +154,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             val target = if (sheetHPx > 0f) sheetHPx + closePx else closePx * 8
             animate(
                 dragBridge.offsetPx, target,
-                animationSpec = tween(240, easing = FastOutSlowInEasing),
+                animationSpec = tween(280, easing = FastOutSlowInEasing),
             ) { y, _ -> dragBridge.offsetPx = y }
             if (scrim) state.targetState = false else onDismiss()
         }
@@ -321,7 +321,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     }
     AnimatedVisibility(
         visibleState = state,
-        enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it },
+        enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
         exit = if (hostDriven) ExitTransition.None else slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it },
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
