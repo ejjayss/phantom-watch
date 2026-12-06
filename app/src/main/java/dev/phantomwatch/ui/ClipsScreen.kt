@@ -263,14 +263,14 @@ private fun ClipPage(
         val renderedH = minOf(reel, maxWidth) / aspect
         val cover = (CommentsSheetCorner + (anchorH - topInset - renderedH) / 2f).coerceAtLeast(0.dp)
         val openScale = (1f + 2f * (cover / renderedH)).coerceAtMost(1.5f)
-        val videoScale: () -> Float = {
-            if (!commentsOpen) 1f
-            else {
-                val slideP = 1f - (sheetDrag.slidePx / sheetHeightPx).coerceIn(0f, 1f)
-                val openness = (slideP - sheetDrag.offsetPx / sheetHeightPx).coerceIn(0f, 1f)
-                1f + (openScale - 1f) * openness
-            }
+        // baked letterbox bars sit inside the frame, the drop pushes the picture under the corners
+        val drop = (renderedH * 0.13f).coerceAtMost(28.dp)
+        val openness: () -> Float = {
+            if (!commentsOpen) 0f
+            else (1f - (sheetDrag.slidePx / sheetHeightPx).coerceIn(0f, 1f) - sheetDrag.offsetPx / sheetHeightPx).coerceIn(0f, 1f)
         }
+        val videoScale: () -> Float = { 1f + (openScale - 1f) * openness() }
+        val videoShiftDown: () -> Dp = { videoShift() + drop * openness() }
         val overlayAlpha = remember(clip.key) { Animatable(1f) }
         LaunchedEffect(commentsOpen, sheetDrag.closing) {
             overlayAlpha.animateTo(
@@ -285,7 +285,7 @@ private fun ClipPage(
             CompositionLocalProvider(LocalTrailerAspect provides { aspect = it }) {
                 ClipVideo(
                     clip, stage, paused, frame, progress = !commentsOpen || sheetDrag.closing,
-                    shift = videoShift, scale = videoScale,
+                    shift = videoShiftDown, scale = videoScale,
                 )
             }
             if (commentsOpen) {
