@@ -466,7 +466,10 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                     onConfirm = {
                         deleteTarget = null
                         scope.launch {
+                            val shots = listOfNotNull(comment.image) +
+                                page?.items.orEmpty().filter { it.parent == comment.id }.mapNotNull { it.image }
                             if (Social.deleteComment(comment.id)) {
+                                shots.forEach { Social.deleteImage(it) }
                                 open = open - comment.id
                                 Social.comments(media.kind, id)?.let { page = it }
                                 actionError = R.string.comments_deleted to true

@@ -10,6 +10,7 @@ import dev.phantomwatch.data.Account
 import java.time.OffsetDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -260,21 +261,31 @@ internal object Social {
         val (at, uid) = session() ?: return null
         val path = "$uid/${java.util.UUID.randomUUID()}.jpg"
         return withContext(Dispatchers.IO) {
-            try {
-                val req = Request.Builder()
-                    .url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/comment-images/$path")
-                    .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                    .header("Authorization", "Bearer $at")
-                    .post(jpeg.toRequestBody("image/jpeg".toMediaType()))
-                    .build()
-                Http.client.newCall(req).execute().use { r -> path.takeIf { r.isSuccessful } }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLog.d("community upload ${e.javaClass.simpleName}")
-                null
+            repeat(2) { attempt ->
+                try {
+                    val req = Request.Builder()
+                        .url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/comment-images/$path")
+                        .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                        .header("Authorization", "Bearer $at")
+                        .post(jpeg.toRequestBody("image/jpeg".toMediaType()))
+                        .build()
+                    val ok = Http.client.newCall(req).execute().use { it.isSuccessful }
+                    if (ok) return@withContext path
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.d("community upload ${e.javaClass.simpleName}")
+                }
+                if (attempt == 0) delay(600)
             }
+            null
         }
+    }
+
+    suspend fun deleteImage(path: String): Boolean {
+        val (at, _) = session() ?: return false
+        val r = call("/storage/v1/object/comment-images/$path", "DELETE", at)
+        return r.code in 200..299
     }
 
     suspend fun post(kind: String, id: Int, text: String, parent: Long = 0, image: String? = null): Int? {
