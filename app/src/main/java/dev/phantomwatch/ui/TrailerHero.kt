@@ -268,7 +268,7 @@ internal fun TrailerHero(
             )
         }
         if (chrome.muteOverPlay) {
-            val controls = stream != null && paused && !buffering
+            val controls = chrome.controls && stream != null && paused && !buffering
             val show by animateFloatAsState(if (controls) 1f else 0f, tween(180), label = "clipControls")
             Column(
                 Modifier.align(Alignment.Center).offset(y = (-25).dp).graphicsLayer {

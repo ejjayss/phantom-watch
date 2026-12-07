@@ -289,6 +289,7 @@ private fun ClipPage(
             CompositionLocalProvider(LocalTrailerAspect provides { aspect = it }) {
                 ClipVideo(
                     clip, stage, paused, frame, progress = !commentsOpen || sheetDrag.closing,
+                    controls = !commentsOpen || sheetDrag.closing,
                     shift = videoShiftDown, scale = videoScale,
                 )
             }
@@ -330,7 +331,7 @@ private fun ClipPage(
 private data class ClipFrame(val tabClear: Dp, val side: Dp, val cap: Dp)
 
 @Composable
-private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, shift: () -> Dp, scale: () -> Float) {
+private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, controls: Boolean, shift: () -> Dp, scale: () -> Float) {
     val art = clip.title.backdrop ?: clip.title.poster
     if (stage != ClipStage.Idle) {
         CompositionLocalProvider(
@@ -338,6 +339,7 @@ private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: Clip
                 progress = progress,
                 bottomInset = frame.tabClear,
                 muteOverPlay = true,
+                controls = controls,
                 prewarm = stage == ClipStage.Prewarm,
                 paused = paused,
             ),
