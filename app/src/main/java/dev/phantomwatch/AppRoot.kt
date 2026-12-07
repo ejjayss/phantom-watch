@@ -96,8 +96,7 @@ import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.ui.AvatarPickerScreen
 import dev.phantomwatch.ui.avatarBitmap
-import dev.phantomwatch.ui.avatarFor
-import dev.phantomwatch.ui.avatarNames
+import dev.phantomwatch.ui.currentAvatarKey
 import dev.phantomwatch.ui.BrowseState
 import dev.phantomwatch.ui.ClipsScreen
 import dev.phantomwatch.ui.preloadClips
@@ -193,12 +192,8 @@ internal fun AppRoot() {
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     val account = remember(youRev) { Social.account() }
-    val avatars = remember { avatarNames(context) }
-    val avatarKey = remember(youRev) { Social.avatarKey() }
-    val selectedAvatar = remember(youRev, account, avatars) {
-        avatarKey ?: if (account == null) null else avatarFor(Social.me().orEmpty(), avatars)
-    }
-    val avatar = remember(selectedAvatar) { selectedAvatar?.let { avatarBitmap(context, it) } }
+    val avatarKey = remember(youRev) { currentAvatarKey() }
+    val avatar = remember(avatarKey) { avatarBitmap(context, avatarKey) }
     val saveName: (String, (Boolean) -> Unit) -> Unit = { value, done ->
         if (!accountBusy && value != account?.name) {
             accountBusy = true
@@ -221,13 +216,11 @@ internal fun AppRoot() {
         val local = Social.avatarKey()
         val remote = withContext(Dispatchers.IO) { Social.loadAvatarKey() }
         if (Social.avatarKey() != local) return@LaunchedEffect
-        if (remote != null) {
-            if (local != remote) {
-                Social.setAvatarKey(remote)
-                youRev++
-            }
-        } else if (local != null) {
-            withContext(Dispatchers.IO) { Social.saveAvatarKey(local) }
+        if (local != null && (Social.avatarPending() || remote == null)) {
+            if (withContext(Dispatchers.IO) { Social.saveAvatarKey(local) }) Social.setAvatarPending(false)
+        } else if (remote != null && remote != local) {
+            Social.setAvatarKey(remote)
+            youRev++
         }
     }
     LaunchedEffect(Unit) {
@@ -552,7 +545,6 @@ internal fun AppRoot() {
                     ?: Social.handle()
                     ?: stringResource(R.string.you_profile_anonymous),
                 subtitle = account?.email ?: stringResource(R.string.you_profile_note),
-                picture = account?.picture,
                 avatar = avatar,
                 anonymous = account == null,
                 busy = accountBusy,
@@ -572,12 +564,14 @@ internal fun AppRoot() {
             AvatarPickerScreen(
                 onClose = { showAvatarPicker = false },
                 onPick = { key ->
-                    Social.setAvatarKey(key)
-                    if (Social.account() != null) scope.launch {
-                        withContext(Dispatchers.IO) { Social.saveAvatarKey(key) }
-                    }
+                    Social.setAvatarKey(key, pending = true)
                     youRev++
                     showAvatarPicker = false
+                    scope.launch {
+                        if (withContext(Dispatchers.IO) { Social.saveAvatarKey(key) }) {
+                            Social.setAvatarPending(false)
+                        }
+                    }
                 },
             )
         }

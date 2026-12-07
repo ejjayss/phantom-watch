@@ -140,7 +140,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-// long enough to swallow double tap burst, short enough single tap feels direct
 private const val SEEK_SETTLE_MS = 250L
 // 30s lead so instant tap on pill still hits warm cache
 private const val PREFETCH_LEAD_MS = 30_000L

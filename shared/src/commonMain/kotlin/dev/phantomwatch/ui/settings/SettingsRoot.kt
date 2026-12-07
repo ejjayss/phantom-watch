@@ -70,7 +70,6 @@ internal fun SettingsRoot(
                                 ?: data.handle
                                 ?: stringResource(Res.string.you_profile_anonymous),
                             subtitle = account?.email ?: stringResource(Res.string.you_profile_note),
-                            picture = account?.picture,
                             avatar = data.avatar,
                             anonymous = account == null,
                             onEditAvatar = data.onEditAvatar,

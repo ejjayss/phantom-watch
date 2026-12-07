@@ -59,7 +59,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
-import dev.phantomwatch.social.Social
 
 internal data class ComposerField(
     val text: String,
@@ -81,10 +80,7 @@ internal data class ComposerUi(
 @Composable
 internal fun Composer(field: ComposerField, ui: ComposerUi) {
     val ctx = LocalContext.current
-    val mine = remember {
-        val key = Social.avatarKey() ?: avatarFor(Social.me().orEmpty(), avatarNames(ctx))
-        key?.let { avatarBitmap(ctx, it) }
-    }
+    val mine = remember { avatarBitmap(ctx, currentAvatarKey()) }
     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(DividerInk))
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)) {

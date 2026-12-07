@@ -661,8 +661,8 @@ private fun ReplyRow(
 
 private data class RowMetrics(val indent: Dp, val avatar: Dp, val name: Int, val body: Int, val line: Int)
 
-private val RootMetrics = RowMetrics(0.dp, 34.dp, 15, 16, 22)
-private val ReplyMetrics = RowMetrics(16.dp, 28.dp, 14, 15, 20)
+private val RootMetrics = RowMetrics(0.dp, 34.dp, 12, 16, 22)
+private val ReplyMetrics = RowMetrics(16.dp, 28.dp, 12, 15, 20)
 
 private fun protoCount(id: Long): Int = 1000 + (abs(id) % 90000).toInt()
 
@@ -692,7 +692,8 @@ private fun CommentRow(
     ) {
         CommentAvatar(c, metrics.avatar)
         Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).offset(y = (-8).dp)) {
+            // font leading sits the comment content ~8dp below the avatar top; pull it up to hug the edge
             Row {
                 Text(
                     c.author, color = NameInk, fontSize = metrics.name.sp, fontFamily = WorkSans,
@@ -703,7 +704,7 @@ private fun CommentRow(
                 if (ago.isNotEmpty()) {
                     Text(
                         stringResource(R.string.comments_time_dot, ago), color = MetaInk,
-                        fontSize = (metrics.name - 3).sp, fontFamily = WorkSans,
+                        fontSize = 11.sp, fontFamily = WorkSans,
                         modifier = Modifier.alignByBaseline().padding(start = 9.dp),
                     )
                 }
@@ -807,7 +808,8 @@ private fun CommentBody(text: String, size: Int, line: Int, modifier: Modifier =
 @Composable
 private fun CommentAvatar(c: Social.Comment, size: androidx.compose.ui.unit.Dp) {
     val ctx = LocalContext.current
-    val image = remember(c.avatar) { c.avatar?.let { avatarBitmap(ctx, it) } }
+    val key = c.avatar ?: ANONYMOUS_AVATAR
+    val image = remember(key) { avatarBitmap(ctx, key) }
     if (image != null) {
         Image(bitmap = image, contentDescription = null, modifier = Modifier.size(size))
         return

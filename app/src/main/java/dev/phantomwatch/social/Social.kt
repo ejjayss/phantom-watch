@@ -86,13 +86,22 @@ internal object Social {
 
     fun handle(): String? = AnonNames.forId(me() ?: prefs?.getString("anon_id", null) ?: return null)
 
-    private fun avatarPref(): String = "avatar_key_" + (me() ?: "local")
+    private fun avatarPref(uid: String? = me()): String = "avatar_key_" + (uid ?: "local")
 
     fun avatarKey(): String? = prefs?.getString(avatarPref(), null)?.takeIf { it.isNotEmpty() }
 
-    fun setAvatarKey(key: String) {
-        prefs?.edit()?.putString(avatarPref(), key)?.apply()
+    fun setAvatarKey(key: String, pending: Boolean = false) {
+        prefs?.edit()?.putString(avatarPref(), key)?.putBoolean(avatarPendingPref(), pending)?.apply()
     }
+
+    // a pick made offline stays on this device until the row accepts it; remote must not win
+    fun avatarPending(): Boolean = prefs?.getBoolean(avatarPendingPref(), false) == true
+
+    fun setAvatarPending(pending: Boolean) {
+        prefs?.edit()?.putBoolean(avatarPendingPref(), pending)?.apply()
+    }
+
+    private fun avatarPendingPref(): String = "avatar_pending_" + (me() ?: "local")
 
     suspend fun loadAvatarKey(): String? {
         val (at, uid) = session() ?: return null
@@ -131,7 +140,6 @@ internal object Social {
         return Account(
             name = p.getString("name", null).orEmpty(),
             email = email,
-            picture = p.getString("picture", null)?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -151,7 +159,7 @@ internal object Social {
     fun signOut() {
         prefs?.edit()
             ?.remove("at")?.remove("rt")?.remove("uid")?.remove("exp")
-            ?.remove("name")?.remove("email")?.remove("picture")?.apply()
+            ?.remove("name")?.remove("email")?.apply()
         statsCache.clear()
     }
 
@@ -230,7 +238,8 @@ internal object Social {
             ) to uid
         }
         val keys = avatarKeys(raw.map { it.second }.distinct())
-        val items = raw.map { (c, uid) -> c.copy(avatar = keys[uid]) }
+        val mineKey = avatarKey()
+        val items = raw.map { (c, uid) -> c.copy(avatar = if (c.mine) mineKey ?: keys[uid] else keys[uid]) }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         return Page(items, total)
     }
@@ -384,9 +393,16 @@ internal object Social {
         if (name.isNotEmpty() || email.isNotEmpty()) {
             edit.putString("name", name)
                 .putString("email", email)
-                .putString("picture", meta?.optString("avatar_url").orEmpty())
         }
         edit.apply()
+        p.getString("avatar_key_local", null)?.let { guest ->
+            if (p.getString(avatarPref(uid), null).isNullOrEmpty()) {
+                p.edit().putString(avatarPref(uid), guest)
+                    .putBoolean("avatar_pending_$uid", true)
+                    .apply()
+            }
+            p.edit().remove("avatar_key_local").apply()
+        }
         return at to uid
     }
 

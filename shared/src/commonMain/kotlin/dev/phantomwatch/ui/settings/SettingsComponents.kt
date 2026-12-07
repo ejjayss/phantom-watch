@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.res.*
 import dev.phantomwatch.ui.Badge
@@ -85,7 +84,6 @@ internal fun SettingsSectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun SettingsAvatar(
-    picture: String?,
     size: Dp,
     anonymous: Boolean = false,
     avatar: ImageBitmap? = null,
@@ -105,7 +103,7 @@ internal fun SettingsAvatar(
                 avatar, contentDescription = null, contentScale = ContentScale.Fit,
                 modifier = Modifier.size(size),
             )
-        } else if (picture == null && anonymous) {
+        } else if (anonymous) {
             Image(
                 painter = painterResource(Res.drawable.anonymous_avatar),
                 contentDescription = null,
@@ -120,21 +118,12 @@ internal fun SettingsAvatar(
                     .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                if (picture != null) {
-                    AsyncImage(
-                        model = picture,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(Res.drawable.guest_avatar),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(),
-                    )
-                }
+                Image(
+                    painter = painterResource(Res.drawable.guest_avatar),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
             }
         }
     }
@@ -144,7 +133,6 @@ internal fun SettingsAvatar(
 internal fun SettingsAccountHeader(
     name: String,
     subtitle: String?,
-    picture: String?,
     anonymous: Boolean = false,
     avatar: ImageBitmap? = null,
     onEditAvatar: (() -> Unit)? = null,
@@ -155,7 +143,7 @@ internal fun SettingsAccountHeader(
         onClick = { onEditAvatar?.invoke() },
     ) else Modifier
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SettingsAvatar(picture, 76.dp, anonymous, avatar, onEditAvatar)
+        SettingsAvatar(76.dp, anonymous, avatar, onEditAvatar)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -199,7 +187,6 @@ internal fun SettingsProfile(
     name: String,
     subtitle: String? = null,
     compact: Boolean = false,
-    picture: String? = null,
     anonymous: Boolean = false,
     avatar: ImageBitmap? = null,
     onEditAvatar: (() -> Unit)? = null,
@@ -211,7 +198,7 @@ internal fun SettingsProfile(
         onClick = { onEditAvatar?.invoke() },
     ) else Modifier
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        SettingsAvatar(picture, avatarSize, anonymous, avatar, onEditAvatar)
+        SettingsAvatar(avatarSize, anonymous, avatar, onEditAvatar)
         Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

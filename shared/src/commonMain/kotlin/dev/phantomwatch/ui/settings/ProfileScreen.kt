@@ -51,7 +51,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import dev.phantomwatch.res.*
 import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.PlatformBackHandler
@@ -77,7 +76,6 @@ private val ProfileButtonText = SettingsText
 fun ProfileScreen(
     name: String,
     subtitle: String?,
-    picture: String?,
     avatar: ImageBitmap?,
     anonymous: Boolean,
     busy: Boolean,
@@ -209,10 +207,11 @@ fun ProfileScreen(
                                     avatar, contentDescription = null, contentScale = ContentScale.Fit,
                                     modifier = Modifier.size(AvatarSize),
                                 )
-                            } else if (picture != null) {
-                                AsyncImage(
-                                    model = picture, contentDescription = null, contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(AvatarSize).clip(CircleShape),
+                            } else if (anonymous) {
+                                Image(
+                                    painter = painterResource(Res.drawable.anonymous_avatar),
+                                    contentDescription = null, contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(AvatarSize),
                                 )
                             } else {
                                 Box(

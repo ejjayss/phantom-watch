@@ -3,6 +3,8 @@
 ## Unreleased
 
 - social: title reactions replace likes, comment count sits beside player icon.
+- social: one avatar across the profile and the comments, and a pick made offline is
+  pushed on the next launch instead of being dropped by the server copy.
 - social: the comments sheet has a count header, a like count per comment and your
   avatar in the composer.
 - player: a hung stream gives up instead of spinning. 15s with no first frame drops

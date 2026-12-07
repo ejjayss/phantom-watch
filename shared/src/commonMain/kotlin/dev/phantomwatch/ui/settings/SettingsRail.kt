@@ -66,7 +66,6 @@ internal fun SettingsRail(
                 ?: stringResource(Res.string.you_profile_anonymous),
             subtitle = account?.email ?: version,
             compact = true,
-            picture = account?.picture,
             avatar = avatar,
             anonymous = account == null,
             onEditAvatar = onEditAvatar,
