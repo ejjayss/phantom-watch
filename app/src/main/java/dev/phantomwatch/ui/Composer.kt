@@ -1,0 +1,200 @@
+package dev.phantomwatch.ui
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.phantomwatch.R
+import dev.phantomwatch.social.Social
+
+internal data class ComposerField(
+    val text: String,
+    val onChange: (String) -> Unit,
+    val sending: Boolean,
+    val focus: FocusRequester,
+)
+
+internal data class ComposerUi(
+    val error: String?,
+    val replyTo: String?,
+    val onCancelReply: () -> Unit,
+    val onSubmit: () -> Unit,
+)
+
+@Composable
+internal fun Composer(field: ComposerField, ui: ComposerUi) {
+    val ctx = LocalContext.current
+    val mine = remember {
+        val key = Social.avatarKey() ?: avatarFor(Social.me().orEmpty(), avatarNames(ctx))
+        key?.let { avatarBitmap(ctx, it) }
+    }
+    Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(DividerInk))
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)) {
+            ui.replyTo?.let { ReplyBanner(it, ui.onCancelReply) }
+            ui.error?.let {
+                Text(
+                    it, color = Color(0xFFF87171), fontSize = 12.sp, fontFamily = WorkSans,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                )
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (mine != null) {
+                    Image(bitmap = mine, contentDescription = null, modifier = Modifier.size(34.dp))
+                } else {
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)))
+                }
+                Spacer(Modifier.width(10.dp))
+                InputPill(field, ui)
+            }
+        }
+    }
+}
+
+private val ComposerTextStyle: TextStyle
+    @Composable get() = TextStyle(
+        color = BodyInk, fontSize = 15.sp, fontFamily = WorkSans, lineHeight = 20.sp,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
+
+@Composable
+private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
+    Row(
+        Modifier.weight(1f).height(42.dp).clip(CircleShape)
+            .background(ComposerBg)
+            .padding(start = 16.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = field.text,
+            onValueChange = field.onChange,
+            modifier = Modifier.weight(1f).focusRequester(field.focus),
+            textStyle = ComposerTextStyle,
+            cursorBrush = SolidColor(Cyan),
+            maxLines = 4,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { ui.onSubmit() }),
+            decorationBox = { input ->
+                Box {
+                    if (field.text.isEmpty()) {
+                        Text(
+                            stringResource(R.string.comments_hint),
+                            style = ComposerTextStyle.copy(color = MetaInk),
+                        )
+                    }
+                    input()
+                }
+            },
+        )
+        Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
+            AnimatedContent(
+                targetState = field.text.isNotBlank(),
+                transitionSpec = {
+                    ContentTransform(
+                        targetContentEnter = scaleIn(
+                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.86f,
+                        ) + fadeIn(tween(140)),
+                        initialContentExit = scaleOut(tween(90), targetScale = 0.93f) + fadeOut(tween(90)),
+                        sizeTransform = SizeTransform(clip = false),
+                    )
+                },
+                label = "composer-action",
+            ) { typed ->
+                if (typed) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).clickable(enabled = !field.sending) { ui.onSubmit() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 24.dp)
+                    }
+                } else {
+                    ComposerTools()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComposerTools() {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_image),
+            contentDescription = stringResource(R.string.comments_photo),
+            tint = BodyInk, modifier = Modifier.size(22.dp),
+        )
+        Icon(
+            painter = painterResource(R.drawable.ic_gif),
+            contentDescription = stringResource(R.string.comments_react),
+            tint = BodyInk, modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+@Composable
+private fun ReplyBanner(name: String, onCancel: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.comments_replying_to, name), color = MetaInk, fontSize = 13.sp,
+            fontFamily = WorkSans,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            stringResource(R.string.common_cancel), color = LinkInk, fontSize = 13.sp,
+            fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable(onClick = onCancel).padding(horizontal = 4.dp),
+        )
+    }
+}
