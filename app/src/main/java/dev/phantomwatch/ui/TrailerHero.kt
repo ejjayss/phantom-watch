@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -227,8 +228,15 @@ internal fun TrailerHero(
     }
 
     Box(modifier) {
-        if (poster != null && !(fit && started)) {
-            AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (poster != null && !(fit && fade > 0.99f)) {
+            // fit posters take the video frame rect so the first frame lands without a jump
+            val posterMod = if (fit) {
+                Modifier.align(Alignment.Center).fillMaxWidth()
+                    .aspectRatio(if (trackAspect > 0f) trackAspect else 16f / 9f)
+            } else {
+                Modifier.fillMaxSize()
+            }
+            AsyncImage(model = poster, contentDescription = null, contentScale = ContentScale.Crop, modifier = posterMod)
         } else {
             Box(Modifier.fillMaxSize().background(if (fit) Color.Black else SurfaceColor))
         }

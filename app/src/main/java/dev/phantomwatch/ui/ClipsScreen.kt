@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -348,11 +349,14 @@ private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: Clip
             )
         }
     } else if (art != null) {
-        AsyncImage(
-            model = art, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) }
-                .graphicsLayer { val s = scale(); scaleX = s; scaleY = s },
-        )
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            AsyncImage(
+                model = art, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    .offset { IntOffset(0, shift().roundToPx()) }
+                    .graphicsLayer { val s = scale(); scaleX = s; scaleY = s },
+            )
+        }
     }
     Box(
         Modifier.fillMaxSize().background(
