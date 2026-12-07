@@ -93,6 +93,9 @@
 </plurals>
 <string name="comments_sort">Sort comments</string>
 <string name="comments_share">Share comment</string>
+<string name="comments_camera">Take photo</string>
+<string name="comments_remove_photo">Remove photo</string>
+<string name="comments_photo_failed">Photo upload failed</string>
 <string name="comments_photo">Add photo</string>
 <string name="comments_close">Close comments</string>
 <string name="comments_unavailable">Comments unavailable</string>

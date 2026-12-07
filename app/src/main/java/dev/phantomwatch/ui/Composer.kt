@@ -10,9 +10,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +71,9 @@ internal data class ComposerField(
 internal data class ComposerUi(
     val error: String?,
     val replyTo: String?,
+    val photo: ImageBitmap?,
+    val onCamera: () -> Unit,
+    val onRemovePhoto: () -> Unit,
     val onCancelReply: () -> Unit,
     val onSubmit: () -> Unit,
 )
@@ -86,6 +94,26 @@ internal fun Composer(field: ComposerField, ui: ComposerUi) {
                     it, color = Color(0xFFF87171), fontSize = 12.sp, fontFamily = WorkSans,
                     modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
                 )
+            }
+            ui.photo?.let {
+                Box(Modifier.padding(start = 44.dp, bottom = 8.dp)) {
+                    Image(
+                        bitmap = it, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp)),
+                    )
+                    Box(
+                        Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).size(20.dp)
+                            .clip(CircleShape).background(Color.Black.copy(alpha = 0.65f))
+                            .clickable(onClick = ui.onRemovePhoto),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.comments_remove_photo),
+                            tint = BodyInk, modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (mine != null) {
@@ -111,6 +139,9 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
     Row(
         Modifier.weight(1f).height(42.dp).clip(CircleShape)
             .background(ComposerBg)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                field.focus.requestFocus()
+            }
             .padding(start = 16.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -135,9 +166,9 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
                 }
             },
         )
-        Box(Modifier.width(60.dp), contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.width(98.dp), contentAlignment = Alignment.CenterEnd) {
             AnimatedContent(
-                targetState = field.text.isNotBlank(),
+                targetState = field.text.isNotBlank() || ui.photo != null,
                 transitionSpec = {
                     ContentTransform(
                         targetContentEnter = scaleIn(
@@ -157,7 +188,7 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
                         SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 24.dp)
                     }
                 } else {
-                    ComposerTools()
+                    ComposerTools(ui.onCamera)
                 }
             }
         }
@@ -165,8 +196,13 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
 }
 
 @Composable
-private fun ComposerTools() {
+private fun ComposerTools(onCamera: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_camera),
+            contentDescription = stringResource(R.string.comments_camera),
+            tint = BodyInk, modifier = Modifier.size(24.dp).clickable(onClick = onCamera),
+        )
         Icon(
             painter = painterResource(R.drawable.ic_image),
             contentDescription = stringResource(R.string.comments_photo),

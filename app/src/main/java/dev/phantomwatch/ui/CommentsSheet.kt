@@ -3,10 +3,12 @@ package dev.phantomwatch.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
@@ -73,7 +75,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -99,6 +103,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import coil3.compose.AsyncImage
 import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
 import dev.phantomwatch.data.Title
@@ -172,6 +177,11 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var actionError by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     var reportTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var deleteTarget by remember { mutableStateOf<Social.Comment?>(null) }
+    var photo by remember { mutableStateOf<ByteArray?>(null) }
+    val photoShot = rememberCameraShot { photo = it }
+    val photoPreview = remember(photo) {
+        photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
     var actionsTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var actionShown by remember { mutableStateOf(false) }
     var actionClosing by remember { mutableStateOf(false) }
@@ -226,21 +236,41 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         }
         focus.requestFocus()
     }
+    val listState = rememberLazyListState()
+    val listFade = remember { Animatable(1f) }
+    var pendingScroll by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(page) {
+        val target = pendingScroll ?: return@LaunchedEffect
+        pendingScroll = null
+        listFade.snapTo(0f)
+        listState.scrollToItem(target)
+        listFade.animateTo(1f, tween(220))
+    }
     val submit = {
         val body = input.trim()
-        if (body.isNotEmpty() && !sending) {
+        val shot = photo
+        if ((body.isNotEmpty() || shot != null) && !sending) {
             sending = true
             error = null
             scope.launch {
-                val err = Social.post(media.kind, id, body, replyParent)
+                val path = shot?.let { Social.uploadImage(it) }
+                val err = when {
+                    shot != null && path == null -> R.string.comments_photo_failed
+                    else -> Social.post(media.kind, id, body, replyParent, path)
+                }
                 sending = false
                 if (err == null) {
-                    if (replyParent > 0) open = open + replyParent
+                    val parent = replyParent
+                    if (parent > 0) open = open + parent
                     input = ""
+                    photo = null
                     replyParent = 0L
                     replyName = null
                     focusManager.clearFocus()
                     page = Social.comments(media.kind, id)
+                    val roots = page?.items?.filter { it.parent == 0L }.orEmpty()
+                    val target = if (parent > 0) roots.indexOfFirst { it.id == parent } else 0
+                    if (target >= 0) pendingScroll = target
                 } else {
                     error = err
                 }
@@ -266,7 +296,6 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         }
     }
 
-    val listState = rememberLazyListState()
     val sheetNested = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -331,10 +360,11 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 .onGloballyPositioned { sheetHPx = it.size.height.toFloat() }
                 .clip(RoundedCornerShape(topStart = CommentsSheetCorner, topEnd = CommentsSheetCorner))
                 .background(SheetBg)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .nestedScroll(sheetNested),
         ) {
             Row(
-                Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 14.dp).then(drag),
+                Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp).then(drag),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(24.dp))
@@ -373,7 +403,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 val p = page
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = listFade.value },
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                 ) {
                     when {
@@ -479,7 +509,11 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             }
             Composer(
                 field = ComposerField(input, { input = it.take(500) }, sending, focus),
-                ui = ComposerUi(error?.let { stringResource(it) }, replyName, cancelReply, submit),
+                ui = ComposerUi(
+                    error?.let { stringResource(it) }, replyName, photoPreview,
+                    onCamera = photoShot, onRemovePhoto = { photo = null },
+                    onCancelReply = cancelReply, onSubmit = submit,
+                ),
             )
         }
         if (actionsTarget != null) {
@@ -672,7 +706,14 @@ private fun CommentRow(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            CommentBody(c.body, metrics.body, metrics.line)
+            if (c.body.isNotBlank()) CommentBody(c.body, metrics.body, metrics.line)
+            c.image?.let { path ->
+                Spacer(Modifier.height(6.dp))
+                AsyncImage(
+                    model = Social.imageUrl(path), contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)),
+                )
+            }
             Spacer(Modifier.height(6.dp))
             CommentFooter(c, onReply)
         }

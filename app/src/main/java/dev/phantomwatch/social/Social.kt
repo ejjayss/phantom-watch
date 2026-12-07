@@ -54,6 +54,7 @@ internal object Social {
         val parent: Long,
         val mine: Boolean = false,
         val avatar: String? = null,
+        val image: String? = null,
     )
 
     enum class ReportReason(val wire: String) {
@@ -210,9 +211,9 @@ internal object Social {
             "&hidden=eq.false&moderation_status=eq.visible&order=created_at.desc&limit=200"
         val headers = mapOf("Prefer" to "count=exact")
         // parent_id absent before reply migration; use flat shape
-        val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status", "GET", at, headers = headers)
+        val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status,image_path", "GET", at, headers = headers)
             .takeIf { it.code in 200..299 }
-            ?: call("$base&select=id,body,created_at,user_id", "GET", at, headers = headers)
+            ?: call("$base&select=id,body,created_at,user_id,image_path", "GET", at, headers = headers)
         if (r.code !in 200..299) return null
         val arr = runCatching { JSONArray(r.body) }.getOrNull() ?: return null
         val raw = (0 until arr.length()).mapNotNull { i ->
@@ -225,6 +226,7 @@ internal object Social {
                 author = uid.take(4),
                 parent = o.optLong("parent_id"),
                 mine = uid == me(),
+                image = if (o.isNull("image_path")) null else o.optString("image_path").takeIf { it.isNotEmpty() },
             ) to uid
         }
         val keys = avatarKeys(raw.map { it.second }.distinct())
@@ -251,14 +253,40 @@ internal object Social {
         }.getOrDefault(emptyMap())
     }
 
-    suspend fun post(kind: String, id: Int, text: String, parent: Long = 0): Int? {
+    fun imageUrl(path: String): String =
+        BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/comment-images/" + path
+
+    suspend fun uploadImage(jpeg: ByteArray): String? {
+        val (at, uid) = session() ?: return null
+        val path = "$uid/${java.util.UUID.randomUUID()}.jpg"
+        return withContext(Dispatchers.IO) {
+            try {
+                val req = Request.Builder()
+                    .url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/comment-images/$path")
+                    .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                    .header("Authorization", "Bearer $at")
+                    .post(jpeg.toRequestBody("image/jpeg".toMediaType()))
+                    .build()
+                Http.client.newCall(req).execute().use { r -> path.takeIf { r.isSuccessful } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.d("community upload ${e.javaClass.simpleName}")
+                null
+            }
+        }
+    }
+
+    suspend fun post(kind: String, id: Int, text: String, parent: Long = 0, image: String? = null): Int? {
         val (at, _) = session() ?: return R.string.social_signin_unavailable
         val body = text.trim()
         if (kind !in setOf("movie", "tv") || id <= 0) return R.string.social_invalid_title
-        if (!validCommentBody(body)) return R.string.social_bad_body
+        if (!validCommentBody(body) && image == null) return R.string.social_bad_body
+        if (body.length > 500) return R.string.social_bad_body
         val payload = JSONObject()
             .put("kind", kind).put("tmdb_id", id).put("body", body)
         if (parent > 0) payload.put("parent_id", parent)
+        if (image != null) payload.put("image_path", image)
         val r = call(
             "/rest/v1/comments", "POST", at, payload.toString(),
             mapOf("Prefer" to "return=minimal"),
