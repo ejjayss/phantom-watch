@@ -4,13 +4,13 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.phantomwatch.social.Social
 import java.util.concurrent.ConcurrentHashMap
 
-internal fun avatarNames(context: Context): List<String> =
-    context.assets.list("avatars").orEmpty()
-        .filter { it.endsWith(".png") && it != "anonymous.png" }
-        .map { it.removeSuffix(".png") }
-        .sorted()
+internal const val ANONYMOUS_AVATAR = "anonymous"
+
+// one identity everywhere: the picked key, else the anonymous face
+internal fun currentAvatarKey(): String = Social.avatarKey() ?: ANONYMOUS_AVATAR
 
 // saved once per key, comment sheet decodes every row otherwise
 private val avatarCache = ConcurrentHashMap<String, ImageBitmap>()
@@ -23,6 +23,3 @@ internal fun avatarBitmap(context: Context, name: String): ImageBitmap? {
     avatarCache[name] = b
     return b
 }
-
-internal fun avatarFor(uid: String, names: List<String>): String? =
-    names.takeIf { it.isNotEmpty() }?.get(java.lang.Math.floorMod(uid.hashCode(), names.size))

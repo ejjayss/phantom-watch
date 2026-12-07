@@ -10,6 +10,7 @@ import dev.phantomwatch.data.Account
 import java.time.OffsetDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -54,6 +55,7 @@ internal object Social {
         val parent: Long,
         val mine: Boolean = false,
         val avatar: String? = null,
+        val image: String? = null,
     )
 
     enum class ReportReason(val wire: String) {
@@ -75,23 +77,31 @@ internal object Social {
 
     fun init(ctx: Context) {
         prefs = ctx.applicationContext.getSharedPreferences("community", Context.MODE_PRIVATE)
-        if (prefs?.getString("anon_handle", null).isNullOrEmpty()) {
-            val h = java.util.UUID.randomUUID().toString().filter { it.isDigit() }.take(4).padStart(4, '0')
-            prefs?.edit()?.putString("anon_handle", h)?.apply()
+        if (prefs?.getString("anon_id", null).isNullOrEmpty()) {
+            prefs?.edit()?.putString("anon_id", java.util.UUID.randomUUID().toString())?.apply()
         }
     }
 
     fun me(): String? = prefs?.getString("uid", null)
 
-    fun handle(): String? = prefs?.getString("anon_handle", null)
+    fun handle(): String? = AnonNames.forId(me() ?: prefs?.getString("anon_id", null) ?: return null)
 
-    private fun avatarPref(): String = "avatar_key_" + (me() ?: "local")
+    private fun avatarPref(uid: String? = me()): String = "avatar_key_" + (uid ?: "local")
 
     fun avatarKey(): String? = prefs?.getString(avatarPref(), null)?.takeIf { it.isNotEmpty() }
 
-    fun setAvatarKey(key: String) {
-        prefs?.edit()?.putString(avatarPref(), key)?.apply()
+    fun setAvatarKey(key: String, pending: Boolean = false) {
+        prefs?.edit()?.putString(avatarPref(), key)?.putBoolean(avatarPendingPref(), pending)?.apply()
     }
+
+    // a pick made offline stays on this device until the row accepts it; remote must not win
+    fun avatarPending(): Boolean = prefs?.getBoolean(avatarPendingPref(), false) == true
+
+    fun setAvatarPending(pending: Boolean) {
+        prefs?.edit()?.putBoolean(avatarPendingPref(), pending)?.apply()
+    }
+
+    private fun avatarPendingPref(): String = "avatar_pending_" + (me() ?: "local")
 
     suspend fun loadAvatarKey(): String? {
         val (at, uid) = session() ?: return null
@@ -130,7 +140,6 @@ internal object Social {
         return Account(
             name = p.getString("name", null).orEmpty(),
             email = email,
-            picture = p.getString("picture", null)?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -150,7 +159,7 @@ internal object Social {
     fun signOut() {
         prefs?.edit()
             ?.remove("at")?.remove("rt")?.remove("uid")?.remove("exp")
-            ?.remove("name")?.remove("email")?.remove("picture")?.apply()
+            ?.remove("name")?.remove("email")?.apply()
         statsCache.clear()
     }
 
@@ -210,9 +219,9 @@ internal object Social {
             "&hidden=eq.false&moderation_status=eq.visible&order=created_at.desc&limit=200"
         val headers = mapOf("Prefer" to "count=exact")
         // parent_id absent before reply migration; use flat shape
-        val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status", "GET", at, headers = headers)
+        val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status,image_path", "GET", at, headers = headers)
             .takeIf { it.code in 200..299 }
-            ?: call("$base&select=id,body,created_at,user_id", "GET", at, headers = headers)
+            ?: call("$base&select=id,body,created_at,user_id,image_path", "GET", at, headers = headers)
         if (r.code !in 200..299) return null
         val arr = runCatching { JSONArray(r.body) }.getOrNull() ?: return null
         val raw = (0 until arr.length()).mapNotNull { i ->
@@ -222,13 +231,15 @@ internal object Social {
                 id = o.optLong("id"),
                 body = o.optString("body"),
                 at = parseTime(o.optString("created_at")),
-                author = uid.take(4),
+                author = if (uid == me()) handle().orEmpty() else AnonNames.forId(uid),
                 parent = o.optLong("parent_id"),
                 mine = uid == me(),
+                image = if (o.isNull("image_path")) null else o.optString("image_path").takeIf { it.isNotEmpty() },
             ) to uid
         }
         val keys = avatarKeys(raw.map { it.second }.distinct())
-        val items = raw.map { (c, uid) -> c.copy(avatar = keys[uid]) }
+        val mineKey = avatarKey()
+        val items = raw.map { (c, uid) -> c.copy(avatar = if (c.mine) mineKey ?: keys[uid] else keys[uid]) }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         return Page(items, total)
     }
@@ -251,14 +262,50 @@ internal object Social {
         }.getOrDefault(emptyMap())
     }
 
-    suspend fun post(kind: String, id: Int, text: String, parent: Long = 0): Int? {
+    fun imageUrl(path: String): String =
+        BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/comment-images/" + path
+
+    suspend fun uploadImage(jpeg: ByteArray): String? {
+        val (at, uid) = session() ?: return null
+        val path = "$uid/${java.util.UUID.randomUUID()}.jpg"
+        return withContext(Dispatchers.IO) {
+            repeat(2) { attempt ->
+                try {
+                    val req = Request.Builder()
+                        .url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/comment-images/$path")
+                        .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                        .header("Authorization", "Bearer $at")
+                        .post(jpeg.toRequestBody("image/jpeg".toMediaType()))
+                        .build()
+                    val ok = Http.client.newCall(req).execute().use { it.isSuccessful }
+                    if (ok) return@withContext path
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.d("community upload ${e.javaClass.simpleName}")
+                }
+                if (attempt == 0) delay(600)
+            }
+            null
+        }
+    }
+
+    suspend fun deleteImage(path: String): Boolean {
+        val (at, _) = session() ?: return false
+        val r = call("/storage/v1/object/comment-images/$path", "DELETE", at)
+        return r.code in 200..299
+    }
+
+    suspend fun post(kind: String, id: Int, text: String, parent: Long = 0, image: String? = null): Int? {
         val (at, _) = session() ?: return R.string.social_signin_unavailable
         val body = text.trim()
         if (kind !in setOf("movie", "tv") || id <= 0) return R.string.social_invalid_title
-        if (!validCommentBody(body)) return R.string.social_bad_body
+        if (!validCommentBody(body) && image == null) return R.string.social_bad_body
+        if (body.length > 500) return R.string.social_bad_body
         val payload = JSONObject()
             .put("kind", kind).put("tmdb_id", id).put("body", body)
         if (parent > 0) payload.put("parent_id", parent)
+        if (image != null) payload.put("image_path", image)
         val r = call(
             "/rest/v1/comments", "POST", at, payload.toString(),
             mapOf("Prefer" to "return=minimal"),
@@ -346,9 +393,16 @@ internal object Social {
         if (name.isNotEmpty() || email.isNotEmpty()) {
             edit.putString("name", name)
                 .putString("email", email)
-                .putString("picture", meta?.optString("avatar_url").orEmpty())
         }
         edit.apply()
+        p.getString("avatar_key_local", null)?.let { guest ->
+            if (p.getString(avatarPref(uid), null).isNullOrEmpty()) {
+                p.edit().putString(avatarPref(uid), guest)
+                    .putBoolean("avatar_pending_$uid", true)
+                    .apply()
+            }
+            p.edit().remove("avatar_key_local").apply()
+        }
         return at to uid
     }
 

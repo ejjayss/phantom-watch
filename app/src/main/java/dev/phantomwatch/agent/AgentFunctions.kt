@@ -102,7 +102,6 @@ abstract class AgentFunctions : AppFunctionService() {
             delay(200)
             started += 200
         }
-        // hand focus back so a call still pauses playback
         player.setAudioAttributes(attrs, true)
         state = "${best.label} ${best.height}p"
     }

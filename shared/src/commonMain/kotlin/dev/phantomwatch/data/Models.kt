@@ -99,7 +99,6 @@ data class RailPage(
 data class Account(
     val name: String,
     val email: String,
-    val picture: String?,
 )
 
 data class Recent(
