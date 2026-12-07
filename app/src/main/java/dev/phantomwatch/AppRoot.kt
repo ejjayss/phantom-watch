@@ -165,10 +165,7 @@ internal fun AppRoot() {
                             val ok = withContext(Dispatchers.IO) { Social.signInWithGoogle(r.idToken) }
                             if (ok) youRev++ else accountError = context.getString(R.string.you_sign_in_failed)
                         }
-                        is GoogleAuth.Result.Cancelled ->
-                            accountError = context.getString(
-                                R.string.you_sign_in_cancelled, r.reason ?: "cancelled",
-                            )
+                        is GoogleAuth.Result.Cancelled -> Unit
                         is GoogleAuth.Result.Failed -> {
                             AppLog.d("google sign-in failed: ${r.reason}")
                             accountError = context.getString(R.string.you_sign_in_failed)
@@ -196,7 +193,6 @@ internal fun AppRoot() {
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     val account = remember(youRev) { Social.account() }
-    val handle = remember { Social.handle() }
     val avatars = remember { avatarNames(context) }
     val avatarKey = remember(youRev) { Social.avatarKey() }
     val selectedAvatar = remember(youRev, account, avatars) {
@@ -409,7 +405,7 @@ internal fun AppRoot() {
                                 settings = settings,
                                 updateVersion = update?.tag,
                                 account = account,
-                                handle = handle,
+                                handle = Social.handle(),
                                 avatar = avatar,
                                 accountBusy = accountBusy,
                                 accountError = accountError,
@@ -553,8 +549,8 @@ internal fun AppRoot() {
         ) {
             ProfileScreen(
                 name = account?.let { it.name.ifBlank { it.email.substringBefore('@') } }
-                    ?: handle?.let { stringResource(R.string.you_profile_anonymous_handle, it) }
-                        ?: stringResource(R.string.you_profile_anonymous),
+                    ?: Social.handle()
+                    ?: stringResource(R.string.you_profile_anonymous),
                 subtitle = account?.email ?: stringResource(R.string.you_profile_note),
                 picture = account?.picture,
                 avatar = avatar,

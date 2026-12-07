@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal object GoogleAuth {
     sealed interface Result {
         data class Token(val idToken: String) : Result
-        data class Cancelled(val reason: String? = null) : Result
+        data object Cancelled : Result
         data class Failed(val reason: String) : Result
     }
 
@@ -37,8 +37,8 @@ internal object GoogleAuth {
             }
             if (token.isEmpty()) Result.Failed("unexpected credential ${credential.type}") else Result.Token(token)
         } catch (e: GetCredentialCancellationException) {
-            AppLog.d("google auth cancelled ${e.message}")
-            Result.Cancelled(e.message)
+            AppLog.d("google auth cancelled")
+            Result.Cancelled
         } catch (e: NoCredentialException) {
             AppLog.d("google auth no credential ${e.message}")
             Result.Failed("no google account")

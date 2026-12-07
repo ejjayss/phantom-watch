@@ -67,8 +67,8 @@ internal fun SettingsRoot(
                     Column(Modifier.padding(horizontal = gutter)) {
                         SettingsAccountHeader(
                             name = account?.let { it.name.ifBlank { it.email.substringBefore('@') } }
-                                ?: data.handle?.let { stringResource(Res.string.you_profile_anonymous_handle, it) }
-                                    ?: stringResource(Res.string.you_profile_anonymous),
+                                ?: data.handle
+                                ?: stringResource(Res.string.you_profile_anonymous),
                             subtitle = account?.email ?: stringResource(Res.string.you_profile_note),
                             picture = account?.picture,
                             avatar = data.avatar,

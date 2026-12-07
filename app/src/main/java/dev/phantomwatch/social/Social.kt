@@ -77,15 +77,14 @@ internal object Social {
 
     fun init(ctx: Context) {
         prefs = ctx.applicationContext.getSharedPreferences("community", Context.MODE_PRIVATE)
-        if (prefs?.getString("anon_handle", null).isNullOrEmpty()) {
-            val h = java.util.UUID.randomUUID().toString().filter { it.isDigit() }.take(4).padStart(4, '0')
-            prefs?.edit()?.putString("anon_handle", h)?.apply()
+        if (prefs?.getString("anon_id", null).isNullOrEmpty()) {
+            prefs?.edit()?.putString("anon_id", java.util.UUID.randomUUID().toString())?.apply()
         }
     }
 
     fun me(): String? = prefs?.getString("uid", null)
 
-    fun handle(): String? = prefs?.getString("anon_handle", null)
+    fun handle(): String? = AnonNames.forId(me() ?: prefs?.getString("anon_id", null) ?: return null)
 
     private fun avatarPref(): String = "avatar_key_" + (me() ?: "local")
 
@@ -224,7 +223,7 @@ internal object Social {
                 id = o.optLong("id"),
                 body = o.optString("body"),
                 at = parseTime(o.optString("created_at")),
-                author = uid.take(4),
+                author = if (uid == me()) handle().orEmpty() else AnonNames.forId(uid),
                 parent = o.optLong("parent_id"),
                 mine = uid == me(),
                 image = if (o.isNull("image_path")) null else o.optString("image_path").takeIf { it.isNotEmpty() },

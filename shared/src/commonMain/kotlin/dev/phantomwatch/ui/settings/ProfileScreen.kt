@@ -165,6 +165,11 @@ fun ProfileScreen(
                     name, color = SettingsText, fontFamily = WorkSans, fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(Res.string.you_profile_anonymous),
+                    color = ProfileLabel, fontFamily = WorkSans, fontSize = 12.sp,
+                )
                 Spacer(Modifier.height(43.dp))
                 Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).height(1.dp).background(ProfileLine))
                 Spacer(Modifier.height(27.dp))

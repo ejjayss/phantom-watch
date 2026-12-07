@@ -62,8 +62,8 @@ internal fun SettingsRail(
     ) {
         SettingsProfile(
             name = account?.let { it.name.ifBlank { it.email.substringBefore('@') } }
-                ?: handle?.let { stringResource(Res.string.you_profile_anonymous_handle, it) }
-                    ?: stringResource(Res.string.you_profile_anonymous),
+                ?: handle
+                ?: stringResource(Res.string.you_profile_anonymous),
             subtitle = account?.email ?: version,
             compact = true,
             picture = account?.picture,
