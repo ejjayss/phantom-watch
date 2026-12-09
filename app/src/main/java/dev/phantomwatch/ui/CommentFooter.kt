@@ -65,7 +65,9 @@ internal fun CommentFooter(
             Box(
                 Modifier.size(24.dp).clip(CircleShape)
                     .onGloballyPositioned { anchor = it }
-                    .clickable { pickerOpen = true },
+                    .clickable {
+                        if (c.reaction >= Social.REACTION) onVote(c, c.reaction) else pickerOpen = true
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 val face = ReactionFiles.getOrNull(c.reaction - Social.REACTION)

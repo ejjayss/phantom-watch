@@ -113,6 +113,17 @@ internal fun preloadClips(titles: List<Title>, scope: CoroutineScope) {
         val first = titles.firstNotNullOfOrNull { t -> clipKeys["${t.kind}:${t.id}"] } ?: return@launch
         withContext(ioDispatcher) { TrailerBridge.resolve(first) }
     }
+    scope.launch {
+        coroutineScope {
+            titles.forEach { t ->
+                launch {
+                    withContext(ioDispatcher) {
+                        Social.preloadCounts(t.kind, t.id.toIntOrNull() ?: 0)
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun warmClips(titles: List<Title>): List<Clip> {
@@ -236,7 +247,6 @@ private fun ClipPage(
         val cap = minOf(with(density) { 20.sp.toDp() * 10 }, (maxHeight - tabClear - 48.dp) * 0.55f)
         val frame = ClipFrame(tabClear, side, cap)
         val reel = minOf(640.dp, maxHeight * 0.85f)
-        LaunchedEffect(Unit) { sheetDrag.maxUpPx = with(density) { 40.dp.toPx() } }
         LaunchedEffect(commentsOpen) {
             if (!commentsOpen) {
                 sheetDrag.slidePx = 0f
@@ -400,8 +410,12 @@ private fun BoxScope.ClipActions(side: Dp, tabClear: Dp, title: Title, onComment
     }
     LaunchedEffect(title.kind, title.id) {
         if (tmdbId > 0) {
-            Social.stats(title.kind, tmdbId)?.let { stats = it.copy(comments = stats.comments) }
-            Social.commentCount(title.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+            if (Social.cachedStats(title.kind, tmdbId) == null) {
+                Social.stats(title.kind, tmdbId)?.let { stats = it.copy(comments = stats.comments) }
+            }
+            if (Social.cachedCommentCount(title.kind, tmdbId) == null) {
+                Social.commentCount(title.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+            }
         }
     }
     val scope = rememberCoroutineScope()

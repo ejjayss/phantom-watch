@@ -188,6 +188,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var actionsTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var actionShown by remember { mutableStateOf(false) }
     var actionClosing by remember { mutableStateOf(false) }
+    var actionDragPx by remember { mutableFloatStateOf(0f) }
     fun closeActions() {
         if (actionClosing) return
         actionClosing = true
@@ -196,8 +197,27 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             actionsTarget = null
             actionShown = false
             actionClosing = false
+            actionDragPx = 0f
         }
     }
+    fun settleActions(v: Float) {
+        if (actionDragPx > closePx || v > 900f) closeActions()
+        else {
+            scope.launch {
+                animate(
+                    actionDragPx, 0f, initialVelocity = v,
+                    animationSpec = spring(stiffness = 900f),
+                ) { y, _ -> actionDragPx = y.coerceAtLeast(0f) }
+            }
+        }
+    }
+    val actionDrag = Modifier.draggable(
+        state = rememberDraggableState { d ->
+            actionDragPx = (actionDragPx + d).coerceAtLeast(0f)
+        },
+        orientation = Orientation.Vertical,
+        onDragStopped = { v -> settleActions(v) },
+    )
     val actionScrim by animateFloatAsState(
         if (actionShown && !actionClosing) 0.45f else 0f, tween(180), label = "actionScrim",
     )
@@ -229,7 +249,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             actionError = null
         }
     }
-    LaunchedEffect(actionsTarget) { if (actionsTarget != null) actionShown = true }
+    LaunchedEffect(actionsTarget) {
+        if (actionsTarget != null) {
+            actionShown = true
+            actionDragPx = 0f
+        }
+    }
     val startReply: (Social.Comment) -> Unit = { c ->
         replyParent = if (c.parent == 0L) c.id else c.parent
         replyName = c.author
@@ -565,11 +590,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         if (actionsTarget != null) {
             Dialog(
                 onDismissRequest = ::closeActions,
-                properties = DialogProperties(usePlatformDefaultWidth = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 Box(Modifier.fillMaxSize()) {
+                    val actionScrimNow = actionScrim * (1f - (actionDragPx / closePx).coerceIn(0f, 1f))
                     Box(
-                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = actionScrim))
+                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = actionScrimNow))
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                 closeActions()
                             },
@@ -579,12 +605,21 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                         actionsTarget?.let { target ->
                             Column(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 600.dp)
-                                    .offset(y = actionSlide.dp)
+                                    .then(actionDrag)
+                                    .offset {
+                                        IntOffset(0, (actionSlide.dp.toPx() + actionDragPx).roundToInt())
+                                    }
                                     .graphicsLayer { alpha = actionOut }
                                     .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                                     .background(OptionBg)
                                     .windowInsetsPadding(WindowInsets.navigationBars),
                             ) {
+                                Box(
+                                    Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)
+                                        .size(width = 32.dp, height = 4.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MetaInk.copy(alpha = 0.45f)),
+                                )
                                 ReactionRow { index ->
                                     castComment(target, Social.reactionValue(index))
                                     closeActions()
