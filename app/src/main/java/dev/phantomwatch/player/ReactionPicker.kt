@@ -144,8 +144,14 @@ internal fun ThumbButton(
 }
 
 @Composable
-internal fun InlineReactions(size: Dp) {
+internal fun InlineReactions(size: Dp, onClick: () -> Unit = {}) {
+    val label = stringResource(R.string.player_reactions)
     Row(
+        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy((-7).dp),
     ) {

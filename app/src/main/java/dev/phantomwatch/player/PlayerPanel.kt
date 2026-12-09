@@ -176,6 +176,7 @@ fun PlayerPanel(
     var showEpisodes by remember { mutableStateOf(false) }
     val tmdbId = media.id.toIntOrNull() ?: 0
     var showComments by remember { mutableStateOf(false) }
+    var showReactions by remember { mutableStateOf(false) }
     LaunchedEffect(showComments) { onSheetLock?.invoke(showComments) }
     var stats by remember(media.kind, media.id) {
         mutableStateOf(Social.cachedStats(media.kind, tmdbId) ?: Social.Stats())
@@ -261,6 +262,7 @@ fun PlayerPanel(
                             isTv = isTv, episodes = episodes, loadingEpisodes = loadingEpisodes,
                             season = playingSeason.toString(), episode = episode,
                             onVote = cast, onComments = { showComments = true },
+                            onReactions = { showReactions = true },
                             onOpenPlot = { showSheet = true }, onAllEpisodes = { showEpisodes = true },
                             onEpisode = onEpisode, onDownload = onDownload,
                             modifier = Modifier.weight(1f).padding(top = 16.dp)
@@ -280,9 +282,10 @@ fun PlayerPanel(
                             media = media, d = d, synopsis = synopsis, similar = similar,
                             onOpenTitle = onOpenTitle, onEpisode = onEpisode,
                             showEpisodes = showEpisodes, showComments = showComments,
-                            showPlot = showSheet,
+                            showReactions = showReactions, showPlot = showSheet,
                             closeEpisodes = { showEpisodes = false },
                             closeComments = { showComments = false },
+                            closeReactions = { showReactions = false },
                             closePlot = { showSheet = false },
                         )
                     }
@@ -300,6 +303,7 @@ fun PlayerPanel(
                     isTv = isTv, episodes = episodes, loadingEpisodes = loadingEpisodes,
                     season = playingSeason.toString(), episode = episode,
                     onVote = cast, onComments = { showComments = true },
+                    onReactions = { showReactions = true },
                     onOpenPlot = { showSheet = true }, onAllEpisodes = { showEpisodes = true },
                     onEpisode = onEpisode, onDownload = onDownload, onHeaderBottom = onHeaderBottom,
                 )
@@ -376,8 +380,9 @@ fun PlayerPanel(
             }
         }
         if (showComments && slot == null) CommentsSheet(media) { showComments = false }
+        if (showReactions && slot == null) ReactionsSheet { showReactions = false }
     }
-    BackHandler(enabled = showSheet) { showSheet = false }
+    BackHandler(enabled = showSheet || showReactions) { showSheet = false; showReactions = false }
 }
 
 @Composable
@@ -425,6 +430,7 @@ private fun PlayerInfo(
     episode: String,
     onVote: (Int) -> Unit,
     onComments: () -> Unit,
+    onReactions: () -> Unit,
     onOpenPlot: () -> Unit,
     onAllEpisodes: () -> Unit,
     onEpisode: ((String, String) -> Unit)?,
@@ -516,7 +522,7 @@ private fun PlayerInfo(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        InlineReactions(24.dp)
+                        InlineReactions(24.dp, onReactions)
                         Box {
                             ActionIcon(onClick = { moreExpanded = true }) {
                                 MoreIcon(
@@ -766,9 +772,11 @@ private fun RailSheets(
     onEpisode: ((String, String) -> Unit)?,
     showEpisodes: Boolean,
     showComments: Boolean,
+    showReactions: Boolean,
     showPlot: Boolean,
     closeEpisodes: () -> Unit,
     closeComments: () -> Unit,
+    closeReactions: () -> Unit,
     closePlot: () -> Unit,
 ) {
     if (onOpenTitle != null) SimilarList(similar, onOpenTitle)
@@ -790,6 +798,7 @@ private fun RailSheets(
         RailPlot(media = media, d = d, synopsis = synopsis.orEmpty(), onClose = closePlot)
     }
     if (showComments) CommentsSheet(media, scrim = false, onDismiss = closeComments)
+    if (showReactions) ReactionsSheet(onDismiss = closeReactions)
 }
 
 @Composable

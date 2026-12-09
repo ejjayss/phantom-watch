@@ -62,6 +62,8 @@
 <string name="player_seek_back">Undo</string>
 <string name="player_download">Download</string>
 <string name="player_more_options">More options</string>
+<string name="player_reactions">Reactions</string>
+<string name="player_reactions_all">ALL</string>
 <string name="player_download_opening">Opening Phantom…</string>
 <string name="player_download_needs_update">Phantom needs an update. Install the latest version and try again.</string>
 <string name="player_local_failed">This download can\'t be played — the file may have been moved or deleted.</string>
