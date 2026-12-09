@@ -8,6 +8,8 @@ class UpdateTrustTest {
     @Test
     fun acceptsOnlyReleaseApkUrls() {
         assertTrue(UpdateTrust.releaseEntry("https://github.com/ejjays/phantom-watch/releases/download/v1/app-release.apk"))
+        assertTrue(UpdateTrust.releaseEntry("https://github.com/phantomsuite/phantom-watch/releases/download/v1/app-release.apk"))
+        assertFalse(UpdateTrust.releaseEntry("https://github.com/phantomsuite/other/releases/download/v1/app-release.apk"))
         assertFalse(UpdateTrust.releaseEntry("http://github.com/ejjays/phantom-watch/releases/download/v1/app-release.apk"))
         assertFalse(UpdateTrust.releaseEntry("https://github.com/other/repo/releases/download/v1/app-release.apk"))
         assertFalse(UpdateTrust.releaseEntry("https://github.com/ejjays/phantom-watch/releases/download/v1/notes.txt"))

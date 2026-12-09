@@ -9,7 +9,9 @@ import org.json.JSONObject
 object UpdateChecker {
     data class Release(val tag: String, val code: Long, val url: String, val size: Long)
 
-    private const val API = "https://api.github.com/repos/ejjays/phantom-watch/releases?per_page=10"
+    // org until personal unsuspended (appeal pending), flip back then
+    // private const val API = "https://api.github.com/repos/ejjays/phantom-watch/releases?per_page=10"
+    private const val API = "https://api.github.com/repos/phantomsuite/phantom-watch/releases?per_page=10"
     private const val PREFS = "phantom_update"
     private const val EVERY_MS = 6 * 60 * 60 * 1000L
     private val DIGITS = Regex("""\d+""")

@@ -228,9 +228,6 @@ internal fun AppRoot() {
         whatsNewEntries = entries
         if (BuildConfig.DEBUG || WhatsNews.shouldShow(context, entries)) whatsNew = entries.firstOrNull()
     }
-    LaunchedEffect(whatsNew) {
-        if (whatsNew != null) WhatsNews.markSeen(context)
-    }
     LaunchedEffect(Unit) {
         val fresh = withContext(Dispatchers.IO) { UpdateChecker.refresh(context) }
         update = fresh?.takeIf { it.code > UpdateChecker.installedCode(context) }
@@ -579,7 +576,7 @@ internal fun AppRoot() {
     }
     }
     whatsNew?.let { entry ->
-        WhatsNewDialog(entry = entry, onDismiss = { whatsNew = null })
+        WhatsNewDialog(entry = entry, onDismiss = { WhatsNews.markSeen(context); whatsNew = null })
     }
     crash?.let { text ->
         AlertDialog(
@@ -674,7 +671,8 @@ private fun LogFab() {
     }
 }
 
-private const val RELEASE_URL = "https://github.com/ejjays/phantom-watch"
+// private const val RELEASE_URL = "https://github.com/ejjays/phantom-watch"
+private const val RELEASE_URL = "https://github.com/phantomsuite/phantom-watch"
 
 private fun liveSettings(ctx: android.content.Context): Map<String, Int> = mapOf(
     Settings.SUBS_ON to if (Settings.on(ctx, Settings.SUBS_ON, true)) 1 else 0,
