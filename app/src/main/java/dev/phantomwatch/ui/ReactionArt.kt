@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
@@ -43,7 +44,7 @@ private val ArtBoxes = mapOf(
 
 @Composable
 fun ReactionArt(
-    file: String, size: Dp, playing: Boolean = false, static: Boolean = false, tint: Color? = null,
+    file: String, size: Dp, playing: Boolean = false, static: Boolean = false, tint: Color? = null, disc: Color? = null,
 ) {
     val composition by rememberLottieComposition(LottieCompositionSpec.Asset("animated/$file"))
     var introDone by remember { mutableStateOf(static) }
@@ -59,13 +60,29 @@ fun ReactionArt(
         restartOnPlay = true,
     )
     val box = ArtBoxes[file] ?: DefaultArtBox
-    val art = Modifier.size(size).graphicsLayer {
+    val layer: GraphicsLayerScope.() -> Unit = {
         scaleX = box.scale
         scaleY = box.scale
         translationX = -size.toPx() * box.dx
         translationY = size.toPx() * box.dy
     }
+    val art = Modifier.size(size).graphicsLayer(layer)
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (disc != null) {
+            val discPainter = rememberLottiePainter(composition = composition, progress = if (hot) anim else 0f)
+            Canvas(
+                Modifier.size(size).graphicsLayer {
+                    val grow = 1.22f
+                    scaleX = box.scale * grow
+                    scaleY = box.scale * grow
+                    translationX = -size.toPx() * box.dx * grow
+                    translationY = size.toPx() * box.dy * grow
+                }
+            ) {
+                val area = this.size
+                with(discPainter) { draw(size = area, colorFilter = ColorFilter.tint(disc)) }
+            }
+        }
         if (tint == null) {
             LottieAnimation(
                 composition = composition,

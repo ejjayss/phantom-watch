@@ -75,6 +75,7 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import dev.phantomwatch.R
 import dev.phantomwatch.social.Social
+import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.ReactionArt
 import dev.phantomwatch.ui.ReactionFiles
 import dev.phantomwatch.ui.Slate300
@@ -146,21 +147,26 @@ internal fun ThumbButton(
 internal fun InlineReactions(size: Dp) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy((-4).dp),
+        horizontalArrangement = Arrangement.spacedBy((-7).dp),
     ) {
-        FacePreview.forEach { (file, scale) ->
+        FacePreview.forEach { (file, scale, shift) ->
             Box(
-                Modifier.size(size).graphicsLayer { scaleX = scale; scaleY = scale },
+                Modifier.size(size).offset(x = size * shift.x, y = size * shift.y)
+                    .graphicsLayer { scaleX = scale; scaleY = scale },
                 contentAlignment = Alignment.Center,
-            ) { ReactionArt(file, size, static = true, tint = Slate300) }
+            ) {
+                // disc is panel bg, overlap reads as gap between faces
+                ReactionArt(file, size, static = true, disc = Bg)
+            }
         }
     }
 }
 
+// offsets even out ink centres
 private val FacePreview = listOf(
-    "a006.json" to 1.09f,
-    "a071.json" to 1f,
-    "a045.json" to 1f,
+    Triple("a006.json", 1.09f, Offset(0.085f, -0.04f)),
+    Triple("a071.json", 1f, Offset.Zero),
+    Triple("a045.json", 1f, Offset.Zero),
 )
 
 private class ThumbPickerState {
@@ -234,7 +240,7 @@ private fun ThumbArtwork(reaction: String?, selected: Boolean, size: Dp) {
         label = "reaction",
     ) { target ->
         if (target != null) {
-            ReactionArt(target, size + 8.dp, static = true, tint = Slate300)
+            ReactionArt(target, size + 8.dp, static = true)
         } else {
             Icon(
                 painter = painterResource(R.drawable.ic_react),
