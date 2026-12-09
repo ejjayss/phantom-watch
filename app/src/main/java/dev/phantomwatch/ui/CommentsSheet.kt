@@ -61,7 +61,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -115,7 +114,6 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.social.Social
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -289,6 +287,23 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         replyName = null
         Unit
     }
+    val castComment: (Social.Comment, Int) -> Unit = { c, value ->
+        val cur = page?.items?.firstOrNull { it.id == c.id }
+        if (cur != null) {
+            val before = Social.Stats(cur.likes, 0, cur.reaction)
+            fun apply(s: Social.Stats) {
+                val p = page ?: return
+                page = p.copy(items = p.items.map {
+                    if (it.id == c.id) it.copy(likes = s.likes, reaction = s.mine) else it
+                })
+            }
+            apply(before.toggled(value))
+            scope.launch {
+                val s = Social.commentVote(c.id, value)
+                apply(s ?: before)
+            }
+        }
+    }
     fun settleSheet(v: Float) {
         if (dragBridge.offsetPx > closePx || v > 900f) closeSheet()
         else {
@@ -437,7 +452,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                             val kids = p.items.filter { it.parent != 0L }
                                 .groupBy { it.parent }
                                 .mapValues { (_, v) -> v.sortedBy { it.at } }
-                            val threadActions = ThreadActions(startReply) { actionsTarget = it }
+                            val threadActions = ThreadActions(startReply, { actionsTarget = it }, castComment)
                             items(roots, key = { it.id }) { root ->
                                 RootThread(
                                     root = root,
@@ -570,7 +585,10 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                                     .background(OptionBg)
                                     .windowInsetsPadding(WindowInsets.navigationBars),
                             ) {
-                                ReactionRow()
+                                ReactionRow { index ->
+                                    castComment(target, Social.reactionValue(index))
+                                    closeActions()
+                                }
                                 ActionRow(R.drawable.ic_reply, stringResource(R.string.comments_reply)) {
                                     closeActions()
                                     startReply(target)
@@ -602,14 +620,19 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
 }
 
 @Composable
-private fun ReactionRow() {
+private fun ReactionRow(onPick: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 25.dp, top = 14.dp, end = 25.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ReactionFiles.forEach { file ->
-            ReactionArt(file, 36.dp)
+        ReactionFiles.forEachIndexed { index, file ->
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).clickable { onPick(index) },
+                contentAlignment = Alignment.Center,
+            ) {
+                ReactionArt(file, 36.dp)
+            }
         }
     }
     Text(
@@ -644,6 +667,7 @@ private fun ActionRow(icon: Int, label: String, onClick: () -> Unit) {
 private data class ThreadActions(
     val reply: (Social.Comment) -> Unit,
     val actions: (Social.Comment) -> Unit,
+    val vote: (Social.Comment, Int) -> Unit,
 )
 
 @Composable
@@ -655,10 +679,10 @@ private fun RootThread(
     actions: ThreadActions,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        RootRow(root, actions.reply, actions.actions)
+        RootRow(root, actions.reply, actions.actions, actions.vote)
         if (replies.isNotEmpty()) {
             if (open) {
-                replies.forEach { r -> ReplyRow(r, actions.reply, actions.actions) }
+                replies.forEach { r -> ReplyRow(r, actions.reply, actions.actions, actions.vote) }
                 ToggleRow(stringResource(R.string.comments_hide_replies), onToggle)
             } else {
                 val n = replies.size
@@ -674,8 +698,9 @@ private fun RootRow(
     c: Social.Comment,
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
+    onVote: (Social.Comment, Int) -> Unit,
 ) {
-    CommentRow(c, RootMetrics, onReply, onActions)
+    CommentRow(c, RootMetrics, onReply, onActions, onVote)
 }
 
 @Composable
@@ -683,8 +708,9 @@ private fun ReplyRow(
     c: Social.Comment,
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
+    onVote: (Social.Comment, Int) -> Unit,
 ) {
-    CommentRow(c, ReplyMetrics, onReply, onActions)
+    CommentRow(c, ReplyMetrics, onReply, onActions, onVote)
 }
 
 private data class RowMetrics(val indent: Dp, val avatar: Dp, val name: Int, val body: Int, val line: Int)
@@ -692,20 +718,13 @@ private data class RowMetrics(val indent: Dp, val avatar: Dp, val name: Int, val
 private val RootMetrics = RowMetrics(0.dp, 34.dp, 12, 16, 22)
 private val ReplyMetrics = RowMetrics(16.dp, 28.dp, 12, 15, 20)
 
-private fun protoCount(id: Long): Int = 1000 + (abs(id) % 90000).toInt()
-
-private fun compactCount(value: Int): String = when {
-    value < 1000 -> value.toString()
-    value < 100000 -> String.format(Locale.US, "%.1fK", value / 1000f)
-    else -> "${value / 1000}K"
-}
-
 @Composable
 private fun CommentRow(
     c: Social.Comment,
     metrics: RowMetrics,
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
+    onVote: (Social.Comment, Int) -> Unit,
 ) {
     val actionsLabel = stringResource(R.string.comments_actions)
     Row(
@@ -747,46 +766,7 @@ private fun CommentRow(
                 )
             }
             Spacer(Modifier.height(6.dp))
-            CommentFooter(c, onReply)
-        }
-    }
-}
-
-@Composable
-private fun CommentFooter(c: Social.Comment, onReply: (Social.Comment) -> Unit) {
-    var liked by remember(c.id) { mutableStateOf(false) }
-    var likes by remember(c.id) { mutableIntStateOf(protoCount(c.id)) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.comments_reply), color = MetaInk, fontSize = 12.sp,
-            fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
-                .heightIn(min = 28.dp).padding(horizontal = 2.dp).offset(x = (-2).dp),
-        )
-        Spacer(Modifier.weight(1f))
-        Box(
-            Modifier.size(24.dp).clip(CircleShape).clickable {
-                liked = !liked
-                likes += if (liked) 1 else -1
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_react),
-                contentDescription = stringResource(R.string.comments_react),
-                tint = if (liked) BodyInk else MetaInk,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(compactCount(likes), color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(R.drawable.ic_share),
-                contentDescription = stringResource(R.string.comments_share),
-                tint = MetaInk, modifier = Modifier.size(20.dp),
-            )
+            CommentFooter(c, onReply, onVote)
         }
     }
 }

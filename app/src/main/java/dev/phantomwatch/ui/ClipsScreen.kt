@@ -399,14 +399,17 @@ private fun BoxScope.ClipActions(side: Dp, tabClear: Dp, title: Title, onComment
         mutableStateOf(Social.cachedStats(title.kind, tmdbId) ?: Social.Stats())
     }
     LaunchedEffect(title.kind, title.id) {
-        if (tmdbId > 0) Social.stats(title.kind, tmdbId)?.let { stats = it }
+        if (tmdbId > 0) {
+            Social.stats(title.kind, tmdbId)?.let { stats = it.copy(comments = stats.comments) }
+            Social.commentCount(title.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+        }
     }
     val scope = rememberCoroutineScope()
     val cast: (Int) -> Unit = { v ->
         val prev = stats
         if (Social.enabled && tmdbId > 0) {
             stats = prev.toggled(v)
-            scope.launch { stats = Social.vote(title.kind, tmdbId, v) ?: prev }
+            scope.launch { stats = Social.vote(title.kind, tmdbId, v)?.copy(comments = stats.comments) ?: prev }
         }
     }
     Column(
@@ -415,19 +418,36 @@ private fun BoxScope.ClipActions(side: Dp, tabClear: Dp, title: Title, onComment
         verticalArrangement = Arrangement.spacedBy(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ThumbButton(stats, 32.dp, cast)
-        Box(
-            Modifier.size(40.dp).clip(CircleShape)
-                .clickable { if (tmdbId > 0) onComments(title) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_comment),
-                contentDescription = stringResource(R.string.comments_title),
-                tint = Color.White, modifier = Modifier.size(32.dp),
-            )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ThumbButton(stats, 32.dp, cast, tint = Color.White)
+            ClipCount(stats.likes)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape)
+                    .clickable { if (tmdbId > 0) onComments(title) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_comment),
+                    contentDescription = stringResource(R.string.comments_title),
+                    tint = Color.White, modifier = Modifier.size(32.dp),
+                )
+            }
+            ClipCount(stats.comments)
         }
         ClipAction(R.drawable.ic_reply, stringResource(R.string.common_share))
+    }
+}
+
+@Composable
+private fun ClipCount(value: Int) {
+    if (value > 0) {
+        Text(
+            compactCount(value), color = Color.White, fontSize = 12.sp, lineHeight = 14.sp,
+            fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 

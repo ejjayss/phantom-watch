@@ -101,6 +101,7 @@ private val PillHeight = 56.dp
 internal fun ThumbButton(
     stats: Social.Stats, size: Dp,
     onVote: (Int) -> Unit,
+    tint: Color = Slate300,
 ) {
     val selected = stats.mine == Social.LIKE
     val reaction = ReactionFiles.getOrNull(stats.mine - Social.REACTION)
@@ -121,7 +122,7 @@ internal fun ThumbButton(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            ThumbArtwork(reaction, selected, size)
+            ThumbArtwork(reaction, selected, size, tint)
         }
         val rect = picker.anchor?.boundsInWindow()
         if (picker.open && rect != null) {
@@ -223,7 +224,7 @@ private fun Modifier.reactionGesture(
 }
 
 @Composable
-private fun ThumbArtwork(reaction: String?, selected: Boolean, size: Dp) {
+private fun ThumbArtwork(reaction: String?, selected: Boolean, size: Dp, tint: Color) {
     val pop = remember { Animatable(1f) }
     var loaded by remember { mutableStateOf(false) }
     LaunchedEffect(selected) {
@@ -252,7 +253,7 @@ private fun ThumbArtwork(reaction: String?, selected: Boolean, size: Dp) {
             Icon(
                 painter = painterResource(R.drawable.ic_react),
                 contentDescription = null,
-                tint = Slate300,
+                tint = tint,
                 modifier = Modifier.requiredSize(size + 2.dp).graphicsLayer {
                     scaleX = pop.value
                     scaleY = pop.value
@@ -271,7 +272,7 @@ private fun pillSlot(pos: Offset?, rect: Rect?): Int? {
 }
 
 @Composable
-private fun ReactionPill(
+internal fun ReactionPill(
     anchor: Rect,
     hover: Int?,
     onLayout: (Rect) -> Unit,

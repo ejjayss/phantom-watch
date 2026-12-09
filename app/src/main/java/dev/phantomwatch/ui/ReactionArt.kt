@@ -32,14 +32,14 @@ val ReactionFiles = listOf("a110.json", "a189.json", "a139.json", "a006.json", "
 private data class ArtBox(val scale: Float, val dx: Float, val dy: Float)
 
 // asset ink is not centred in the 512 canvas, each file sits its own way
-private val DefaultArtBox = ArtBox(1.02f, 0.085f, 0f)
+private val DefaultArtBox = ArtBox(1.02f, 0f, 0.015f)
 private val ArtBoxes = mapOf(
-    "a110.json" to ArtBox(0.88f, 0.085f, 0.023f),
-    "a189.json" to ArtBox(0.89f, 0.10f, 0f),
-    "a006.json" to ArtBox(1.11f, 0.085f, 0.032f),
-    "a071.json" to ArtBox(1.07f, 0f, 0.064f),
-    "a045.json" to ArtBox(1.07f, 0f, 0.041f),
-    "a049.json" to ArtBox(1.11f, 0.08f, 0f),
+    "a110.json" to ArtBox(0.88f, 0.001f, -0.021f),
+    "a189.json" to ArtBox(0.89f, -0.004f, -0.007f),
+    "a006.json" to ArtBox(1.11f, 0f, 0.014f),
+    "a071.json" to ArtBox(1.07f, -0.05f, 0.064f),
+    "a045.json" to ArtBox(1.07f, -0.083f, 0.041f),
+    "a049.json" to ArtBox(1.11f, -0.007f, 0f),
 )
 
 @Composable

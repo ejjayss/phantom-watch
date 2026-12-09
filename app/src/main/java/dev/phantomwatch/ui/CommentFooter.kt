@@ -1,0 +1,114 @@
+package dev.phantomwatch.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.phantomwatch.R
+import dev.phantomwatch.player.ReactionPill
+import dev.phantomwatch.social.Social
+import java.util.Locale
+
+internal fun compactCount(value: Int): String = when {
+    value < 1000 -> value.toString()
+    value < 100000 -> String.format(Locale.US, "%.1fK", value / 1000f)
+    else -> "${value / 1000}K"
+}
+
+@Composable
+internal fun CommentFooter(
+    c: Social.Comment,
+    onReply: (Social.Comment) -> Unit,
+    onVote: (Social.Comment, Int) -> Unit,
+) {
+    val ctx = LocalContext.current
+    val comingSoon = stringResource(R.string.comments_coming_soon)
+    var pickerOpen by remember(c.id) { mutableStateOf(false) }
+    var anchor by remember(c.id) { mutableStateOf<LayoutCoordinates?>(null) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.comments_reply), color = MetaInk, fontSize = 12.sp,
+            fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
+                .heightIn(min = 28.dp).padding(horizontal = 2.dp).offset(x = (-2).dp),
+        )
+        Spacer(Modifier.weight(1f))
+        Box {
+            Box(
+                Modifier.size(24.dp).clip(CircleShape)
+                    .onGloballyPositioned { anchor = it }
+                    .clickable { pickerOpen = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                val face = ReactionFiles.getOrNull(c.reaction - Social.REACTION)
+                if (face != null) {
+                    ReactionArt(face, 22.dp, static = true)
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_react),
+                        contentDescription = stringResource(R.string.comments_react),
+                        tint = if (c.reaction > 0) BodyInk else MetaInk,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            val rect = anchor?.boundsInWindow()
+            if (pickerOpen && rect != null) {
+                ReactionPill(
+                    anchor = rect,
+                    hover = null,
+                    onLayout = {},
+                    onPick = { index ->
+                        pickerOpen = false
+                        onVote(c, Social.reactionValue(index))
+                    },
+                    onDismiss = { pickerOpen = false },
+                )
+            }
+        }
+        if (c.likes > 0) {
+            Spacer(Modifier.width(6.dp))
+            Text(compactCount(c.likes), color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.size(24.dp).clip(CircleShape)
+                .clickable { Toast.makeText(ctx, comingSoon, Toast.LENGTH_SHORT).show() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_share),
+                contentDescription = stringResource(R.string.comments_share),
+                tint = MetaInk, modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}

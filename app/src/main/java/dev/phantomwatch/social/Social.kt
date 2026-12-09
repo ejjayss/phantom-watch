@@ -54,6 +54,8 @@ internal object Social {
         val author: String,
         val parent: Long,
         val mine: Boolean = false,
+        val likes: Int = 0,
+        val reaction: Int = 0,
         val avatar: String? = null,
         val image: String? = null,
     )
@@ -201,6 +203,18 @@ internal object Social {
             .also { statsCache["$kind:$id"] = it }
     }
 
+    suspend fun commentVote(comment: Long, value: Int): Stats? {
+        val (at, _) = session() ?: return null
+        if (comment <= 0 || value == 0 || value !in -1..8) return null
+        val r = call(
+            "/rest/v1/rpc/cast_comment_vote", "POST", at,
+            JSONObject().put("p_comment", comment).put("p_value", value).toString(),
+        )
+        if (r.code !in 200..299) return null
+        val row = runCatching { JSONArray(r.body).optJSONObject(0) }.getOrNull() ?: return null
+        return Stats(row.optInt("likes"), row.optInt("dislikes"), row.optInt("mine"))
+    }
+
     suspend fun commentCount(kind: String, id: Int): Int? {
         val (at, _) = session() ?: return null
         if (kind !in setOf("movie", "tv") || id <= 0) return null
@@ -239,9 +253,34 @@ internal object Social {
         }
         val keys = avatarKeys(raw.map { it.second }.distinct())
         val mineKey = avatarKey()
-        val items = raw.map { (c, uid) -> c.copy(avatar = if (c.mine) mineKey ?: keys[uid] else keys[uid]) }
+        val votes = commentStats(kind, id, at)
+        val items = raw.map { (c, uid) ->
+            val v = votes[c.id]
+            c.copy(
+                avatar = if (c.mine) mineKey ?: keys[uid] else keys[uid],
+                likes = v?.likes ?: 0,
+                reaction = v?.mine ?: 0,
+            )
+        }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         return Page(items, total)
+    }
+
+    private suspend fun commentStats(kind: String, id: Int, at: String): Map<Long, Stats> {
+        val r = call(
+            "/rest/v1/rpc/comment_stats", "POST", at,
+            JSONObject().put("p_kind", kind).put("p_tmdb", id).toString(),
+        )
+        if (r.code !in 200..299) return emptyMap()
+        return runCatching {
+            val a = JSONArray(r.body)
+            val out = HashMap<Long, Stats>()
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                out[o.optLong("comment_id")] = Stats(o.optInt("likes"), o.optInt("dislikes"), o.optInt("mine"))
+            }
+            out
+        }.getOrDefault(emptyMap())
     }
 
     private suspend fun avatarKeys(ids: List<String>): Map<String, String> {
