@@ -103,6 +103,11 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.animation.core.spring
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
 import coil3.compose.AsyncImage
 import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
@@ -348,6 +353,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 },
         )
     }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     AnimatedVisibility(
         visibleState = state,
         enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
@@ -424,12 +430,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                             }
                         }
                         p.items.isEmpty() -> item {
-                            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    stringResource(R.string.comments_empty),
-                                    color = Slate500, fontSize = 13.sp, fontFamily = WorkSans,
-                                )
-                            }
+                            Box(Modifier.fillParentMaxSize())
                         }
                         else -> {
                             val roots = p.items.filter { it.parent == 0L }
@@ -446,6 +447,33 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                                         open = if (root.id in open) open - root.id else open + root.id
                                     },
                                     actions = threadActions,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (p?.items?.isEmpty() == true) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer { alpha = listFade.value },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            Modifier.offset(y = (-48).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(Modifier.graphicsLayer { alpha = if (imeVisible) 0f else 1f }) {
+                                SkullHero(160.dp)
+                            }
+                            if (!imeVisible) {
+                                Text(
+                                    stringResource(R.string.comments_empty),
+                                    color = Slate400, fontSize = 13.sp, fontFamily = Lilita,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                )
+                                Text(
+                                    stringResource(R.string.comments_empty_first),
+                                    color = Slate500, fontSize = 12.sp, fontFamily = WorkSans,
+                                    modifier = Modifier.padding(top = 6.dp),
                                 )
                             }
                         }
@@ -802,6 +830,17 @@ private fun CommentBody(text: String, size: Int, line: Int, modifier: Modifier =
             style = style,
             modifier = modifier,
         )
+    }
+}
+
+@Composable
+private fun SkullHero(size: Dp, lift: Dp = 0.dp) {
+    val composition by rememberLottieComposition(LottieCompositionSpec.Asset("animated/skull.json"))
+    val anim by animateLottieCompositionAsState(composition, iterations = 1)
+    Box(Modifier.size(size)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = -lift.toPx() }) {
+            LottieAnimation(composition = composition, progress = { anim }, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 

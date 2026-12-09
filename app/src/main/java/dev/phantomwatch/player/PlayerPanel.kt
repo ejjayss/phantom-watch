@@ -341,7 +341,8 @@ fun PlayerPanel(
             ModalBottomSheet(
                 onDismissRequest = { showSheet = false },
                 sheetState = sheetState,
-                containerColor = Bg,
+                // dimmer than comments sheet bg
+                containerColor = Color(0xFF191A1B),
                 contentColor = Color.White,
                 tonalElevation = 0.dp,
                 scrimColor = Color.Transparent,
