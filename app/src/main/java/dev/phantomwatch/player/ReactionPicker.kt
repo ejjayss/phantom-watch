@@ -110,12 +110,12 @@ internal fun ThumbButton(
         Box(
             Modifier.size(40.dp).clip(CircleShape)
                 .onGloballyPositioned { picker.anchor = it }
-                .reactionGesture(picker, onVote)
+                .reactionGesture(picker, stats.mine, onVote)
                 .semantics {
                     role = Role.Button
                     contentDescription = label
                     onClick(label) {
-                        picker.open = true
+                        if (stats.mine >= Social.REACTION) onVote(stats.mine) else picker.open = true
                         true
                     }
                 },
@@ -170,7 +170,7 @@ internal fun InlineReactions(size: Dp, onClick: () -> Unit = {}) {
 
 // offsets even out ink centres
 private val FacePreview = listOf(
-    Triple("a006.json", 1.09f, Offset(0.085f, -0.04f)),
+    Triple("a006.json", 1.04f, Offset(0.085f, -0.04f)),
     Triple("a071.json", 1f, Offset.Zero),
     Triple("a045.json", 1f, Offset.Zero),
 )
@@ -184,8 +184,9 @@ private class ThumbPickerState {
 
 private fun Modifier.reactionGesture(
     picker: ThumbPickerState,
+    mine: Int,
     onVote: (Int) -> Unit,
-) = pointerInput(Unit) {
+) = pointerInput(mine) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         var timedOut = false
@@ -196,7 +197,7 @@ private fun Modifier.reactionGesture(
             null
         }
         if (upChange != null) {
-            picker.open = true
+            if (mine >= Social.REACTION) onVote(mine) else picker.open = true
             return@awaitEachGesture
         }
         if (!timedOut) return@awaitEachGesture
@@ -242,17 +243,17 @@ private fun ThumbArtwork(reaction: String?, selected: Boolean, size: Dp) {
                 (fadeOut(tween(100)) + scaleOut(tween(140), targetScale = 0.82f))
         },
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size + 8.dp),
+        modifier = Modifier.size(size + 4.dp),
         label = "reaction",
     ) { target ->
         if (target != null) {
-            ReactionArt(target, size + 8.dp, static = true)
+            ReactionArt(target, size + 4.dp, static = true)
         } else {
             Icon(
                 painter = painterResource(R.drawable.ic_react),
                 contentDescription = null,
                 tint = Slate300,
-                modifier = Modifier.requiredSize(size).graphicsLayer {
+                modifier = Modifier.requiredSize(size + 2.dp).graphicsLayer {
                     scaleX = pop.value
                     scaleY = pop.value
                 },
@@ -328,7 +329,7 @@ private fun ReactionSlots(
         modifier = Modifier.offset(x = state.left, y = state.top)
             .graphicsLayer { this.alpha = state.alpha }
             .shadow(10.dp, RoundedCornerShape(30.dp))
-            .background(Color(0xFF2E2E33), RoundedCornerShape(30.dp))
+            .background(Color(0xFF37373D), RoundedCornerShape(30.dp))
             .pointerInput(ReactionFiles.size) {
                 awaitPointerEventScope {
                     while (true) {

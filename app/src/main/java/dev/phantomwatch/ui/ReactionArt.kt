@@ -36,10 +36,10 @@ private val DefaultArtBox = ArtBox(1.02f, 0.085f, 0f)
 private val ArtBoxes = mapOf(
     "a110.json" to ArtBox(0.88f, 0.085f, 0.023f),
     "a189.json" to ArtBox(0.89f, 0.10f, 0f),
-    "a006.json" to ArtBox(1.02f, 0.085f, 0.032f),
-    "a071.json" to ArtBox(1.02f, 0f, 0.064f),
-    "a045.json" to ArtBox(1.02f, 0f, 0.041f),
-    "a049.json" to ArtBox(1.02f, 0.08f, 0.073f),
+    "a006.json" to ArtBox(1.11f, 0.085f, 0.032f),
+    "a071.json" to ArtBox(1.07f, 0f, 0.064f),
+    "a045.json" to ArtBox(1.07f, 0f, 0.041f),
+    "a049.json" to ArtBox(1.11f, 0.08f, 0f),
 )
 
 @Composable
