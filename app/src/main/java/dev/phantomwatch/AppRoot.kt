@@ -674,7 +674,8 @@ private fun LogFab() {
     }
 }
 
-private const val RELEASE_URL = "https://github.com/ejjays/phantom-watch"
+// private const val RELEASE_URL = "https://github.com/ejjays/phantom-watch"
+private const val RELEASE_URL = "https://github.com/phantomsuite/phantom-watch"
 
 private fun liveSettings(ctx: android.content.Context): Map<String, Int> = mapOf(
     Settings.SUBS_ON to if (Settings.on(ctx, Settings.SUBS_ON, true)) 1 else 0,
