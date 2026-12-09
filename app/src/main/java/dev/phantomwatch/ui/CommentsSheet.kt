@@ -61,7 +61,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -103,6 +102,11 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.animation.core.spring
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
 import coil3.compose.AsyncImage
 import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
@@ -110,7 +114,6 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.social.Social
 import java.text.NumberFormat
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -185,6 +188,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var actionsTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var actionShown by remember { mutableStateOf(false) }
     var actionClosing by remember { mutableStateOf(false) }
+    var actionDragPx by remember { mutableFloatStateOf(0f) }
     fun closeActions() {
         if (actionClosing) return
         actionClosing = true
@@ -193,8 +197,27 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             actionsTarget = null
             actionShown = false
             actionClosing = false
+            actionDragPx = 0f
         }
     }
+    fun settleActions(v: Float) {
+        if (actionDragPx > closePx || v > 900f) closeActions()
+        else {
+            scope.launch {
+                animate(
+                    actionDragPx, 0f, initialVelocity = v,
+                    animationSpec = spring(stiffness = 900f),
+                ) { y, _ -> actionDragPx = y.coerceAtLeast(0f) }
+            }
+        }
+    }
+    val actionDrag = Modifier.draggable(
+        state = rememberDraggableState { d ->
+            actionDragPx = (actionDragPx + d).coerceAtLeast(0f)
+        },
+        orientation = Orientation.Vertical,
+        onDragStopped = { v -> settleActions(v) },
+    )
     val actionScrim by animateFloatAsState(
         if (actionShown && !actionClosing) 0.45f else 0f, tween(180), label = "actionScrim",
     )
@@ -226,7 +249,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             actionError = null
         }
     }
-    LaunchedEffect(actionsTarget) { if (actionsTarget != null) actionShown = true }
+    LaunchedEffect(actionsTarget) {
+        if (actionsTarget != null) {
+            actionShown = true
+            actionDragPx = 0f
+        }
+    }
     val startReply: (Social.Comment) -> Unit = { c ->
         replyParent = if (c.parent == 0L) c.id else c.parent
         replyName = c.author
@@ -283,6 +311,23 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         replyParent = 0L
         replyName = null
         Unit
+    }
+    val castComment: (Social.Comment, Int) -> Unit = { c, value ->
+        val cur = page?.items?.firstOrNull { it.id == c.id }
+        if (cur != null) {
+            val before = Social.Stats(cur.likes, 0, cur.reaction)
+            fun apply(s: Social.Stats) {
+                val p = page ?: return
+                page = p.copy(items = p.items.map {
+                    if (it.id == c.id) it.copy(likes = s.likes, reaction = s.mine) else it
+                })
+            }
+            apply(before.toggled(value))
+            scope.launch {
+                val s = Social.commentVote(c.id, value)
+                apply(s ?: before)
+            }
+        }
     }
     fun settleSheet(v: Float) {
         if (dragBridge.offsetPx > closePx || v > 900f) closeSheet()
@@ -348,6 +393,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 },
         )
     }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     AnimatedVisibility(
         visibleState = state,
         enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
@@ -424,19 +470,14 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                             }
                         }
                         p.items.isEmpty() -> item {
-                            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    stringResource(R.string.comments_empty),
-                                    color = Slate500, fontSize = 13.sp, fontFamily = WorkSans,
-                                )
-                            }
+                            Box(Modifier.fillParentMaxSize())
                         }
                         else -> {
                             val roots = p.items.filter { it.parent == 0L }
                             val kids = p.items.filter { it.parent != 0L }
                                 .groupBy { it.parent }
                                 .mapValues { (_, v) -> v.sortedBy { it.at } }
-                            val threadActions = ThreadActions(startReply) { actionsTarget = it }
+                            val threadActions = ThreadActions(startReply, { actionsTarget = it }, castComment)
                             items(roots, key = { it.id }) { root ->
                                 RootThread(
                                     root = root,
@@ -446,6 +487,33 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                                         open = if (root.id in open) open - root.id else open + root.id
                                     },
                                     actions = threadActions,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (p?.items?.isEmpty() == true) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer { alpha = listFade.value },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            Modifier.offset(y = (-48).dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(Modifier.graphicsLayer { alpha = if (imeVisible) 0f else 1f }) {
+                                SkullHero(160.dp)
+                            }
+                            if (!imeVisible) {
+                                Text(
+                                    stringResource(R.string.comments_empty),
+                                    color = Slate400, fontSize = 13.sp, fontFamily = Lilita,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                )
+                                Text(
+                                    stringResource(R.string.comments_empty_first),
+                                    color = Slate500, fontSize = 12.sp, fontFamily = WorkSans,
+                                    modifier = Modifier.padding(top = 6.dp),
                                 )
                             }
                         }
@@ -522,11 +590,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         if (actionsTarget != null) {
             Dialog(
                 onDismissRequest = ::closeActions,
-                properties = DialogProperties(usePlatformDefaultWidth = false),
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             ) {
                 Box(Modifier.fillMaxSize()) {
+                    val actionScrimNow = actionScrim * (1f - (actionDragPx / closePx).coerceIn(0f, 1f))
                     Box(
-                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = actionScrim))
+                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = actionScrimNow))
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                 closeActions()
                             },
@@ -536,13 +605,25 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                         actionsTarget?.let { target ->
                             Column(
                                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 600.dp)
-                                    .offset(y = actionSlide.dp)
+                                    .then(actionDrag)
+                                    .offset {
+                                        IntOffset(0, (actionSlide.dp.toPx() + actionDragPx).roundToInt())
+                                    }
                                     .graphicsLayer { alpha = actionOut }
                                     .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
                                     .background(OptionBg)
                                     .windowInsetsPadding(WindowInsets.navigationBars),
                             ) {
-                                ReactionRow()
+                                Box(
+                                    Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)
+                                        .size(width = 32.dp, height = 4.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(MetaInk.copy(alpha = 0.45f)),
+                                )
+                                ReactionRow { index ->
+                                    castComment(target, Social.reactionValue(index))
+                                    closeActions()
+                                }
                                 ActionRow(R.drawable.ic_reply, stringResource(R.string.comments_reply)) {
                                     closeActions()
                                     startReply(target)
@@ -574,14 +655,19 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
 }
 
 @Composable
-private fun ReactionRow() {
+private fun ReactionRow(onPick: (Int) -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(start = 25.dp, top = 14.dp, end = 25.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ReactionFiles.forEach { file ->
-            ReactionArt(file, 36.dp)
+        ReactionFiles.forEachIndexed { index, file ->
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).clickable { onPick(index) },
+                contentAlignment = Alignment.Center,
+            ) {
+                ReactionArt(file, 36.dp)
+            }
         }
     }
     Text(
@@ -616,6 +702,7 @@ private fun ActionRow(icon: Int, label: String, onClick: () -> Unit) {
 private data class ThreadActions(
     val reply: (Social.Comment) -> Unit,
     val actions: (Social.Comment) -> Unit,
+    val vote: (Social.Comment, Int) -> Unit,
 )
 
 @Composable
@@ -627,10 +714,10 @@ private fun RootThread(
     actions: ThreadActions,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        RootRow(root, actions.reply, actions.actions)
+        RootRow(root, actions.reply, actions.actions, actions.vote)
         if (replies.isNotEmpty()) {
             if (open) {
-                replies.forEach { r -> ReplyRow(r, actions.reply, actions.actions) }
+                replies.forEach { r -> ReplyRow(r, actions.reply, actions.actions, actions.vote) }
                 ToggleRow(stringResource(R.string.comments_hide_replies), onToggle)
             } else {
                 val n = replies.size
@@ -646,8 +733,9 @@ private fun RootRow(
     c: Social.Comment,
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
+    onVote: (Social.Comment, Int) -> Unit,
 ) {
-    CommentRow(c, RootMetrics, onReply, onActions)
+    CommentRow(c, RootMetrics, onReply, onActions, onVote)
 }
 
 @Composable
@@ -655,8 +743,9 @@ private fun ReplyRow(
     c: Social.Comment,
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
+    onVote: (Social.Comment, Int) -> Unit,
 ) {
-    CommentRow(c, ReplyMetrics, onReply, onActions)
+    CommentRow(c, ReplyMetrics, onReply, onActions, onVote)
 }
 
 private data class RowMetrics(val indent: Dp, val avatar: Dp, val name: Int, val body: Int, val line: Int)
@@ -664,20 +753,13 @@ private data class RowMetrics(val indent: Dp, val avatar: Dp, val name: Int, val
 private val RootMetrics = RowMetrics(0.dp, 34.dp, 12, 16, 22)
 private val ReplyMetrics = RowMetrics(16.dp, 28.dp, 12, 15, 20)
 
-private fun protoCount(id: Long): Int = 1000 + (abs(id) % 90000).toInt()
-
-private fun compactCount(value: Int): String = when {
-    value < 1000 -> value.toString()
-    value < 100000 -> String.format(Locale.US, "%.1fK", value / 1000f)
-    else -> "${value / 1000}K"
-}
-
 @Composable
 private fun CommentRow(
     c: Social.Comment,
     metrics: RowMetrics,
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
+    onVote: (Social.Comment, Int) -> Unit,
 ) {
     val actionsLabel = stringResource(R.string.comments_actions)
     Row(
@@ -719,46 +801,7 @@ private fun CommentRow(
                 )
             }
             Spacer(Modifier.height(6.dp))
-            CommentFooter(c, onReply)
-        }
-    }
-}
-
-@Composable
-private fun CommentFooter(c: Social.Comment, onReply: (Social.Comment) -> Unit) {
-    var liked by remember(c.id) { mutableStateOf(false) }
-    var likes by remember(c.id) { mutableIntStateOf(protoCount(c.id)) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.comments_reply), color = MetaInk, fontSize = 12.sp,
-            fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
-                .heightIn(min = 28.dp).padding(horizontal = 2.dp).offset(x = (-2).dp),
-        )
-        Spacer(Modifier.weight(1f))
-        Box(
-            Modifier.size(24.dp).clip(CircleShape).clickable {
-                liked = !liked
-                likes += if (liked) 1 else -1
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_react),
-                contentDescription = stringResource(R.string.comments_react),
-                tint = if (liked) BodyInk else MetaInk,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(compactCount(likes), color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
-        Spacer(Modifier.width(12.dp))
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(R.drawable.ic_share),
-                contentDescription = stringResource(R.string.comments_share),
-                tint = MetaInk, modifier = Modifier.size(20.dp),
-            )
+            CommentFooter(c, onReply, onVote)
         }
     }
 }
@@ -802,6 +845,17 @@ private fun CommentBody(text: String, size: Int, line: Int, modifier: Modifier =
             style = style,
             modifier = modifier,
         )
+    }
+}
+
+@Composable
+private fun SkullHero(size: Dp, lift: Dp = 0.dp) {
+    val composition by rememberLottieComposition(LottieCompositionSpec.Asset("animated/skull.json"))
+    val anim by animateLottieCompositionAsState(composition, iterations = 1)
+    Box(Modifier.size(size)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { translationY = -lift.toPx() }) {
+            LottieAnimation(composition = composition, progress = { anim }, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 

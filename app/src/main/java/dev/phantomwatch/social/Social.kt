@@ -54,6 +54,8 @@ internal object Social {
         val author: String,
         val parent: Long,
         val mine: Boolean = false,
+        val likes: Int = 0,
+        val reaction: Int = 0,
         val avatar: String? = null,
         val image: String? = null,
     )
@@ -68,9 +70,22 @@ internal object Social {
     private val json = "application/json".toMediaType()
     private val lock = Mutex()
     private val statsCache = HashMap<String, Stats>()
+    private val commentsCache = HashMap<String, Int>()
     private var prefs: SharedPreferences? = null
 
-    fun cachedStats(kind: String, id: Int): Stats? = statsCache["$kind:$id"]
+    fun cachedStats(kind: String, id: Int): Stats? {
+        val s = statsCache["$kind:$id"] ?: return null
+        val c = commentsCache["$kind:$id"] ?: return s
+        return s.copy(comments = c)
+    }
+
+    fun cachedCommentCount(kind: String, id: Int): Int? = commentsCache["$kind:$id"]
+
+    suspend fun preloadCounts(kind: String, id: Int) {
+        if (!enabled || id <= 0) return
+        if (cachedStats(kind, id) == null) stats(kind, id)
+        commentCount(kind, id)
+    }
 
     val enabled: Boolean
         get() = BuildConfig.SUPABASE_URL.startsWith("https://") && BuildConfig.SUPABASE_ANON_KEY.isNotEmpty()
@@ -161,6 +176,7 @@ internal object Social {
             ?.remove("at")?.remove("rt")?.remove("uid")?.remove("exp")
             ?.remove("name")?.remove("email")?.apply()
         statsCache.clear()
+        commentsCache.clear()
     }
 
     internal fun validCommentBody(body: String): Boolean = body.isNotBlank() && body.trim().length <= 500
@@ -185,8 +201,10 @@ internal object Social {
         )
         if (r.code !in 200..299) return null
         val row = runCatching { JSONArray(r.body).optJSONObject(0) }.getOrNull() ?: return null
-        return Stats(row.optInt("likes"), row.optInt("dislikes"), row.optInt("mine"))
-            .also { statsCache["$kind:$id"] = it }
+        val fresh = Stats(row.optInt("likes"), row.optInt("dislikes"), row.optInt("mine"))
+        val merged = fresh.copy(comments = commentsCache["$kind:$id"] ?: 0)
+        statsCache["$kind:$id"] = merged
+        return merged
     }
 
     suspend fun vote(kind: String, id: Int, value: Int): Stats? {
@@ -197,20 +215,40 @@ internal object Social {
         )
         if (r.code !in 200..299) return null
         val row = runCatching { JSONArray(r.body).optJSONObject(0) }.getOrNull() ?: return null
+        val fresh = Stats(row.optInt("likes"), row.optInt("dislikes"), row.optInt("mine"))
+        val merged = fresh.copy(comments = commentsCache["$kind:$id"] ?: 0)
+        statsCache["$kind:$id"] = merged
+        return merged
+    }
+
+    suspend fun commentVote(comment: Long, value: Int): Stats? {
+        val (at, _) = session() ?: return null
+        if (comment <= 0 || value == 0 || value !in -1..8) return null
+        val r = call(
+            "/rest/v1/rpc/cast_comment_vote", "POST", at,
+            JSONObject().put("p_comment", comment).put("p_value", value).toString(),
+        )
+        if (r.code !in 200..299) return null
+        val row = runCatching { JSONArray(r.body).optJSONObject(0) }.getOrNull() ?: return null
         return Stats(row.optInt("likes"), row.optInt("dislikes"), row.optInt("mine"))
-            .also { statsCache["$kind:$id"] = it }
     }
 
     suspend fun commentCount(kind: String, id: Int): Int? {
-        val (at, _) = session() ?: return null
         if (kind !in setOf("movie", "tv") || id <= 0) return null
+        commentsCache["$kind:$id"]?.let { return it }
+        val (at, _) = session() ?: return null
         val r = call(
             "/rest/v1/comments?kind=eq.$kind&tmdb_id=eq.$id&hidden=eq.false&moderation_status=eq.visible&select=id&limit=0",
             "GET", at, headers = mapOf("Prefer" to "count=exact"),
         )
         if (r.code !in 200..299) return null
-        return r.headers["content-range"]?.substringAfter('/')?.toIntOrNull()
+        val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull()
             ?: if (r.body == "[]") 0 else null
+        if (total != null) {
+            commentsCache["$kind:$id"] = total
+            statsCache["$kind:$id"]?.let { statsCache["$kind:$id"] = it.copy(comments = total) }
+        }
+        return total
     }
 
     suspend fun comments(kind: String, id: Int): Page? {
@@ -239,9 +277,34 @@ internal object Social {
         }
         val keys = avatarKeys(raw.map { it.second }.distinct())
         val mineKey = avatarKey()
-        val items = raw.map { (c, uid) -> c.copy(avatar = if (c.mine) mineKey ?: keys[uid] else keys[uid]) }
+        val votes = commentStats(kind, id, at)
+        val items = raw.map { (c, uid) ->
+            val v = votes[c.id]
+            c.copy(
+                avatar = if (c.mine) mineKey ?: keys[uid] else keys[uid],
+                likes = v?.likes ?: 0,
+                reaction = v?.mine ?: 0,
+            )
+        }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         return Page(items, total)
+    }
+
+    private suspend fun commentStats(kind: String, id: Int, at: String): Map<Long, Stats> {
+        val r = call(
+            "/rest/v1/rpc/comment_stats", "POST", at,
+            JSONObject().put("p_kind", kind).put("p_tmdb", id).toString(),
+        )
+        if (r.code !in 200..299) return emptyMap()
+        return runCatching {
+            val a = JSONArray(r.body)
+            val out = HashMap<Long, Stats>()
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                out[o.optLong("comment_id")] = Stats(o.optInt("likes"), o.optInt("dislikes"), o.optInt("mine"))
+            }
+            out
+        }.getOrDefault(emptyMap())
     }
 
     private suspend fun avatarKeys(ids: List<String>): Map<String, String> {
@@ -310,6 +373,13 @@ internal object Social {
             "/rest/v1/comments", "POST", at, payload.toString(),
             mapOf("Prefer" to "return=minimal"),
         )
+        if (r.code in 200..299) {
+            val key = "$kind:$id"
+            commentsCache[key]?.let { n ->
+                commentsCache[key] = n + 1
+                statsCache[key]?.let { statsCache[key] = it.copy(comments = n + 1) }
+            }
+        }
         return when {
             r.code in 200..299 -> null
             r.body.contains("rate limit") || r.body.contains("wait before posting") || r.body.contains("slow down") -> R.string.social_rate_limited
@@ -328,7 +398,12 @@ internal object Social {
             headers = mapOf("Prefer" to "return=representation"),
         )
         if (r.code !in 200..299) return false
-        return r.body.isBlank() || r.body.trim() != "[]"
+        val gone = r.body.isBlank() || r.body.trim() != "[]"
+        if (gone) {
+            commentsCache.clear()
+            statsCache.keys.forEach { k -> statsCache[k]?.let { statsCache[k] = it.copy(comments = 0) } }
+        }
+        return gone
     }
 
     suspend fun reportComment(id: Long, reason: ReportReason, details: String = ""): Boolean {

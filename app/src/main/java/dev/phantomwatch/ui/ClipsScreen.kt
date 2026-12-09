@@ -113,6 +113,17 @@ internal fun preloadClips(titles: List<Title>, scope: CoroutineScope) {
         val first = titles.firstNotNullOfOrNull { t -> clipKeys["${t.kind}:${t.id}"] } ?: return@launch
         withContext(ioDispatcher) { TrailerBridge.resolve(first) }
     }
+    scope.launch {
+        coroutineScope {
+            titles.forEach { t ->
+                launch {
+                    withContext(ioDispatcher) {
+                        Social.preloadCounts(t.kind, t.id.toIntOrNull() ?: 0)
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun warmClips(titles: List<Title>): List<Clip> {
@@ -236,7 +247,6 @@ private fun ClipPage(
         val cap = minOf(with(density) { 20.sp.toDp() * 10 }, (maxHeight - tabClear - 48.dp) * 0.55f)
         val frame = ClipFrame(tabClear, side, cap)
         val reel = minOf(640.dp, maxHeight * 0.85f)
-        LaunchedEffect(Unit) { sheetDrag.maxUpPx = with(density) { 40.dp.toPx() } }
         LaunchedEffect(commentsOpen) {
             if (!commentsOpen) {
                 sheetDrag.slidePx = 0f
@@ -289,6 +299,7 @@ private fun ClipPage(
             CompositionLocalProvider(LocalTrailerAspect provides { aspect = it }) {
                 ClipVideo(
                     clip, stage, paused, frame, progress = !commentsOpen || sheetDrag.closing,
+                    controls = !commentsOpen || sheetDrag.closing,
                     shift = videoShiftDown, scale = videoScale,
                 )
             }
@@ -330,7 +341,7 @@ private fun ClipPage(
 private data class ClipFrame(val tabClear: Dp, val side: Dp, val cap: Dp)
 
 @Composable
-private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, shift: () -> Dp, scale: () -> Float) {
+private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, controls: Boolean, shift: () -> Dp, scale: () -> Float) {
     val art = clip.title.backdrop ?: clip.title.poster
     if (stage != ClipStage.Idle) {
         CompositionLocalProvider(
@@ -338,6 +349,7 @@ private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: Clip
                 progress = progress,
                 bottomInset = frame.tabClear,
                 muteOverPlay = true,
+                controls = controls,
                 prewarm = stage == ClipStage.Prewarm,
                 paused = paused,
             ),
@@ -397,14 +409,21 @@ private fun BoxScope.ClipActions(side: Dp, tabClear: Dp, title: Title, onComment
         mutableStateOf(Social.cachedStats(title.kind, tmdbId) ?: Social.Stats())
     }
     LaunchedEffect(title.kind, title.id) {
-        if (tmdbId > 0) Social.stats(title.kind, tmdbId)?.let { stats = it }
+        if (tmdbId > 0) {
+            if (Social.cachedStats(title.kind, tmdbId) == null) {
+                Social.stats(title.kind, tmdbId)?.let { stats = it.copy(comments = stats.comments) }
+            }
+            if (Social.cachedCommentCount(title.kind, tmdbId) == null) {
+                Social.commentCount(title.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+            }
+        }
     }
     val scope = rememberCoroutineScope()
     val cast: (Int) -> Unit = { v ->
         val prev = stats
         if (Social.enabled && tmdbId > 0) {
             stats = prev.toggled(v)
-            scope.launch { stats = Social.vote(title.kind, tmdbId, v) ?: prev }
+            scope.launch { stats = Social.vote(title.kind, tmdbId, v)?.copy(comments = stats.comments) ?: prev }
         }
     }
     Column(
@@ -413,19 +432,36 @@ private fun BoxScope.ClipActions(side: Dp, tabClear: Dp, title: Title, onComment
         verticalArrangement = Arrangement.spacedBy(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ThumbButton(stats, 32.dp, cast)
-        Box(
-            Modifier.size(40.dp).clip(CircleShape)
-                .clickable { if (tmdbId > 0) onComments(title) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_comment),
-                contentDescription = stringResource(R.string.comments_title),
-                tint = Color.White, modifier = Modifier.size(32.dp),
-            )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            ThumbButton(stats, 32.dp, cast, tint = Color.White)
+            ClipCount(stats.likes)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape)
+                    .clickable { if (tmdbId > 0) onComments(title) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_comment),
+                    contentDescription = stringResource(R.string.comments_title),
+                    tint = Color.White, modifier = Modifier.size(32.dp),
+                )
+            }
+            ClipCount(stats.comments)
         }
         ClipAction(R.drawable.ic_reply, stringResource(R.string.common_share))
+    }
+}
+
+@Composable
+private fun ClipCount(value: Int) {
+    if (value > 0) {
+        Text(
+            compactCount(value), color = Color.White, fontSize = 12.sp, lineHeight = 14.sp,
+            fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 

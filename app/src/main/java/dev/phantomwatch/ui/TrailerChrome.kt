@@ -9,6 +9,7 @@ internal data class TrailerChrome(
     val topInset: Dp = 0.dp,
     val bottomInset: Dp = 0.dp,
     val muteOverPlay: Boolean = false,
+    val controls: Boolean = true,
     val prewarm: Boolean = false,
     val paused: Boolean = false,
 )

@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
@@ -31,19 +32,19 @@ val ReactionFiles = listOf("a110.json", "a189.json", "a139.json", "a006.json", "
 private data class ArtBox(val scale: Float, val dx: Float, val dy: Float)
 
 // asset ink is not centred in the 512 canvas, each file sits its own way
-private val DefaultArtBox = ArtBox(1.02f, 0.085f, 0f)
+private val DefaultArtBox = ArtBox(1.02f, 0f, 0.015f)
 private val ArtBoxes = mapOf(
-    "a110.json" to ArtBox(0.88f, 0.085f, 0.023f),
-    "a189.json" to ArtBox(0.89f, 0.10f, 0f),
-    "a006.json" to ArtBox(1.02f, 0.085f, 0.032f),
-    "a071.json" to ArtBox(1.02f, 0f, 0.064f),
-    "a045.json" to ArtBox(1.02f, 0f, 0.041f),
-    "a049.json" to ArtBox(1.02f, 0.08f, 0.073f),
+    "a110.json" to ArtBox(0.88f, 0.001f, -0.021f),
+    "a189.json" to ArtBox(0.89f, -0.004f, -0.007f),
+    "a006.json" to ArtBox(1.11f, 0f, 0.014f),
+    "a071.json" to ArtBox(1.07f, -0.05f, 0.064f),
+    "a045.json" to ArtBox(1.07f, -0.083f, 0.041f),
+    "a049.json" to ArtBox(1.11f, -0.007f, 0f),
 )
 
 @Composable
 fun ReactionArt(
-    file: String, size: Dp, playing: Boolean = false, static: Boolean = false, tint: Color? = null,
+    file: String, size: Dp, playing: Boolean = false, static: Boolean = false, tint: Color? = null, disc: Color? = null,
 ) {
     val composition by rememberLottieComposition(LottieCompositionSpec.Asset("animated/$file"))
     var introDone by remember { mutableStateOf(static) }
@@ -59,13 +60,29 @@ fun ReactionArt(
         restartOnPlay = true,
     )
     val box = ArtBoxes[file] ?: DefaultArtBox
-    val art = Modifier.size(size).graphicsLayer {
+    val layer: GraphicsLayerScope.() -> Unit = {
         scaleX = box.scale
         scaleY = box.scale
         translationX = -size.toPx() * box.dx
         translationY = size.toPx() * box.dy
     }
+    val art = Modifier.size(size).graphicsLayer(layer)
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (disc != null) {
+            val discPainter = rememberLottiePainter(composition = composition, progress = if (hot) anim else 0f)
+            Canvas(
+                Modifier.size(size).graphicsLayer {
+                    val grow = 1.22f
+                    scaleX = box.scale * grow
+                    scaleY = box.scale * grow
+                    translationX = -size.toPx() * box.dx * grow
+                    translationY = size.toPx() * box.dy * grow
+                }
+            ) {
+                val area = this.size
+                with(discPainter) { draw(size = area, colorFilter = ColorFilter.tint(disc)) }
+            }
+        }
         if (tint == null) {
             LottieAnimation(
                 composition = composition,

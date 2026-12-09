@@ -62,6 +62,8 @@
 <string name="player_seek_back">Undo</string>
 <string name="player_download">Download</string>
 <string name="player_more_options">More options</string>
+<string name="player_reactions">Reactions</string>
+<string name="player_reactions_all">ALL</string>
 <string name="player_download_opening">Opening Phantom…</string>
 <string name="player_download_needs_update">Phantom needs an update. Install the latest version and try again.</string>
 <string name="player_local_failed">This download can\'t be played — the file may have been moved or deleted.</string>
@@ -93,6 +95,7 @@
 </plurals>
 <string name="comments_sort">Sort comments</string>
 <string name="comments_share">Share comment</string>
+<string name="comments_coming_soon">Coming soon</string>
 <string name="comments_camera">Take photo</string>
 <string name="comments_remove_photo">Remove photo</string>
 <string name="comments_photo_failed">Photo upload failed</string>
@@ -100,7 +103,8 @@
 <string name="comments_close">Close comments</string>
 <string name="comments_unavailable">Comments unavailable</string>
 <string name="comments_tap_retry">Tap to retry</string>
-<string name="comments_empty">No comments yet — start the chat.</string>
+<string name="comments_empty">No comments yet</string>
+<string name="comments_empty_first">Be the first!</string>
 <string name="comments_time_dot">· %1$s</string>
 <string name="comments_delete_title">Delete comment?</string>
 <string name="comments_delete_body">This cannot be undone.</string>

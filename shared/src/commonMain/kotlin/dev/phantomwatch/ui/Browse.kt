@@ -742,7 +742,8 @@ private fun RailSection(
         }
         val cells: LazyListScope.() -> Unit = {
             val shown = if (ranked) rail.items.take(10) else rail.items
-            itemsIndexed(shown, key = { _, it -> "${it.kind}-${it.id}" }, contentType = { _, _ -> "poster" }) { i, item ->
+            // same show can chart twice by season, rank keeps key unique
+            itemsIndexed(shown, key = { i, it -> if (ranked) "${it.kind}-${it.id}-${rail.ranks.getOrNull(i) ?: i}" else "${it.kind}-${it.id}" }, contentType = { _, _ -> "poster" }) { i, item ->
                 if (ranked) {
                     TopTenCard(rail.ranks.getOrNull(i) ?: i + 1, item, railW, railH, onOpen)
                 } else {
