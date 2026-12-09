@@ -118,6 +118,8 @@ jobs:
           previous = top(sys.argv[1])
           if previous is not None and previous.get("version") == entry.get("version"):
               sys.exit("whatsnew.json newest entry unchanged since last release")
+          if entry.get("highlight") is not True:
+              sys.exit("whatsnew.json newest entry must have highlight true")
           print(f"{entry.get('title', '')} ({entry.get('version', '')})")
           print()
           body = str(entry.get("body", "")).strip()
