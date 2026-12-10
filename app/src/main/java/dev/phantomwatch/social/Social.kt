@@ -59,6 +59,7 @@ internal object Social {
         val avatar: String? = null,
         val image: String? = null,
         val edited: Boolean = false,
+        val developer: Boolean = false,
     )
 
     enum class ReportReason(val wire: String) {
@@ -100,7 +101,10 @@ internal object Social {
 
     fun me(): String? = prefs?.getString("uid", null)
 
-    fun handle(): String? = AnonNames.forId(me() ?: prefs?.getString("anon_id", null) ?: return null)
+    fun handle(): String? {
+        prefs?.getString("display_name", null)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        return AnonNames.forId(me() ?: prefs?.getString("anon_id", null) ?: return null)
+    }
 
     private fun avatarPref(uid: String? = me()): String = "avatar_key_" + (uid ?: "local")
 
@@ -124,20 +128,49 @@ internal object Social {
         val r = call("/rest/v1/profiles?user_id=eq.$uid&select=avatar_key", "GET", at)
         if (r.code !in 200..299) return null
         return runCatching {
-            org.json.JSONArray(r.body).optJSONObject(0)?.optString("avatar_key").orEmpty().ifBlank { null }
+            val row = org.json.JSONArray(r.body).optJSONObject(0) ?: return null
+            if (row.isNull("avatar_key")) null else row.optString("avatar_key").takeIf { it.isNotEmpty() }
         }.getOrDefault(null)
     }
 
     suspend fun updateName(name: String): Boolean {
-        val (at, _) = session() ?: return false
-        val body = JSONObject().put("data", JSONObject().put("full_name", name)).toString()
+        val (at, uid) = session() ?: return false
+        val clean = name.trim()
+        if (clean.length > 30) return false
+        val body = JSONObject().put("data", JSONObject().put("full_name", clean)).toString()
         val r = call("/auth/v1/user", "PUT", at, body)
         if (r.code !in 200..299) {
             AppLog.d("community name ${r.code}")
             return false
         }
-        prefs?.edit()?.putString("name", name)?.apply()
+        val profileBody = JSONObject().put("user_id", uid)
+            .put("display_name", if (clean.isEmpty()) JSONObject.NULL else clean).toString()
+        val pr = call(
+            "/rest/v1/profiles", "POST", at, profileBody,
+            mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
+        )
+        if (pr.code !in 200..299) {
+            AppLog.d("community profile name ${pr.code}")
+            return false
+        }
+        val edit = prefs?.edit()
+        if (clean.isEmpty()) edit?.remove("display_name") else edit?.putString("display_name", clean)
+        edit?.apply()
         return true
+    }
+
+    fun setDisplayName(name: String) {
+        prefs?.edit()?.putString("display_name", name)?.apply()
+    }
+
+    suspend fun loadDisplayName(): String? {
+        val (at, uid) = session() ?: return null
+        val r = call("/rest/v1/profiles?user_id=eq.$uid&select=display_name", "GET", at)
+        if (r.code !in 200..299) return null
+        return runCatching {
+            val o = JSONArray(r.body).optJSONObject(0) ?: return null
+            if (o.isNull("display_name")) null else o.optString("display_name").trim().takeIf { it.isNotEmpty() }
+        }.getOrDefault(null)
     }
 
     suspend fun saveAvatarKey(key: String): Boolean {
@@ -154,13 +187,29 @@ internal object Social {
         val p = prefs ?: return null
         val email = p.getString("email", null)?.takeIf { it.isNotEmpty() } ?: return null
         return Account(
-            name = p.getString("name", null).orEmpty(),
+            name = p.getString("display_name", null).orEmpty(),
             email = email,
         )
     }
 
     suspend fun signInWithGoogle(idToken: String): Boolean {
         val p = prefs ?: return false
+        val current = session()
+        if (current != null) {
+            val (at, _) = current
+            val me = call("/auth/v1/user", "GET", at)
+            val anon = me.code in 200..299 &&
+                runCatching { JSONObject(me.body).optBoolean("is_anonymous", false) }.getOrDefault(false)
+            if (anon) {
+                val linkBody = JSONObject().put("provider", "google").put("id_token", idToken)
+                    .put("link_identity", true).toString()
+                val lr = call("/auth/v1/token?grant_type=id_token", "POST", at, linkBody)
+                if (lr.code in 200..299) {
+                    return runCatching { saveSession(p, JSONObject(lr.body)) != null }.getOrDefault(false)
+                }
+                AppLog.d("community link ${lr.code} ${lr.body.take(160)}")
+            }
+        }
         val r = call(
             "/auth/v1/token?grant_type=id_token", "POST", null,
             JSONObject().put("provider", "google").put("id_token", idToken).toString(),
@@ -175,7 +224,7 @@ internal object Social {
     fun signOut() {
         prefs?.edit()
             ?.remove("at")?.remove("rt")?.remove("uid")?.remove("exp")
-            ?.remove("name")?.remove("email")?.apply()
+            ?.remove("name")?.remove("email")?.remove("display_name")?.apply()
         statsCache.clear()
         commentsCache.clear()
     }
@@ -277,15 +326,17 @@ internal object Social {
                 edited = !o.isNull("edited_at") && o.optString("edited_at").isNotBlank(),
             ) to uid
         }
-        val keys = avatarKeys(raw.map { it.second }.distinct())
+        val profiles = profileBits(raw.map { it.second }.distinct())
         val mineKey = avatarKey()
         val votes = commentStats(kind, id, at)
         val items = raw.map { (c, uid) ->
             val v = votes[c.id]
             c.copy(
-                avatar = if (c.mine) mineKey ?: keys[uid] else keys[uid],
+                author = profiles.names[uid]?.takeIf { it.isNotBlank() } ?: c.author,
+                avatar = if (c.mine) mineKey ?: profiles.avatars[uid] else profiles.avatars[uid],
                 likes = v?.likes ?: 0,
                 reaction = v?.mine ?: 0,
+                developer = uid in profiles.developers,
             )
         }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
@@ -309,23 +360,43 @@ internal object Social {
         }.getOrDefault(emptyMap())
     }
 
-    private suspend fun avatarKeys(ids: List<String>): Map<String, String> {
-        if (ids.isEmpty()) return emptyMap()
-        val (at, _) = session() ?: return emptyMap()
+    internal data class ProfileBits(
+        val avatars: Map<String, String> = emptyMap(),
+        val developers: Set<String> = emptySet(),
+        val names: Map<String, String> = emptyMap(),
+    )
+
+    private suspend fun profileBits(ids: List<String>): ProfileBits {
+        if (ids.isEmpty()) return ProfileBits()
+        val (at, _) = session() ?: return ProfileBits()
         val csv = ids.joinToString(",") { "\"$it\"" }
-        val r = call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key", "GET", at)
-        if (r.code !in 200..299) return emptyMap()
-        return runCatching {
-            val out = HashMap<String, String>()
-            val a = JSONArray(r.body)
-            for (i in 0 until a.length()) {
-                val o = a.optJSONObject(i) ?: continue
-                o.optString("avatar_key").takeIf { it.isNotEmpty() }
-                    ?.let { out[o.optString("user_id")] = it }
-            }
-            out
-        }.getOrDefault(emptyMap())
+        val full = call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key,role,display_name", "GET", at)
+        val withRole = if (full.code in 200..299) full
+        else call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key,role", "GET", at)
+        val r = if (withRole.code in 200..299) withRole
+        else call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key", "GET", at)
+        if (r.code !in 200..299) return ProfileBits()
+        return parseProfileBits(r.body)
     }
+
+    internal fun parseProfileBits(body: String): ProfileBits = runCatching {
+        val avatars = HashMap<String, String>()
+        val developers = HashSet<String>()
+        val names = HashMap<String, String>()
+        val a = JSONArray(body)
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val uid = o.optString("user_id")
+            if (!o.isNull("avatar_key")) {
+                o.optString("avatar_key").takeIf { it.isNotEmpty() }?.let { avatars[uid] = it }
+            }
+            if (!o.isNull("role") && o.optString("role") == "developer") developers.add(uid)
+            if (!o.isNull("display_name")) {
+                o.optString("display_name").trim().takeIf { it.isNotEmpty() }?.let { names[uid] = it }
+            }
+        }
+        ProfileBits(avatars, developers, names)
+    }.getOrDefault(ProfileBits())
 
     fun imageUrl(path: String): String =
         BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/comment-images/" + path
@@ -476,13 +547,10 @@ internal object Social {
             .putString("rt", o.optString("refresh_token"))
             .putString("uid", uid)
             .putLong("exp", exp * 1000)
-        val meta = user.optJSONObject("user_metadata")
-        val name = meta?.optString("full_name").orEmpty().ifBlank { meta?.optString("name").orEmpty() }
         val email = user.optString("email").orEmpty()
-        // anonymous sessions lack both; keep google profile
-        if (name.isNotEmpty() || email.isNotEmpty()) {
-            edit.putString("name", name)
-                .putString("email", email)
+        // google full name stays out of prefs; only an explicit rename is a display name
+        if (email.isNotEmpty()) {
+            edit.putString("email", email)
         }
         edit.apply()
         p.getString("avatar_key_local", null)?.let { guest ->

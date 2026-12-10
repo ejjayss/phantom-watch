@@ -803,6 +803,14 @@ internal fun CommentRow(
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
                     )
+                    if (c.developer) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_developer_badge),
+                            contentDescription = stringResource(R.string.comments_developer),
+                            tint = Cyan,
+                            modifier = Modifier.padding(start = 4.dp).size(16.dp).align(Alignment.CenterVertically),
+                        )
+                    }
                     val ago = Social.ago(c.at)
                     if (ago.isNotEmpty()) {
                         Text(

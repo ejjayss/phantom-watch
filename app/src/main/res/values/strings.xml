@@ -121,6 +121,7 @@
     <string name="comments_edit">Edit</string>
     <string name="comments_editing">Editing comment</string>
     <string name="comments_edited">(edited)</string>
+    <string name="comments_developer">Developer</string>
 <string name="comments_hint">comment...</string>
 <string name="comments_post">Post comment</string>
 <string name="comments_deleted">Comment deleted</string>

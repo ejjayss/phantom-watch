@@ -222,6 +222,11 @@ internal fun AppRoot() {
             Social.setAvatarKey(remote)
             youRev++
         }
+        val remoteName = withContext(Dispatchers.IO) { Social.loadDisplayName() }
+        if (remoteName != null && remoteName != Social.account()?.name) {
+            Social.setDisplayName(remoteName)
+            youRev++
+        }
     }
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) { WhatsNews.load(context) }
@@ -538,7 +543,7 @@ internal fun AppRoot() {
             exit = fadeOut(tween(280)),
         ) {
             ProfileScreen(
-                name = account?.let { it.name.ifBlank { it.email.substringBefore('@') } }
+                name = account?.name?.takeIf { it.isNotBlank() }
                     ?: Social.handle()
                     ?: stringResource(R.string.you_profile_anonymous),
                 subtitle = account?.email ?: stringResource(R.string.you_profile_note),

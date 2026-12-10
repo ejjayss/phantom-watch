@@ -61,7 +61,7 @@ internal fun SettingsRail(
             .selectableGroup(),
     ) {
         SettingsProfile(
-            name = account?.let { it.name.ifBlank { it.email.substringBefore('@') } }
+            name = account?.name?.takeIf { it.isNotBlank() }
                 ?: handle
                 ?: stringResource(Res.string.you_profile_anonymous),
             subtitle = account?.email ?: version,
