@@ -318,6 +318,73 @@ internal object Social {
         )
     }
 
+    data class InboxItem(
+        val id: Long,
+        val kind: String,
+        val title: String,
+        val body: String,
+        val avatarKey: String?,
+        val mediaKind: String,
+        val tmdbId: Int,
+        val commentId: Long,
+        val rootId: Long,
+        val at: Long,
+        val read: Boolean,
+    )
+
+    suspend fun fetchNotifications(limit: Int = 60): List<InboxItem> {
+        val (at, _) = session() ?: return emptyList()
+        val r = call(
+            "/rest/v1/notifications?select=id,kind,title,body,actor_avatar,media_kind,tmdb_id,comment_id,root_id,created_at,read_at&order=created_at.desc&limit=$limit",
+            "GET", at,
+        )
+        if (r.code !in 200..299) return emptyList()
+        val arr = runCatching { JSONArray(r.body) }.getOrDefault(JSONArray())
+        return (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            InboxItem(
+                id = o.optLong("id"),
+                kind = o.optString("kind"),
+                title = o.optString("title"),
+                body = o.optString("body"),
+                avatarKey = if (o.isNull("actor_avatar")) null
+                    else o.optString("actor_avatar").takeIf { it.isNotEmpty() },
+                mediaKind = o.optString("media_kind"),
+                tmdbId = o.optInt("tmdb_id"),
+                commentId = o.optLong("comment_id"),
+                rootId = o.optLong("root_id"),
+                at = parseTime(o.optString("created_at")),
+                read = !o.isNull("read_at"),
+            )
+        }
+    }
+
+    suspend fun markNotificationRead(id: Long) {
+        val (at, _) = session() ?: return
+        call(
+            "/rest/v1/notifications?id=eq.$id", "PATCH", at,
+            JSONObject().put("read_at", java.time.Instant.now().toString()).toString(),
+        )
+    }
+
+    suspend fun markAllNotificationsRead() {
+        val (at, uid) = session() ?: return
+        call(
+            "/rest/v1/notifications?user_id=eq.$uid&read_at=is.null", "PATCH", at,
+            JSONObject().put("read_at", java.time.Instant.now().toString()).toString(),
+        )
+    }
+
+    suspend fun unreadNotificationCount(): Int {
+        val (at, _) = session() ?: return 0
+        val r = call(
+            "/rest/v1/notifications?read_at=is.null&select=id&limit=0",
+            "GET", at, headers = mapOf("Prefer" to "count=exact"),
+        )
+        if (r.code !in 200..299) return 0
+        return r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: 0
+    }
+
     internal fun validCommentBody(body: String): Boolean = body.isNotBlank() && body.trim().length <= 500
 
     fun ago(at: Long): String {

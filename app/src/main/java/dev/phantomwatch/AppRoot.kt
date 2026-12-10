@@ -110,6 +110,7 @@ import dev.phantomwatch.ui.settings.ProfileScreen
 import dev.phantomwatch.ui.settings.SettingsScreen
 import dev.phantomwatch.ui.HomeScreen
 import dev.phantomwatch.ui.WhatsNewDialog
+import dev.phantomwatch.ui.InboxScreen
 import dev.phantomwatch.ui.WhatsNewScreen
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -189,6 +190,8 @@ internal fun AppRoot() {
     var whatsNewEntries by remember { mutableStateOf(emptyList<WhatsNewEntry>()) }
     var whatsNew by remember { mutableStateOf<WhatsNewEntry?>(null) }
     var whatsNewList by remember { mutableStateOf(false) }
+    var showInbox by remember { mutableStateOf(false) }
+    var unreadCount by remember { mutableStateOf(0) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     val account = remember(youRev) { Social.account() }
@@ -259,6 +262,11 @@ internal fun AppRoot() {
     }
     LaunchedEffect(PushOpen.comment) {
         if (PushOpen.comment != null) browse.selectTab(1)
+    }
+    LaunchedEffect(browse.tab, showInbox) {
+        if (browse.tab == 3 && !showInbox) {
+            unreadCount = withContext(Dispatchers.IO) { Social.unreadNotificationCount() }
+        }
     }
     LaunchedEffect(screen, Pip.playing) {
         (context as? MainActivity)?.armPip(screen is Route.Player, Pip.playing)
@@ -419,6 +427,7 @@ internal fun AppRoot() {
                                 badgeUpdate = update != null && updateStage == 2,
                                 openCategory = settingsCategory,
                                 phantomInstalled = phantomInstalled,
+                                unreadNotifications = unreadCount,
                                 onOpenCategory = { id ->
                                     settingsCategory = null
                                     if (id == "about") updateStage = 2
@@ -437,6 +446,7 @@ internal fun AppRoot() {
                                 },
                                 onAction = { action ->
                                     when (action) {
+                                        SettingsAction.Notifications -> showInbox = true
                                         SettingsAction.ClearHistory -> {
                                             Resume.clear(context)
                                             browse.recent = emptyList()
@@ -556,6 +566,15 @@ internal fun AppRoot() {
                     PhantomDownload.install(context, job = null)
                 },
                 onDismiss = { showInstallDialog = false },
+            )
+        }
+        if (showInbox) {
+            InboxScreen(
+                onClose = { showInbox = false },
+                onOpen = { item ->
+                    PushOpen.comment = PushOpen.CommentTarget(item.mediaKind, item.tmdbId, item.commentId)
+                    showInbox = false
+                },
             )
         }
         AnimatedVisibility(

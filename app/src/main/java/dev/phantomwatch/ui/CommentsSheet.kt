@@ -341,6 +341,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         val idx = roots.indexOfFirst { it.id == rootId }
         if (idx >= 0) pendingScroll = idx
         appliedTarget = targetCommentId
+        Push.clearCount(ctx, rootId)
     }
     val submit = {
         val body = input.text.trim()

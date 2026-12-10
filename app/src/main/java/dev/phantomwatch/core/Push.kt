@@ -6,6 +6,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.core.app.NotificationCompat.Action
+import androidx.core.app.RemoteInput
+import androidx.core.graphics.drawable.IconCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object Push {
     const val CHANNEL = "releases"
@@ -129,11 +133,49 @@ object Push {
         runCatching { NotificationManagerCompat.from(context).notify(ID, note) }
     }
 
-    fun showComment(context: Context, data: Map<String, String>) {
+    private fun counts(context: Context) =
+        context.applicationContext.getSharedPreferences("push_counts", Context.MODE_PRIVATE)
+
+    fun clearCount(context: Context, rootId: Long) {
+        if (rootId <= 0L) return
+        counts(context).edit().remove("c$rootId").apply()
+    }
+
+    fun dismissThread(context: Context, rootId: Long) {
+        if (rootId <= 0L) return
+        runCatching { NotificationManagerCompat.from(context).cancel(rootId.toInt()) }
+        clearCount(context, rootId)
+    }
+
+    fun handleComment(context: Context, data: Map<String, String>) {
+        val ctx = context.applicationContext
+        scope.launch {
+            val avatar = runCatching { PushArt.avatarFor(ctx, data["avatar"].orEmpty()) }.getOrNull()
+            val imagePath = data["image_path"].orEmpty()
+            val photo = if (imagePath.isNotEmpty()) {
+                runCatching { PushArt.remoteBitmap(Social.imageUrl(imagePath), 1024) }.getOrNull()
+            } else {
+                null
+            }
+            withContext(Dispatchers.Main) { showComment(ctx, data, avatar, photo) }
+        }
+    }
+
+    private fun showComment(
+        context: Context,
+        data: Map<String, String>,
+        avatar: Bitmap?,
+        photo: Bitmap?,
+    ) {
         val kind = data["kind"].orEmpty()
         val mediaKind = data["media_kind"].orEmpty()
         val tmdb = data["tmdb_id"]?.toIntOrNull() ?: 0
-        if (isViewing(mediaKind, tmdb)) return
+        val commentId = data["comment_id"]?.toLongOrNull() ?: 0L
+        val rootId = (data["root_id"]?.toLongOrNull() ?: commentId).takeIf { it > 0L } ?: commentId
+        if (isViewing(mediaKind, tmdb)) {
+            clearCount(context, rootId)
+            return
+        }
 
         val title = data["title"].orEmpty().ifBlank {
             context.getString(
@@ -143,14 +185,16 @@ object Push {
         val body = data["body"].orEmpty().ifBlank {
             context.getString(R.string.push_comment_body)
         }
-        val nid = data["notification_id"]?.toIntOrNull()
-            ?: data["comment_id"]?.toIntOrNull()
-            ?: ID
+        val nid = if (rootId > 0L) rootId.toInt() else ID
+        val prefs = counts(context)
+        val count = (prefs.getInt("c$rootId", 0) + 1).coerceAtMost(99)
+        if (rootId > 0L) prefs.edit().putInt("c$rootId", count).apply()
+
         val open = Intent(context, MainActivity::class.java)
             .putExtra(PushOpen.EXTRA, PushOpen.COMMENT)
             .putExtra(PushOpen.KIND, mediaKind)
             .putExtra(PushOpen.TMDB, tmdb)
-            .putExtra(PushOpen.COMMENT_ID, data["comment_id"].orEmpty())
+            .putExtra(PushOpen.COMMENT_ID, commentId.toString())
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(
             context,
@@ -158,13 +202,68 @@ object Push {
             open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val note = NotificationCompat.Builder(context, CHANNEL_COMMENTS)
+        val replyIntent = Intent(context, ReplyReceiver::class.java)
+            .putExtra(ReplyReceiver.EXTRA_KIND, mediaKind)
+            .putExtra(ReplyReceiver.EXTRA_TMDB, tmdb)
+            .putExtra(ReplyReceiver.EXTRA_COMMENT, commentId)
+            .putExtra(ReplyReceiver.EXTRA_ROOT, rootId)
+            .putExtra(ReplyReceiver.EXTRA_TITLE, title)
+        val replyTap = PendingIntent.getBroadcast(
+            context,
+            nid,
+            replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        val replyInput = RemoteInput.Builder(ReplyReceiver.KEY)
+            .setLabel(context.getString(R.string.push_reply_action))
+            .build()
+        val replyAction = Action.Builder(
+            IconCompat.createWithResource(context, R.drawable.ic_notification),
+            context.getString(R.string.push_reply_action),
+            replyTap,
+        ).addRemoteInput(replyInput).build()
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_COMMENTS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
             .setColor(Cyan.toArgb())
             .setContentIntent(tap)
+            .addAction(replyAction)
+            .setAutoCancel(true)
+        if (avatar != null) builder.setLargeIcon(avatar)
+        if (count > 1) builder.setNumber(count)
+        if (photo != null) {
+            builder.setStyle(
+                NotificationCompat.BigPictureStyle()
+                    .bigPicture(photo)
+                    .bigLargeIcon(avatar)
+                    .setBigContentTitle(title)
+                    .setSummaryText(body),
+            )
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
+        }
+        runCatching { NotificationManagerCompat.from(context).notify(nid, builder.build()) }
+    }
+
+    fun showFailed(
+        context: Context,
+        title: String,
+        mediaKind: String,
+        tmdb: Int,
+        commentId: Long,
+        rootId: Long,
+    ) {
+        val nid = if (rootId > 0L) rootId.toInt() else ID
+        val shownTitle = title.ifBlank {
+            context.getString(R.string.push_reply_title)
+        }
+        val note = NotificationCompat.Builder(context, CHANNEL_COMMENTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(shownTitle)
+            .setContentText(context.getString(R.string.push_reply_failed))
+            .setColor(Cyan.toArgb())
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(nid, note) }
@@ -219,7 +318,7 @@ class PushService : FirebaseMessagingService() {
         val data = message.data
         AppLog.d("push msg kind=${data["kind"].orEmpty()} tmdb=${data["tmdb_id"].orEmpty()}")
         if (data["kind"] == "reply" || data["kind"] == "mention") {
-            Push.showComment(this, data)
+            Push.handleComment(this, data)
             return
         }
         val title = data["title"].orEmpty().ifBlank {

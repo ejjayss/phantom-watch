@@ -94,6 +94,7 @@ interface NotificationRow {
   kind: string;
   title: string;
   body: string;
+  actor_avatar: string | null;
   media_kind: string;
   tmdb_id: number;
   comment_id: number;
@@ -167,6 +168,11 @@ Deno.serve(async (req: Request) => {
       return json(200, { delivered: 0, reason: "no-tokens" });
     }
 
+    const commentRows = (await rest(
+      `comments?id=eq.${n.comment_id}&select=image_path`,
+    )) as { image_path: string | null }[];
+    const imagePath = commentRows[0]?.image_path ?? "";
+
     let delivered = 0;
     let invalid = 0;
     let lastErr = "";
@@ -186,6 +192,8 @@ Deno.serve(async (req: Request) => {
                 kind: n.kind,
                 title: n.title,
                 body: n.body,
+                avatar: n.actor_avatar ?? "",
+                image_path: imagePath,
                 media_kind: n.media_kind,
                 tmdb_id: String(n.tmdb_id),
                 comment_id: String(n.comment_id),
@@ -194,7 +202,7 @@ Deno.serve(async (req: Request) => {
               },
               android: {
                 priority: "high",
-                collapse_key: `n:${n.id}`,
+                collapse_key: `t:${n.root_id}`,
               },
             },
           }),

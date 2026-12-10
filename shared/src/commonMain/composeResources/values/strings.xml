@@ -134,6 +134,7 @@
 <string name="you_notify_replies_note">When someone replies to your comment</string>
 <string name="you_notify_mentions">Mentions</string>
 <string name="you_notify_mentions_note">When someone mentions you with @</string>
+<string name="you_notify_inbox">View notifications</string>
 <string name="you_section_support">Support</string>
 <string name="you_section_support_blurb">Privacy, usage and feedback</string>
 <string name="you_playback_autoplay">Autoplay next episode</string>

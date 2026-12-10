@@ -48,6 +48,7 @@ data class SettingsData(
     val badgeUpdate: Boolean = false,
     val openCategory: String? = null,
     val phantomInstalled: Boolean = false,
+    val unreadNotifications: Int = 0,
     val onOpenCategory: (String) -> Unit = {},
     val onValue: (String, Int) -> Unit,
     val onAction: (SettingsAction) -> Unit,
@@ -59,8 +60,8 @@ data class SettingsData(
 fun SettingsScreen(data: SettingsData) {
     SettingsTheme {
         val pane = settingsPane(screenWidthDp())
-        val categories = remember(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled) {
-            settingsCatalog(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled)
+        val categories = remember(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled, data.unreadNotifications) {
+            settingsCatalog(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled, data.unreadNotifications)
         }
         val state = rememberSaveable(saver = SettingsStateSaver) {
             defaultSettings(categories).apply { putAll(data.settings) }
