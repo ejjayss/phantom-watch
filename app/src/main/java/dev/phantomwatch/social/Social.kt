@@ -6,17 +6,31 @@ import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.phantomwatch.data.Account
 import java.time.OffsetDateTime
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,6 +46,7 @@ internal object Social {
         val dislikes: Int = 0,
         val mine: Int = 0,
         val comments: Int = 0,
+        val reactions: List<Int> = emptyList(),
     ) {
         fun toggled(value: Int): Stats {
             fun up(v: Int) = if (v > 0) 1 else 0
@@ -58,6 +73,11 @@ internal object Social {
         val reaction: Int = 0,
         val avatar: String? = null,
         val image: String? = null,
+        val edited: Boolean = false,
+        val developer: Boolean = false,
+        val reactions: List<Int> = emptyList(),
+        val pending: Boolean = false,
+        val localImage: ImageBitmap? = null,
     )
 
     enum class ReportReason(val wire: String) {
@@ -99,7 +119,10 @@ internal object Social {
 
     fun me(): String? = prefs?.getString("uid", null)
 
-    fun handle(): String? = AnonNames.forId(me() ?: prefs?.getString("anon_id", null) ?: return null)
+    fun handle(): String? {
+        prefs?.getString("display_name", null)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        return AnonNames.forId(me() ?: prefs?.getString("anon_id", null) ?: return null)
+    }
 
     private fun avatarPref(uid: String? = me()): String = "avatar_key_" + (uid ?: "local")
 
@@ -123,20 +146,49 @@ internal object Social {
         val r = call("/rest/v1/profiles?user_id=eq.$uid&select=avatar_key", "GET", at)
         if (r.code !in 200..299) return null
         return runCatching {
-            org.json.JSONArray(r.body).optJSONObject(0)?.optString("avatar_key").orEmpty().ifBlank { null }
+            val row = org.json.JSONArray(r.body).optJSONObject(0) ?: return null
+            if (row.isNull("avatar_key")) null else row.optString("avatar_key").takeIf { it.isNotEmpty() }
         }.getOrDefault(null)
     }
 
     suspend fun updateName(name: String): Boolean {
-        val (at, _) = session() ?: return false
-        val body = JSONObject().put("data", JSONObject().put("full_name", name)).toString()
+        val (at, uid) = session() ?: return false
+        val clean = name.trim()
+        if (clean.length > 30) return false
+        val body = JSONObject().put("data", JSONObject().put("full_name", clean)).toString()
         val r = call("/auth/v1/user", "PUT", at, body)
         if (r.code !in 200..299) {
             AppLog.d("community name ${r.code}")
             return false
         }
-        prefs?.edit()?.putString("name", name)?.apply()
+        val profileBody = JSONObject().put("user_id", uid)
+            .put("display_name", if (clean.isEmpty()) JSONObject.NULL else clean).toString()
+        val pr = call(
+            "/rest/v1/profiles", "POST", at, profileBody,
+            mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
+        )
+        if (pr.code !in 200..299) {
+            AppLog.d("community profile name ${pr.code}")
+            return false
+        }
+        val edit = prefs?.edit()
+        if (clean.isEmpty()) edit?.remove("display_name") else edit?.putString("display_name", clean)
+        edit?.apply()
         return true
+    }
+
+    fun setDisplayName(name: String) {
+        prefs?.edit()?.putString("display_name", name)?.apply()
+    }
+
+    suspend fun loadDisplayName(): String? {
+        val (at, uid) = session() ?: return null
+        val r = call("/rest/v1/profiles?user_id=eq.$uid&select=display_name", "GET", at)
+        if (r.code !in 200..299) return null
+        return runCatching {
+            val o = JSONArray(r.body).optJSONObject(0) ?: return null
+            if (o.isNull("display_name")) null else o.optString("display_name").trim().takeIf { it.isNotEmpty() }
+        }.getOrDefault(null)
     }
 
     suspend fun saveAvatarKey(key: String): Boolean {
@@ -153,13 +205,29 @@ internal object Social {
         val p = prefs ?: return null
         val email = p.getString("email", null)?.takeIf { it.isNotEmpty() } ?: return null
         return Account(
-            name = p.getString("name", null).orEmpty(),
+            name = p.getString("display_name", null).orEmpty(),
             email = email,
         )
     }
 
     suspend fun signInWithGoogle(idToken: String): Boolean {
         val p = prefs ?: return false
+        val current = session()
+        if (current != null) {
+            val (at, _) = current
+            val me = call("/auth/v1/user", "GET", at)
+            val anon = me.code in 200..299 &&
+                runCatching { JSONObject(me.body).optBoolean("is_anonymous", false) }.getOrDefault(false)
+            if (anon) {
+                val linkBody = JSONObject().put("provider", "google").put("id_token", idToken)
+                    .put("link_identity", true).toString()
+                val lr = call("/auth/v1/token?grant_type=id_token", "POST", at, linkBody)
+                if (lr.code in 200..299) {
+                    return runCatching { saveSession(p, JSONObject(lr.body)) != null }.getOrDefault(false)
+                }
+                AppLog.d("community link ${lr.code} ${lr.body.take(160)}")
+            }
+        }
         val r = call(
             "/auth/v1/token?grant_type=id_token", "POST", null,
             JSONObject().put("provider", "google").put("id_token", idToken).toString(),
@@ -174,7 +242,7 @@ internal object Social {
     fun signOut() {
         prefs?.edit()
             ?.remove("at")?.remove("rt")?.remove("uid")?.remove("exp")
-            ?.remove("name")?.remove("email")?.apply()
+            ?.remove("name")?.remove("email")?.remove("display_name")?.apply()
         statsCache.clear()
         commentsCache.clear()
     }
@@ -257,7 +325,7 @@ internal object Social {
             "&hidden=eq.false&moderation_status=eq.visible&order=created_at.desc&limit=200"
         val headers = mapOf("Prefer" to "count=exact")
         // parent_id absent before reply migration; use flat shape
-        val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status,image_path", "GET", at, headers = headers)
+        val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status,image_path,edited_at", "GET", at, headers = headers)
             .takeIf { it.code in 200..299 }
             ?: call("$base&select=id,body,created_at,user_id,image_path", "GET", at, headers = headers)
         if (r.code !in 200..299) return null
@@ -273,21 +341,144 @@ internal object Social {
                 parent = o.optLong("parent_id"),
                 mine = uid == me(),
                 image = if (o.isNull("image_path")) null else o.optString("image_path").takeIf { it.isNotEmpty() },
+                edited = !o.isNull("edited_at") && o.optString("edited_at").isNotBlank(),
             ) to uid
         }
-        val keys = avatarKeys(raw.map { it.second }.distinct())
+        val profiles = profileBits(raw.map { it.second }.distinct())
         val mineKey = avatarKey()
         val votes = commentStats(kind, id, at)
         val items = raw.map { (c, uid) ->
             val v = votes[c.id]
             c.copy(
-                avatar = if (c.mine) mineKey ?: keys[uid] else keys[uid],
+                author = profiles.names[uid]?.takeIf { it.isNotBlank() } ?: c.author,
+                avatar = if (c.mine) mineKey ?: profiles.avatars[uid] else profiles.avatars[uid],
                 likes = v?.likes ?: 0,
                 reaction = v?.mine ?: 0,
+                developer = uid in profiles.developers,
+                reactions = v?.reactions ?: c.reactions,
             )
         }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         return Page(items, total)
+    }
+
+    private val realtimeClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .pingInterval(20, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.SECONDS)
+            .build()
+    }
+
+    suspend fun watchComments(kind: String, id: Int, knownIds: () -> Set<Long>, onChange: () -> Unit) {
+        if (!enabled) return
+        val wsUrl = BuildConfig.SUPABASE_URL.trimEnd('/').replaceFirst("https://", "wss://") +
+            "/realtime/v1/websocket?apikey=" + BuildConfig.SUPABASE_ANON_KEY + "&vsn=1.0.0"
+        var backoffMs = 1_000L
+        while (currentCoroutineContext().isActive) {
+            val (at, _) = session() ?: return
+            val changed = Channel<Unit>(Channel.CONFLATED)
+            val closed = CompletableDeferred<Unit>()
+            val openedAt = AtomicLong(0)
+            val ref = AtomicLong(1)
+            val listener = object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    openedAt.set(System.currentTimeMillis())
+                    val payload = JSONObject()
+                        .put("access_token", at)
+                        .put("config", JSONObject()
+                            .put("broadcast", JSONObject().put("ack", false).put("self", false))
+                            .put("presence", JSONObject().put("enabled", false))
+                            .put("postgres_changes", JSONArray()
+                                .put(JSONObject()
+                                    .put("event", "*")
+                                    .put("schema", "public")
+                                    .put("table", "comments")
+                                    .put("filter", "kind=eq.$kind,tmdb_id=eq.$id"))
+                                .put(JSONObject()
+                                    .put("event", "*")
+                                    .put("schema", "public")
+                                    .put("table", "comment_likes"))))
+                    webSocket.send(JSONObject()
+                        .put("topic", "realtime:public:comments")
+                        .put("event", "phx_join")
+                        .put("payload", payload)
+                        .put("ref", ref.get().toString())
+                        .put("join_ref", ref.get().toString())
+                        .toString())
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val o = runCatching { JSONObject(text) }.getOrNull() ?: return
+                    when (o.optString("event")) {
+                        "postgres_changes" -> {
+                            val data = o.optJSONObject("payload")?.optJSONObject("data")
+                            val table: String = data?.optString("table") ?: ""
+                            if (table.isEmpty() || table == "comments") {
+                                changed.trySend(Unit)
+                            } else if (table == "comment_likes") {
+                                val record = data?.optJSONObject("record") ?: data?.optJSONObject("old_record")
+                                val cid = record?.optLong("comment_id", 0L) ?: 0L
+                                if (cid in knownIds()) changed.trySend(Unit)
+                            }
+                        }
+                        "phx_reply" -> {
+                            if (!o.optString("topic").startsWith("realtime:")) return
+                            val payload = o.optJSONObject("payload")
+                            val status = payload?.optString("status").orEmpty()
+                            if (status == "ok") {
+                                changed.trySend(Unit)
+                            } else {
+                                AppLog.d("rt join $status ${payload?.optJSONObject("response")?.optString("error").orEmpty().take(80)}")
+                            }
+                        }
+                    }
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    AppLog.d("rt close $code")
+                    closed.complete(Unit)
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    AppLog.d("rt fail ${t.javaClass.simpleName} ${response?.code ?: 0}")
+                    closed.complete(Unit)
+                }
+            }
+            val socket = realtimeClient.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
+            try {
+                coroutineScope {
+                    val collector = launch {
+                        while (isActive) {
+                            changed.receive()
+                            while (true) {
+                                withTimeoutOrNull(300) { changed.receive() } ?: break
+                            }
+                            onChange()
+                        }
+                    }
+                    val heartbeat = launch {
+                        while (isActive) {
+                            delay(20_000)
+                            socket.send(JSONObject()
+                                .put("topic", "phoenix")
+                                .put("event", "heartbeat")
+                                .put("payload", JSONObject())
+                                .put("ref", ref.incrementAndGet().toString())
+                                .toString())
+                        }
+                    }
+                    closed.await()
+                    collector.cancel()
+                    heartbeat.cancel()
+                }
+            } finally {
+                socket.cancel()
+            }
+            if (!currentCoroutineContext().isActive) break
+            if (openedAt.get() > 0 && System.currentTimeMillis() - openedAt.get() > 10_000) backoffMs = 1_000L
+            delay(backoffMs)
+            backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+        }
     }
 
     private suspend fun commentStats(kind: String, id: Int, at: String): Map<Long, Stats> {
@@ -301,29 +492,58 @@ internal object Social {
             val out = HashMap<Long, Stats>()
             for (i in 0 until a.length()) {
                 val o = a.optJSONObject(i) ?: continue
-                out[o.optLong("comment_id")] = Stats(o.optInt("likes"), o.optInt("dislikes"), o.optInt("mine"))
+                val top = o.optJSONArray("top_reactions")
+                val reactions = if (top == null) emptyList() else (0 until top.length()).mapNotNull { i ->
+                    top.optJSONObject(i)?.optInt("v")?.takeIf { it in REACTION..8 }
+                }
+                out[o.optLong("comment_id")] = Stats(
+                    likes = o.optInt("likes"),
+                    dislikes = o.optInt("dislikes"),
+                    mine = o.optInt("mine"),
+                    reactions = reactions,
+                )
             }
             out
         }.getOrDefault(emptyMap())
     }
 
-    private suspend fun avatarKeys(ids: List<String>): Map<String, String> {
-        if (ids.isEmpty()) return emptyMap()
-        val (at, _) = session() ?: return emptyMap()
+    internal data class ProfileBits(
+        val avatars: Map<String, String> = emptyMap(),
+        val developers: Set<String> = emptySet(),
+        val names: Map<String, String> = emptyMap(),
+    )
+
+    private suspend fun profileBits(ids: List<String>): ProfileBits {
+        if (ids.isEmpty()) return ProfileBits()
+        val (at, _) = session() ?: return ProfileBits()
         val csv = ids.joinToString(",") { "\"$it\"" }
-        val r = call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key", "GET", at)
-        if (r.code !in 200..299) return emptyMap()
-        return runCatching {
-            val out = HashMap<String, String>()
-            val a = JSONArray(r.body)
-            for (i in 0 until a.length()) {
-                val o = a.optJSONObject(i) ?: continue
-                o.optString("avatar_key").takeIf { it.isNotEmpty() }
-                    ?.let { out[o.optString("user_id")] = it }
-            }
-            out
-        }.getOrDefault(emptyMap())
+        val full = call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key,role,display_name", "GET", at)
+        val withRole = if (full.code in 200..299) full
+        else call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key,role", "GET", at)
+        val r = if (withRole.code in 200..299) withRole
+        else call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key", "GET", at)
+        if (r.code !in 200..299) return ProfileBits()
+        return parseProfileBits(r.body)
     }
+
+    internal fun parseProfileBits(body: String): ProfileBits = runCatching {
+        val avatars = HashMap<String, String>()
+        val developers = HashSet<String>()
+        val names = HashMap<String, String>()
+        val a = JSONArray(body)
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val uid = o.optString("user_id")
+            if (!o.isNull("avatar_key")) {
+                o.optString("avatar_key").takeIf { it.isNotEmpty() }?.let { avatars[uid] = it }
+            }
+            if (!o.isNull("role") && o.optString("role") == "developer") developers.add(uid)
+            if (!o.isNull("display_name")) {
+                o.optString("display_name").trim().takeIf { it.isNotEmpty() }?.let { names[uid] = it }
+            }
+        }
+        ProfileBits(avatars, developers, names)
+    }.getOrDefault(ProfileBits())
 
     fun imageUrl(path: String): String =
         BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/comment-images/" + path
@@ -386,6 +606,19 @@ internal object Social {
             r.body.contains("invalid reply") -> R.string.social_reply_gone
             r.body.contains("invalid title") -> R.string.social_invalid_title
             r.body.contains("comment must be") -> R.string.social_bad_body
+            else -> R.string.social_post_failed
+        }
+    }
+
+    suspend fun updateComment(id: Long, text: String): Int? {
+        val (at, _) = session() ?: return R.string.social_signin_unavailable
+        val body = text.trim()
+        if (body.length > 500) return R.string.social_bad_body
+        val payload = JSONObject().put("body", body)
+        val r = call("/rest/v1/comments?id=eq.$id", "PATCH", at, payload.toString(), mapOf("Prefer" to "return=minimal"))
+        return when {
+            r.code in 200..299 -> null
+            r.body.contains("only body") || r.body.contains("comment must be") -> R.string.social_bad_body
             else -> R.string.social_post_failed
         }
     }
@@ -461,13 +694,10 @@ internal object Social {
             .putString("rt", o.optString("refresh_token"))
             .putString("uid", uid)
             .putLong("exp", exp * 1000)
-        val meta = user.optJSONObject("user_metadata")
-        val name = meta?.optString("full_name").orEmpty().ifBlank { meta?.optString("name").orEmpty() }
         val email = user.optString("email").orEmpty()
-        // anonymous sessions lack both; keep google profile
-        if (name.isNotEmpty() || email.isNotEmpty()) {
-            edit.putString("name", name)
-                .putString("email", email)
+        // google full name stays out of prefs; only an explicit rename is a display name
+        if (email.isNotEmpty()) {
+            edit.putString("email", email)
         }
         edit.apply()
         p.getString("avatar_key_local", null)?.let { guest ->
@@ -496,6 +726,7 @@ internal object Social {
             headers.forEach { (k, v) -> b.header(k, v) }
             when (method) {
                 "POST" -> b.post((body ?: "{}").toRequestBody(json))
+                "PATCH" -> b.patch((body ?: "{}").toRequestBody(json))
                 "PUT" -> b.put((body ?: "{}").toRequestBody(json))
                 "DELETE" -> b.delete()
                 else -> b.get()

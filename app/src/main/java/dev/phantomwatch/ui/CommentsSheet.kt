@@ -11,13 +11,19 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,12 +75,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -89,10 +103,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -116,14 +133,15 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal val CommentsSheetCorner = 12.dp
 
-private val SheetBg = Color(0xFF1E1E1E)
+internal val SheetBg = Color(0xFF1E1E1E)
 private val OptionBg = Color(0xFF202223)
 internal val BodyInk = Color(0xFFF5F5F5)
-private val NameInk = Color(0xFFA6A6A6)
+internal val NameInk = Color(0xFFA6A6A6)
 internal val MetaInk = Color(0xFFA4A4A4)
 internal val LinkInk = Color(0xFF5AA7FF)
 internal val MentionInk = Color(0xFF5AA7FF)
@@ -140,6 +158,8 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     val scope = rememberCoroutineScope()
     val state = remember { MutableTransitionState(false) }
     val dragBridge = LocalSheetDragBridge.current
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { preloadReactions(ctx.applicationContext) }
     LaunchedEffect(Unit) {
         if (hostDriven) {
             state.targetState = true
@@ -172,8 +192,11 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var page by remember { mutableStateOf<Social.Page?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
-    var input by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf(TextFieldValue()) }
     var replyParent by remember { mutableStateOf(0L) }
+    var editingId by remember { mutableStateOf(0L) }
+    var tempSeq by remember { mutableStateOf(0) }
+    var editingHasImage by remember { mutableStateOf(false) }
     var replyName by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
@@ -182,6 +205,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var deleteTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var photo by remember { mutableStateOf<ByteArray?>(null) }
     val photoShot = rememberCameraShot { photo = it }
+    val photoPick = rememberGalleryPick { photo = it }
     val photoPreview = remember(photo) {
         photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
     }
@@ -236,6 +260,15 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         page = Social.comments(media.kind, id)
         failed = page == null
     }
+    LaunchedEffect(media.kind, id) {
+        Social.watchComments(media.kind, id, knownIds = { page?.items.orEmpty().map { it.id }.toSet() }) { attempt++ }
+    }
+    LaunchedEffect(media.kind, id) {
+        while (isActive) {
+            delay(60_000)
+            attempt++
+        }
+    }
     LaunchedEffect(state.isIdle, state.currentState) {
         if (state.isIdle && !state.currentState) onDismiss()
     }
@@ -255,13 +288,23 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
             actionDragPx = 0f
         }
     }
-    val startReply: (Social.Comment) -> Unit = { c ->
-        replyParent = if (c.parent == 0L) c.id else c.parent
+    val startReply: (Social.Comment) -> Unit = startReply@{ c ->
+        if (c.pending) return@startReply
+        replyParent = c.id
         replyName = c.author
         val tag = "@${c.author}"
-        if (!input.contains(tag)) {
-            input = if (input.isBlank()) "$tag " else "$input $tag "
+        if (!input.text.contains(tag)) {
+            val text = if (input.text.isBlank()) "$tag " else "${input.text} $tag "
+            input = TextFieldValue(text = text, selection = TextRange(text.length))
         }
+        focus.requestFocus()
+    }
+    val startEdit: (Social.Comment) -> Unit = { c ->
+        editingId = c.id
+        editingHasImage = c.image != null
+        replyParent = 0L
+        replyName = null
+        input = TextFieldValue(text = c.body, selection = TextRange(c.body.length))
         focus.requestFocus()
     }
     val listState = rememberLazyListState()
@@ -275,32 +318,94 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         listFade.animateTo(1f, tween(220))
     }
     val submit = {
-        val body = input.trim()
+        val body = input.text.trim()
         val shot = photo
-        if ((body.isNotEmpty() || shot != null) && !sending) {
+        val editId = editingId
+        if (editId > 0 && body.isEmpty() && !editingHasImage) {
+            error = R.string.social_bad_body
+        } else if ((body.isNotEmpty() || shot != null || (editId > 0 && editingHasImage)) && !sending) {
             sending = true
             error = null
+            val draft = input
+            val draftParent = replyParent
+            var tempId = 0L
+            var oldBody: String? = null
+            var oldEdited = false
+            val p0 = page
+            if (p0 != null) {
+                if (editId > 0) {
+                    val target = p0.items.firstOrNull { it.id == editId }
+                    oldBody = target?.body
+                    oldEdited = target?.edited ?: false
+                    page = p0.copy(items = p0.items.map {
+                        if (it.id == editId) it.copy(body = body, edited = true) else it
+                    })
+                } else {
+                    tempSeq -= 1
+                    tempId = tempSeq.toLong()
+                    val temp = Social.Comment(
+                        id = tempId,
+                        body = body,
+                        at = System.currentTimeMillis(),
+                        author = Social.handle().orEmpty(),
+                        parent = draftParent,
+                        mine = true,
+                        avatar = Social.avatarKey(),
+                        pending = true,
+                        localImage = photoPreview,
+                    )
+                    val items = if (draftParent == 0L) listOf(temp) + p0.items else p0.items + temp
+                    page = p0.copy(items = items, total = p0.total + 1)
+                }
+            }
             scope.launch {
-                val path = shot?.let { Social.uploadImage(it) }
+                val path = if (editId > 0) null else shot?.let { Social.uploadImage(it) }
                 val err = when {
+                    editId > 0 -> Social.updateComment(editId, body)
                     shot != null && path == null -> R.string.comments_photo_failed
                     else -> Social.post(media.kind, id, body, replyParent, path)
                 }
                 sending = false
                 if (err == null) {
-                    val parent = replyParent
-                    if (parent > 0) open = open + parent
-                    input = ""
+                    val anchor = if (editId > 0) editId else replyParent
+                    var rootId = anchor
+                    if (rootId > 0) {
+                        val byId = page?.items.orEmpty().associateBy { it.id }
+                        var hops = 0
+                        while (hops++ < 100) {
+                            val up = byId[rootId]?.parent ?: 0L
+                            if (up == 0L) break
+                            rootId = up
+                        }
+                        open = open + rootId
+                    }
+                    editingId = 0L
+                    editingHasImage = false
+                    input = TextFieldValue()
                     photo = null
                     replyParent = 0L
                     replyName = null
                     focusManager.clearFocus()
                     page = Social.comments(media.kind, id)
                     val roots = page?.items?.filter { it.parent == 0L }.orEmpty()
-                    val target = if (parent > 0) roots.indexOfFirst { it.id == parent } else 0
+                    val target = if (rootId > 0) roots.indexOfFirst { it.id == rootId } else 0
                     if (target >= 0) pendingScroll = target
                 } else {
                     if (path != null) Social.deleteImage(path)
+                    val p1 = page
+                    if (p1 != null) {
+                        page = when {
+                            editId > 0 -> p1.copy(items = p1.items.map {
+                                if (it.id == editId) it.copy(body = oldBody ?: it.body, edited = oldEdited) else it
+                            })
+                            tempId != 0L -> p1.copy(
+                                items = p1.items.filter { it.id != tempId },
+                                total = (p1.total - 1).coerceAtLeast(0),
+                            )
+                            else -> p1
+                        }
+                    }
+                    if (editId == 0L) input = draft
                     error = err
                 }
             }
@@ -308,19 +413,44 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         Unit
     }
     val cancelReply = {
-        replyName?.let { input = input.replaceFirst("@$it ", "").trimStart() }
+        replyName?.let {
+            val text = input.text.replaceFirst("@$it ", "").trimStart()
+            input = TextFieldValue(text = text, selection = TextRange(text.length))
+        }
         replyParent = 0L
         replyName = null
         Unit
     }
-    val castComment: (Social.Comment, Int) -> Unit = { c, value ->
+    val cancelEdit = {
+        editingId = 0L
+        editingHasImage = false
+        input = TextFieldValue()
+        Unit
+    }
+    val castComment: (Social.Comment, Int) -> Unit = castComment@{ c, value ->
+        if (c.pending) return@castComment
         val cur = page?.items?.firstOrNull { it.id == c.id }
         if (cur != null) {
-            val before = Social.Stats(cur.likes, 0, cur.reaction)
+            val before = Social.Stats(cur.likes, 0, cur.reaction, reactions = cur.reactions)
+            fun optimistic(list: List<Int>, from: Int, to: Int): List<Int> {
+                if (from == to) return list
+                val out = list.toMutableList()
+                if (from in 2..8) out.remove(from)
+                if (to in 2..8) {
+                    out.remove(to)
+                    out.add(0, to)
+                }
+                return out.take(3)
+            }
             fun apply(s: Social.Stats) {
                 val p = page ?: return
+                val next = optimistic(cur.reactions, cur.reaction, s.mine)
                 page = p.copy(items = p.items.map {
-                    if (it.id == c.id) it.copy(likes = s.likes, reaction = s.mine) else it
+                    if (it.id == c.id) it.copy(
+                        likes = s.likes,
+                        reaction = s.mine,
+                        reactions = next,
+                    ) else it
                 })
             }
             apply(before.toggled(value))
@@ -478,15 +608,14 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                             val kids = p.items.filter { it.parent != 0L }
                                 .groupBy { it.parent }
                                 .mapValues { (_, v) -> v.sortedBy { it.at } }
-                            val threadActions = ThreadActions(startReply, { actionsTarget = it }, castComment)
+                            val threadActions = ThreadActions(startReply, { if (!it.pending) actionsTarget = it }, castComment)
                             items(roots, key = { it.id }) { root ->
-                                RootThread(
-                                    root = root,
-                                    replies = kids[root.id].orEmpty(),
-                                    open = root.id in open,
-                                    onToggle = {
-                                        open = if (root.id in open) open - root.id else open + root.id
-                                    },
+                                ThreadNode(
+                                    comment = root,
+                                    depth = 0,
+                                    children = kids,
+                                    expanded = root.id in open,
+                                    onToggleRoot = { open = if (root.id in open) open - root.id else open + root.id },
                                     actions = threadActions,
                                 )
                             }
@@ -534,15 +663,30 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                     onCancel = { deleteTarget = null },
                     onConfirm = {
                         deleteTarget = null
+                        val snapshot = page
+                        val shots = listOfNotNull(comment.image) +
+                            page?.items.orEmpty().filter { it.parent == comment.id }.mapNotNull { it.image }
+                        val removedIds = mutableSetOf<Long>()
+                        val byParent = page?.items.orEmpty().groupBy { it.parent }
+                        fun collect(cid: Long) {
+                            removedIds += cid
+                            byParent[cid].orEmpty().forEach { collect(it.id) }
+                        }
+                        collect(comment.id)
+                        if (snapshot != null) {
+                            page = snapshot.copy(
+                                items = snapshot.items.filter { it.id !in removedIds },
+                                total = (snapshot.total - removedIds.size).coerceAtLeast(0),
+                            )
+                        }
                         scope.launch {
-                            val shots = listOfNotNull(comment.image) +
-                                page?.items.orEmpty().filter { it.parent == comment.id }.mapNotNull { it.image }
                             if (Social.deleteComment(comment.id)) {
                                 shots.forEach { Social.deleteImage(it) }
-                                open = open - comment.id
+                                open = open - removedIds
                                 Social.comments(media.kind, id)?.let { page = it }
                                 actionError = R.string.comments_deleted to true
                             } else {
+                                if (snapshot != null) page = snapshot
                                 actionError = R.string.comments_delete_failed to false
                             }
                         }
@@ -580,11 +724,17 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 )
             }
             Composer(
-                field = ComposerField(input, { input = it.take(500) }, sending, focus),
+                field = ComposerField(input, { v ->
+                    input = if (v.text.length <= 500) v else TextFieldValue(
+                        annotatedString = AnnotatedString(v.text.take(500)),
+                        selection = TextRange(500),
+                    )
+                }, sending, focus),
                 ui = ComposerUi(
                     error?.let { stringResource(it) }, replyName, photoPreview,
-                    onCamera = photoShot, onRemovePhoto = { photo = null },
-                    onCancelReply = cancelReply, onSubmit = submit,
+                    onCamera = photoShot, onGallery = photoPick, onRemovePhoto = { photo = null },
+                    onCancelReply = if (editingId > 0) cancelEdit else cancelReply, onSubmit = submit,
+                    editing = editingId > 0,
                 ),
             )
         }
@@ -624,6 +774,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                                 ReactionRow { index ->
                                     castComment(target, Social.reactionValue(index))
                                     closeActions()
+                                }
+                                if (target.mine) {
+                                    ActionRow(R.drawable.ic_edit, stringResource(R.string.comments_edit)) {
+                                        closeActions()
+                                        startEdit(target)
+                                    }
                                 }
                                 ActionRow(R.drawable.ic_reply, stringResource(R.string.comments_reply)) {
                                     closeActions()
@@ -700,154 +856,11 @@ private fun ActionRow(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
-private data class ThreadActions(
+internal data class ThreadActions(
     val reply: (Social.Comment) -> Unit,
     val actions: (Social.Comment) -> Unit,
     val vote: (Social.Comment, Int) -> Unit,
 )
-
-@Composable
-private fun RootThread(
-    root: Social.Comment,
-    replies: List<Social.Comment>,
-    open: Boolean,
-    onToggle: () -> Unit,
-    actions: ThreadActions,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        RootRow(root, actions.reply, actions.actions, actions.vote)
-        if (replies.isNotEmpty()) {
-            if (open) {
-                replies.forEach { r -> ReplyRow(r, actions.reply, actions.actions, actions.vote) }
-                ToggleRow(stringResource(R.string.comments_hide_replies), onToggle)
-            } else {
-                val n = replies.size
-                ToggleRow(pluralStringResource(R.plurals.comments_show_replies, n, n), onToggle)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun RootRow(
-    c: Social.Comment,
-    onReply: (Social.Comment) -> Unit,
-    onActions: (Social.Comment) -> Unit,
-    onVote: (Social.Comment, Int) -> Unit,
-) {
-    CommentRow(c, RootMetrics, onReply, onActions, onVote)
-}
-
-@Composable
-private fun ReplyRow(
-    c: Social.Comment,
-    onReply: (Social.Comment) -> Unit,
-    onActions: (Social.Comment) -> Unit,
-    onVote: (Social.Comment, Int) -> Unit,
-) {
-    CommentRow(c, ReplyMetrics, onReply, onActions, onVote)
-}
-
-private data class RowMetrics(val indent: Dp, val avatar: Dp, val name: Int, val body: Int, val line: Int)
-
-private val RootMetrics = RowMetrics(0.dp, 34.dp, 12, 16, 22)
-private val ReplyMetrics = RowMetrics(16.dp, 28.dp, 12, 15, 20)
-
-@Composable
-private fun CommentRow(
-    c: Social.Comment,
-    metrics: RowMetrics,
-    onReply: (Social.Comment) -> Unit,
-    onActions: (Social.Comment) -> Unit,
-    onVote: (Social.Comment, Int) -> Unit,
-) {
-    val actionsLabel = stringResource(R.string.comments_actions)
-    Row(
-        Modifier.fillMaxWidth().padding(start = metrics.indent, top = 12.dp, bottom = 2.dp)
-            .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) }
-            .semantics {
-                onLongClick(actionsLabel) {
-                    onActions(c)
-                    true
-                }
-            },
-    ) {
-        CommentAvatar(c, metrics.avatar)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f).offset(y = (-8).dp)) {
-            // font leading sits the comment content ~8dp below the avatar top; pull it up to hug the edge
-            Row {
-                Text(
-                    c.author, color = NameInk, fontSize = metrics.name.sp, fontFamily = WorkSans,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-                )
-                val ago = Social.ago(c.at)
-                if (ago.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.comments_time_dot, ago), color = MetaInk,
-                        fontSize = 11.sp, fontFamily = WorkSans,
-                        modifier = Modifier.alignByBaseline().padding(start = 9.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
-            if (c.body.isNotBlank()) CommentBody(c.body, metrics.body, metrics.line)
-            c.image?.let { path ->
-                Spacer(Modifier.height(6.dp))
-                AsyncImage(
-                    model = Social.imageUrl(path), contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)),
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            CommentFooter(c, onReply, onVote)
-        }
-    }
-}
-
-@Composable
-private fun ToggleRow(text: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 52.dp).heightIn(min = 30.dp)
-            .clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(24.dp, 1.dp).background(MetaInk.copy(alpha = 0.5f)))
-        Spacer(Modifier.width(8.dp))
-        Text(text, color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(6.dp))
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_down),
-            contentDescription = null, tint = MetaInk, modifier = Modifier.size(14.dp),
-        )
-    }
-}
-
-@Composable
-private fun CommentBody(text: String, size: Int, line: Int, modifier: Modifier = Modifier) {
-    val style = TextStyle(
-        color = BodyInk, fontSize = size.sp, lineHeight = line.sp,
-        fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-    )
-    val match = remember(text) { Regex("^(@\\S+)(\\s+)([\\s\\S]+)$").find(text) }
-    if (match == null) {
-        Text(text, style = style, modifier = modifier)
-    } else {
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = LinkInk)) {
-                    append(match.groupValues[1])
-                }
-                append(match.groupValues[2])
-                append(match.groupValues[3])
-            },
-            style = style,
-            modifier = modifier,
-        )
-    }
-}
 
 @Composable
 private fun SkullHero(size: Dp, lift: Dp = 0.dp) {
@@ -860,23 +873,3 @@ private fun SkullHero(size: Dp, lift: Dp = 0.dp) {
     }
 }
 
-@Composable
-private fun CommentAvatar(c: Social.Comment, size: androidx.compose.ui.unit.Dp) {
-    val ctx = LocalContext.current
-    val key = c.avatar ?: ANONYMOUS_AVATAR
-    val image = remember(key) { avatarBitmap(ctx, key) }
-    if (image != null) {
-        Image(bitmap = image, contentDescription = null, modifier = Modifier.size(size))
-        return
-    }
-    Box(
-        Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            c.author.trimStart('@').firstOrNull()?.uppercase() ?: "?",
-            color = Slate300, fontSize = (size.value * 0.36f).sp, fontFamily = WorkSans,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}

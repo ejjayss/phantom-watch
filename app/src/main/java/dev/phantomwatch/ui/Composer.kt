@@ -52,17 +52,24 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
 
 internal data class ComposerField(
-    val text: String,
-    val onChange: (String) -> Unit,
+    val text: TextFieldValue,
+    val onChange: (TextFieldValue) -> Unit,
     val sending: Boolean,
     val focus: FocusRequester,
 )
@@ -75,6 +82,8 @@ internal data class ComposerUi(
     val onRemovePhoto: () -> Unit,
     val onCancelReply: () -> Unit,
     val onSubmit: () -> Unit,
+    val editing: Boolean = false,
+    val onGallery: () -> Unit = {},
 )
 
 @Composable
@@ -84,7 +93,11 @@ internal fun Composer(field: ComposerField, ui: ComposerUi) {
     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(DividerInk))
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)) {
-            ui.replyTo?.let { ReplyBanner(it, ui.onCancelReply) }
+            if (ui.editing) {
+                ModeBanner(stringResource(R.string.comments_editing), ui.onCancelReply)
+            } else {
+                ui.replyTo?.let { ModeBanner(stringResource(R.string.comments_replying_to, it), ui.onCancelReply) }
+            }
             ui.error?.let {
                 Text(
                     it, color = Color(0xFFF87171), fontSize = 12.sp, fontFamily = WorkSans,
@@ -130,8 +143,24 @@ private val ComposerTextStyle: TextStyle
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
 
+private class MentionTransformation(private val tag: String?) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        if (tag.isNullOrEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val start = text.indexOf(tag)
+        if (start < 0) return TransformedText(text, OffsetMapping.Identity)
+        return TransformedText(
+            buildAnnotatedString {
+                append(text)
+                addStyle(SpanStyle(color = Cyan, fontWeight = FontWeight.SemiBold), start, start + tag.length)
+            },
+            OffsetMapping.Identity,
+        )
+    }
+}
+
 @Composable
 private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
+    val mention = ui.replyTo?.let { "@$it" }
     Row(
         Modifier.weight(1f).height(42.dp).clip(CircleShape)
             .background(ComposerBg)
@@ -147,12 +176,13 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
             modifier = Modifier.weight(1f).focusRequester(field.focus),
             textStyle = ComposerTextStyle,
             cursorBrush = SolidColor(Cyan),
+            visualTransformation = remember(mention) { MentionTransformation(mention) },
             maxLines = 4,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { ui.onSubmit() }),
             decorationBox = { input ->
                 Box {
-                    if (field.text.isEmpty()) {
+                    if (field.text.text.isEmpty()) {
                         Text(
                             stringResource(R.string.comments_hint),
                             style = ComposerTextStyle.copy(color = MetaInk),
@@ -164,7 +194,7 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
         )
         Box(Modifier.width(98.dp), contentAlignment = Alignment.CenterEnd) {
             AnimatedContent(
-                targetState = field.text.isNotBlank() || ui.photo != null,
+                targetState = field.text.text.isNotBlank() || ui.photo != null,
                 transitionSpec = {
                     ContentTransform(
                         targetContentEnter = scaleIn(
@@ -184,7 +214,7 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
                         SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 24.dp)
                     }
                 } else {
-                    ComposerTools(ui.onCamera)
+                    ComposerTools(ui.onCamera, ui.onGallery)
                 }
             }
         }
@@ -192,7 +222,7 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
 }
 
 @Composable
-private fun ComposerTools(onCamera: () -> Unit) {
+private fun ComposerTools(onCamera: () -> Unit, onGallery: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(
             painter = painterResource(R.drawable.ic_camera),
@@ -202,7 +232,7 @@ private fun ComposerTools(onCamera: () -> Unit) {
         Icon(
             painter = painterResource(R.drawable.ic_image),
             contentDescription = stringResource(R.string.comments_photo),
-            tint = BodyInk, modifier = Modifier.size(22.dp),
+            tint = BodyInk, modifier = Modifier.size(22.dp).clickable(onClick = onGallery),
         )
         Icon(
             painter = painterResource(R.drawable.ic_gif),
@@ -213,13 +243,13 @@ private fun ComposerTools(onCamera: () -> Unit) {
 }
 
 @Composable
-private fun ReplyBanner(name: String, onCancel: () -> Unit) {
+private fun ModeBanner(label: String, onCancel: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            stringResource(R.string.comments_replying_to, name), color = MetaInk, fontSize = 13.sp,
+            label, color = MetaInk, fontSize = 13.sp,
             fontFamily = WorkSans,
         )
         Spacer(Modifier.weight(1f))

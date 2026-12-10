@@ -2,11 +2,12 @@ package dev.phantomwatch.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,68 +49,101 @@ internal fun CommentFooter(
     c: Social.Comment,
     onReply: (Social.Comment) -> Unit,
     onVote: (Social.Comment, Int) -> Unit,
+    showShare: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val comingSoon = stringResource(R.string.comments_coming_soon)
-    var pickerOpen by remember(c.id) { mutableStateOf(false) }
-    var anchor by remember(c.id) { mutableStateOf<LayoutCoordinates?>(null) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.comments_reply), color = MetaInk, fontSize = 12.sp,
             fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
-                .heightIn(min = 28.dp).padding(horizontal = 2.dp).offset(x = (-2).dp),
+            modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onReply(c) }
+                .padding(horizontal = 2.dp, vertical = 6.dp).offset(x = (-2).dp),
         )
-        Spacer(Modifier.weight(1f))
-        Box {
+        if (c.reactions.isNotEmpty()) {
+            Spacer(Modifier.width(12.dp))
             Box(
-                Modifier.size(24.dp).clip(CircleShape)
-                    .onGloballyPositioned { anchor = it }
-                    .clickable {
-                        if (c.reaction >= Social.REACTION) onVote(c, c.reaction) else pickerOpen = true
-                    },
-                contentAlignment = Alignment.Center,
+                Modifier.width((18 + (c.reactions.size - 1) * 11).dp).height(24.dp),
+                contentAlignment = Alignment.CenterStart,
             ) {
-                val face = ReactionFiles.getOrNull(c.reaction - Social.REACTION)
-                if (face != null) {
-                    ReactionArt(face, 22.dp, static = true)
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_react),
-                        contentDescription = stringResource(R.string.comments_react),
-                        tint = if (c.reaction > 0) BodyInk else MetaInk,
-                        modifier = Modifier.size(20.dp),
-                    )
+                c.reactions.forEachIndexed { index, reaction ->
+                    val face = ReactionFiles.getOrNull(reaction - Social.REACTION)
+                    if (face != null) {
+                        Box(
+                            Modifier.offset(x = (index * 11).dp).size(18.dp).clip(CircleShape)
+                                .clickable { onVote(c, reaction) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ReactionArt(face, 18.dp, static = true, disc = SheetBg)
+                        }
+                    }
                 }
-            }
-            val rect = anchor?.boundsInWindow()
-            if (pickerOpen && rect != null) {
-                ReactionPill(
-                    anchor = rect,
-                    hover = null,
-                    onLayout = {},
-                    onPick = { index ->
-                        pickerOpen = false
-                        onVote(c, Social.reactionValue(index))
-                    },
-                    onDismiss = { pickerOpen = false },
-                )
             }
         }
         if (c.likes > 0) {
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(if (c.reactions.isNotEmpty()) 4.dp else 8.dp))
             Text(compactCount(c.likes), color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.weight(1f))
+        ReactionButton(c, onVote)
+        if (showShare) {
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier.size(24.dp).clip(CircleShape)
+                    .clickable { Toast.makeText(ctx, comingSoon, Toast.LENGTH_SHORT).show() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_share),
+                    contentDescription = stringResource(R.string.comments_share),
+                    tint = MetaInk, modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReactionButton(
+    c: Social.Comment,
+    onVote: (Social.Comment, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var pickerOpen by remember(c.id) { mutableStateOf(false) }
+    var anchor by remember(c.id) { mutableStateOf<LayoutCoordinates?>(null) }
+    Box(modifier) {
         Box(
             Modifier.size(24.dp).clip(CircleShape)
-                .clickable { Toast.makeText(ctx, comingSoon, Toast.LENGTH_SHORT).show() },
+                .onGloballyPositioned { anchor = it }
+                .clickable {
+                    if (c.reaction >= Social.REACTION) onVote(c, c.reaction) else pickerOpen = true
+                },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_share),
-                contentDescription = stringResource(R.string.comments_share),
-                tint = MetaInk, modifier = Modifier.size(20.dp),
+            val face = ReactionFiles.getOrNull(c.reaction - Social.REACTION)
+            if (face != null) {
+                ReactionArt(face, 22.dp, static = true)
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_react),
+                    contentDescription = stringResource(R.string.comments_react),
+                    tint = if (c.reaction > 0) BodyInk else MetaInk,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        val rect = anchor?.boundsInWindow()
+        if (pickerOpen && rect != null) {
+            ReactionPill(
+                anchor = rect,
+                hover = null,
+                onLayout = {},
+                onPick = { index ->
+                    pickerOpen = false
+                    onVote(c, Social.reactionValue(index))
+                },
+                onDismiss = { pickerOpen = false },
             )
         }
     }
