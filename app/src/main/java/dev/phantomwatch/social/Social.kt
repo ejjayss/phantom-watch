@@ -6,6 +6,7 @@ import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.phantomwatch.data.Account
 import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
@@ -75,6 +76,8 @@ internal object Social {
         val edited: Boolean = false,
         val developer: Boolean = false,
         val reactions: List<Int> = emptyList(),
+        val pending: Boolean = false,
+        val localImage: ImageBitmap? = null,
     )
 
     enum class ReportReason(val wire: String) {
@@ -448,7 +451,7 @@ internal object Social {
                         while (isActive) {
                             changed.receive()
                             while (true) {
-                                withTimeoutOrNull(600) { changed.receive() } ?: break
+                                withTimeoutOrNull(300) { changed.receive() } ?: break
                             }
                             onChange()
                         }

@@ -1,11 +1,13 @@
 package dev.phantomwatch.ui
 
+import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -19,15 +21,31 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.airbnb.lottie.LottieComposition
+import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.airbnb.lottie.compose.rememberLottiePainter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 val ReactionFiles = listOf("a110.json", "a189.json", "a139.json", "a006.json", "a071.json", "a045.json", "a049.json")
+
+// sync cache so a picked face paints on the same frame as the count, not a parse later
+val ReactionCache = mutableStateMapOf<String, LottieComposition>()
+
+suspend fun preloadReactions(ctx: Context) {
+    withContext(Dispatchers.IO) {
+        for (file in ReactionFiles) {
+            if (ReactionCache[file] != null) continue
+            val comp = LottieCompositionFactory.fromAssetSync(ctx, "animated/$file").value
+            if (comp != null) ReactionCache[file] = comp
+        }
+    }
+}
 
 private data class ArtBox(val scale: Float, val dx: Float, val dy: Float)
 
@@ -46,7 +64,8 @@ private val ArtBoxes = mapOf(
 fun ReactionArt(
     file: String, size: Dp, playing: Boolean = false, static: Boolean = false, tint: Color? = null, disc: Color? = null,
 ) {
-    val composition by rememberLottieComposition(LottieCompositionSpec.Asset("animated/$file"))
+    val asyncComposition by rememberLottieComposition(LottieCompositionSpec.Asset("animated/$file"))
+    val composition = ReactionCache[file] ?: asyncComposition
     var introDone by remember { mutableStateOf(static) }
     LaunchedEffect(composition, static) {
         if (static) return@LaunchedEffect

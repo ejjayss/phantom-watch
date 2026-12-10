@@ -12,8 +12,23 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import coil3.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -221,5 +236,130 @@ private fun ToggleRow(text: String, expanded: Boolean, startPadding: Dp, onClick
         )
         Spacer(Modifier.width(6.dp))
         Text(text, color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+internal fun CommentRow(
+    c: Social.Comment,
+    depth: Int,
+    onReply: (Social.Comment) -> Unit,
+    onActions: (Social.Comment) -> Unit,
+    onVote: (Social.Comment, Int) -> Unit,
+) {
+    val metrics = metricsFor(depth)
+    val isReply = depth > 0
+    val actionsLabel = stringResource(R.string.comments_actions)
+    Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (c.pending) 0.55f else 1f }) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = metrics.indent, top = 12.dp, bottom = 2.dp)
+                .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) }
+                .semantics {
+                    onLongClick(actionsLabel) {
+                        onActions(c)
+                        true
+                    }
+                },
+        ) {
+            CommentAvatar(c, metrics.avatar)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f).offset(y = (-8).dp)) {
+                // font leading sits the comment content ~8dp below the avatar top; pull it up to hug the edge
+                Row {
+                    Text(
+                        c.author, color = NameInk, fontSize = metrics.name.sp, fontFamily = WorkSans,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                    )
+                    if (c.developer) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_developer_badge),
+                            contentDescription = stringResource(R.string.comments_developer),
+                            tint = Cyan,
+                            modifier = Modifier.padding(start = 4.dp).size(16.dp).align(Alignment.CenterVertically),
+                        )
+                    }
+                    val ago = Social.ago(c.at)
+                    if (ago.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.comments_time_dot, ago), color = MetaInk,
+                            fontSize = 11.sp, fontFamily = WorkSans,
+                            modifier = Modifier.alignByBaseline().padding(start = 9.dp),
+                        )
+                    }
+                    if (c.edited) {
+                        Text(
+                            stringResource(R.string.comments_edited), color = MetaInk,
+                            fontSize = 11.sp, fontFamily = WorkSans,
+                            modifier = Modifier.alignByBaseline().padding(start = 4.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                if (c.body.isNotBlank()) CommentBody(c.body, metrics.body, metrics.line)
+                if (c.localImage != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Image(
+                        bitmap = c.localImage, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)),
+                    )
+                } else {
+                    c.image?.let { path ->
+                        Spacer(Modifier.height(6.dp))
+                        AsyncImage(
+                            model = Social.imageUrl(path), contentDescription = null, contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                CommentFooter(c, onReply, onVote, showShare = !isReply)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentBody(text: String, size: Int, line: Int, modifier: Modifier = Modifier) {
+    val style = TextStyle(
+        color = BodyInk, fontSize = size.sp, lineHeight = line.sp,
+        fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+    )
+    val match = remember(text) { Regex("^(@\\S+)(\\s+)([\\s\\S]+)$").find(text) }
+    if (match == null) {
+        Text(text, style = style, modifier = modifier)
+    } else {
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Cyan)) {
+                    append(match.groupValues[1])
+                }
+                append(match.groupValues[2])
+                append(match.groupValues[3])
+            },
+            style = style,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun CommentAvatar(c: Social.Comment, size: androidx.compose.ui.unit.Dp) {
+    val ctx = LocalContext.current
+    val key = c.avatar ?: ANONYMOUS_AVATAR
+    val image = remember(key) { avatarBitmap(ctx, key) }
+    if (image != null) {
+        Image(bitmap = image, contentDescription = null, modifier = Modifier.size(size))
+        return
+    }
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            c.author.trimStart('@').firstOrNull()?.uppercase() ?: "?",
+            color = Slate300, fontSize = (size.value * 0.36f).sp, fontFamily = WorkSans,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
