@@ -82,6 +82,7 @@ internal data class ComposerUi(
     val onRemovePhoto: () -> Unit,
     val onCancelReply: () -> Unit,
     val onSubmit: () -> Unit,
+    val editing: Boolean = false,
 )
 
 @Composable
@@ -91,7 +92,11 @@ internal fun Composer(field: ComposerField, ui: ComposerUi) {
     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(DividerInk))
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)) {
-            ui.replyTo?.let { ReplyBanner(it, ui.onCancelReply) }
+            if (ui.editing) {
+                ModeBanner(stringResource(R.string.comments_editing), ui.onCancelReply)
+            } else {
+                ui.replyTo?.let { ModeBanner(stringResource(R.string.comments_replying_to, it), ui.onCancelReply) }
+            }
             ui.error?.let {
                 Text(
                     it, color = Color(0xFFF87171), fontSize = 12.sp, fontFamily = WorkSans,
@@ -237,13 +242,13 @@ private fun ComposerTools(onCamera: () -> Unit) {
 }
 
 @Composable
-private fun ReplyBanner(name: String, onCancel: () -> Unit) {
+private fun ModeBanner(label: String, onCancel: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            stringResource(R.string.comments_replying_to, name), color = MetaInk, fontSize = 13.sp,
+            label, color = MetaInk, fontSize = 13.sp,
             fontFamily = WorkSans,
         )
         Spacer(Modifier.weight(1f))

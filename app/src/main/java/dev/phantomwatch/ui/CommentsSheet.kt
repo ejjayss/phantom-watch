@@ -191,6 +191,8 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var attempt by remember { mutableStateOf(0) }
     var input by remember { mutableStateOf(TextFieldValue()) }
     var replyParent by remember { mutableStateOf(0L) }
+    var editingId by remember { mutableStateOf(0L) }
+    var editingHasImage by remember { mutableStateOf(false) }
     var replyName by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
@@ -282,6 +284,14 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         }
         focus.requestFocus()
     }
+    val startEdit: (Social.Comment) -> Unit = { c ->
+        editingId = c.id
+        editingHasImage = c.image != null
+        replyParent = 0L
+        replyName = null
+        input = TextFieldValue(text = c.body, selection = TextRange(c.body.length))
+        focus.requestFocus()
+    }
     val listState = rememberLazyListState()
     val listFade = remember { Animatable(1f) }
     var pendingScroll by remember { mutableStateOf<Int?>(null) }
@@ -295,21 +305,25 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     val submit = {
         val body = input.text.trim()
         val shot = photo
-        if ((body.isNotEmpty() || shot != null) && !sending) {
+        val editId = editingId
+        if (editId > 0 && body.isEmpty() && !editingHasImage) {
+            error = R.string.social_bad_body
+        } else if ((body.isNotEmpty() || shot != null || (editId > 0 && editingHasImage)) && !sending) {
             sending = true
             error = null
             scope.launch {
-                val path = shot?.let { Social.uploadImage(it) }
+                val path = if (editId > 0) null else shot?.let { Social.uploadImage(it) }
                 val err = when {
+                    editId > 0 -> Social.updateComment(editId, body)
                     shot != null && path == null -> R.string.comments_photo_failed
                     else -> Social.post(media.kind, id, body, replyParent, path)
                 }
                 sending = false
                 if (err == null) {
-                    val parent = replyParent
-                    if (parent > 0) {
+                    val anchor = if (editId > 0) editId else replyParent
+                    var rootId = anchor
+                    if (rootId > 0) {
                         val byId = page?.items.orEmpty().associateBy { it.id }
-                        var rootId = parent
                         var hops = 0
                         while (hops++ < 100) {
                             val up = byId[rootId]?.parent ?: 0L
@@ -318,6 +332,8 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                         }
                         open = open + rootId
                     }
+                    editingId = 0L
+                    editingHasImage = false
                     input = TextFieldValue()
                     photo = null
                     replyParent = 0L
@@ -325,7 +341,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                     focusManager.clearFocus()
                     page = Social.comments(media.kind, id)
                     val roots = page?.items?.filter { it.parent == 0L }.orEmpty()
-                    val target = if (parent > 0) roots.indexOfFirst { it.id == parent } else 0
+                    val target = if (rootId > 0) roots.indexOfFirst { it.id == rootId } else 0
                     if (target >= 0) pendingScroll = target
                 } else {
                     if (path != null) Social.deleteImage(path)
@@ -342,6 +358,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         }
         replyParent = 0L
         replyName = null
+        Unit
+    }
+    val cancelEdit = {
+        editingId = 0L
+        editingHasImage = false
+        input = TextFieldValue()
         Unit
     }
     val castComment: (Social.Comment, Int) -> Unit = { c, value ->
@@ -619,7 +641,8 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 ui = ComposerUi(
                     error?.let { stringResource(it) }, replyName, photoPreview,
                     onCamera = photoShot, onRemovePhoto = { photo = null },
-                    onCancelReply = cancelReply, onSubmit = submit,
+                    onCancelReply = if (editingId > 0) cancelEdit else cancelReply, onSubmit = submit,
+                    editing = editingId > 0,
                 ),
             )
         }
@@ -659,6 +682,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                                 ReactionRow { index ->
                                     castComment(target, Social.reactionValue(index))
                                     closeActions()
+                                }
+                                if (target.mine) {
+                                    ActionRow(R.drawable.ic_edit, stringResource(R.string.comments_edit)) {
+                                        closeActions()
+                                        startEdit(target)
+                                    }
                                 }
                                 ActionRow(R.drawable.ic_reply, stringResource(R.string.comments_reply)) {
                                     closeActions()
@@ -781,6 +810,13 @@ internal fun CommentRow(
                             modifier = Modifier.alignByBaseline().padding(start = 9.dp),
                         )
                     }
+                    if (c.edited) {
+                        Text(
+                            stringResource(R.string.comments_edited), color = MetaInk,
+                            fontSize = 11.sp, fontFamily = WorkSans,
+                            modifier = Modifier.alignByBaseline().padding(start = 4.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.height(4.dp))
                 if (c.body.isNotBlank()) CommentBody(c.body, metrics.body, metrics.line)
@@ -792,11 +828,8 @@ internal fun CommentRow(
                     )
                 }
                 Spacer(Modifier.height(6.dp))
-                CommentFooter(c, onReply, onVote, showShare = !isReply, includeReaction = !isReply)
+                CommentFooter(c, onReply, onVote, showShare = !isReply)
             }
-        }
-        if (isReply) {
-            ReactionButton(c, onVote, Modifier.align(Alignment.CenterEnd))
         }
     }
 }

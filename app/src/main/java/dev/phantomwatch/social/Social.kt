@@ -58,6 +58,7 @@ internal object Social {
         val reaction: Int = 0,
         val avatar: String? = null,
         val image: String? = null,
+        val edited: Boolean = false,
     )
 
     enum class ReportReason(val wire: String) {
@@ -257,7 +258,7 @@ internal object Social {
             "&hidden=eq.false&moderation_status=eq.visible&order=created_at.desc&limit=200"
         val headers = mapOf("Prefer" to "count=exact")
         // parent_id absent before reply migration; use flat shape
-        val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status,image_path", "GET", at, headers = headers)
+        val r = call("$base&select=id,body,created_at,user_id,parent_id,moderation_status,image_path,edited_at", "GET", at, headers = headers)
             .takeIf { it.code in 200..299 }
             ?: call("$base&select=id,body,created_at,user_id,image_path", "GET", at, headers = headers)
         if (r.code !in 200..299) return null
@@ -273,6 +274,7 @@ internal object Social {
                 parent = o.optLong("parent_id"),
                 mine = uid == me(),
                 image = if (o.isNull("image_path")) null else o.optString("image_path").takeIf { it.isNotEmpty() },
+                edited = !o.isNull("edited_at") && o.optString("edited_at").isNotBlank(),
             ) to uid
         }
         val keys = avatarKeys(raw.map { it.second }.distinct())
@@ -390,6 +392,19 @@ internal object Social {
         }
     }
 
+    suspend fun updateComment(id: Long, text: String): Int? {
+        val (at, _) = session() ?: return R.string.social_signin_unavailable
+        val body = text.trim()
+        if (body.length > 500) return R.string.social_bad_body
+        val payload = JSONObject().put("body", body)
+        val r = call("/rest/v1/comments?id=eq.$id", "PATCH", at, payload.toString(), mapOf("Prefer" to "return=minimal"))
+        return when {
+            r.code in 200..299 -> null
+            r.body.contains("only body") || r.body.contains("comment must be") -> R.string.social_bad_body
+            else -> R.string.social_post_failed
+        }
+    }
+
     suspend fun deleteComment(id: Long): Boolean {
         val (at, _) = session() ?: return false
         if (id <= 0) return false
@@ -496,6 +511,7 @@ internal object Social {
             headers.forEach { (k, v) -> b.header(k, v) }
             when (method) {
                 "POST" -> b.post((body ?: "{}").toRequestBody(json))
+                "PATCH" -> b.patch((body ?: "{}").toRequestBody(json))
                 "PUT" -> b.put((body ?: "{}").toRequestBody(json))
                 "DELETE" -> b.delete()
                 else -> b.get()

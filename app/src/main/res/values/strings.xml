@@ -115,9 +115,12 @@
 <string name="comments_actions">Comment actions</string>
 <string name="comments_copy">Copy</string>
 <string name="comments_reply">Reply</string>
-<string name="comments_react">React to this comment</string>
+<string name="comments_react">React to comment</string>
 <string name="comments_replying_to">Replying to %1$s</string>
 <string name="comments_hide_replies">Hide replies</string>
+    <string name="comments_edit">Edit</string>
+    <string name="comments_editing">Editing comment</string>
+    <string name="comments_edited">(edited)</string>
 <string name="comments_hint">comment...</string>
 <string name="comments_post">Post comment</string>
 <string name="comments_deleted">Comment deleted</string>

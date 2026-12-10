@@ -48,7 +48,6 @@ internal fun CommentFooter(
     onReply: (Social.Comment) -> Unit,
     onVote: (Social.Comment, Int) -> Unit,
     showShare: Boolean = true,
-    includeReaction: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val comingSoon = stringResource(R.string.comments_coming_soon)
@@ -60,7 +59,7 @@ internal fun CommentFooter(
                 .padding(horizontal = 2.dp, vertical = 6.dp).offset(x = (-2).dp),
         )
         Spacer(Modifier.weight(1f))
-        if (includeReaction) ReactionButton(c, onVote)
+        ReactionButton(c, onVote)
         if (showShare) {
             Spacer(Modifier.width(12.dp))
             Box(
