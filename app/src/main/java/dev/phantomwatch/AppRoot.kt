@@ -110,6 +110,7 @@ import dev.phantomwatch.ui.settings.ProfileScreen
 import dev.phantomwatch.ui.settings.SettingsScreen
 import dev.phantomwatch.ui.HomeScreen
 import dev.phantomwatch.ui.WhatsNewDialog
+import dev.phantomwatch.ui.InboxScreen
 import dev.phantomwatch.ui.WhatsNewScreen
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -189,6 +190,8 @@ internal fun AppRoot() {
     var whatsNewEntries by remember { mutableStateOf(emptyList<WhatsNewEntry>()) }
     var whatsNew by remember { mutableStateOf<WhatsNewEntry?>(null) }
     var whatsNewList by remember { mutableStateOf(false) }
+    var showInbox by remember { mutableStateOf(false) }
+    var unreadCount by remember { mutableStateOf(0) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     val account = remember(youRev) { Social.account() }
@@ -227,6 +230,13 @@ internal fun AppRoot() {
             Social.setDisplayName(remoteName)
             youRev++
         }
+        val notify = withContext(Dispatchers.IO) { Social.loadNotifyPrefs() }
+        if (notify != null) {
+            applySetting(context, SettingsKeys.NOTIFY_REPLIES, if (notify.first) 1 else 0)
+            applySetting(context, SettingsKeys.NOTIFY_MENTIONS, if (notify.second) 1 else 0)
+            youRev++
+        }
+        dev.phantomwatch.core.Push.refreshRegistration()
     }
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) { WhatsNews.load(context) }
@@ -249,6 +259,14 @@ internal fun AppRoot() {
         PushOpen.consume()
         browse.selectTab(3)
         settingsCategory = "about"
+    }
+    LaunchedEffect(PushOpen.comment) {
+        if (PushOpen.comment != null) browse.selectTab(1)
+    }
+    LaunchedEffect(browse.tab, showInbox) {
+        if (browse.tab == 3 && !showInbox) {
+            unreadCount = withContext(Dispatchers.IO) { Social.unreadNotificationCount() }
+        }
     }
     LaunchedEffect(screen, Pip.playing) {
         (context as? MainActivity)?.armPip(screen is Route.Player, Pip.playing)
@@ -409,13 +427,26 @@ internal fun AppRoot() {
                                 badgeUpdate = update != null && updateStage == 2,
                                 openCategory = settingsCategory,
                                 phantomInstalled = phantomInstalled,
+                                unreadNotifications = unreadCount,
                                 onOpenCategory = { id ->
                                     settingsCategory = null
                                     if (id == "about") updateStage = 2
                                 },
-                                onValue = { key, value -> applySetting(context, key, value); youRev++ },
+                                onValue = { key, value ->
+                                    applySetting(context, key, value)
+                                    youRev++
+                                    when (key) {
+                                        SettingsKeys.NOTIFY_REPLIES -> scope.launch(Dispatchers.IO) {
+                                            Social.saveNotifyPref(replies = value != 0)
+                                        }
+                                        SettingsKeys.NOTIFY_MENTIONS -> scope.launch(Dispatchers.IO) {
+                                            Social.saveNotifyPref(mentions = value != 0)
+                                        }
+                                    }
+                                },
                                 onAction = { action ->
                                     when (action) {
+                                        SettingsAction.Notifications -> showInbox = true
                                         SettingsAction.ClearHistory -> {
                                             Resume.clear(context)
                                             browse.recent = emptyList()
@@ -535,6 +566,15 @@ internal fun AppRoot() {
                     PhantomDownload.install(context, job = null)
                 },
                 onDismiss = { showInstallDialog = false },
+            )
+        }
+        if (showInbox) {
+            InboxScreen(
+                onClose = { showInbox = false },
+                onOpen = { item ->
+                    PushOpen.comment = PushOpen.CommentTarget(item.mediaKind, item.tmdbId, item.commentId)
+                    showInbox = false
+                },
             )
         }
         AnimatedVisibility(
@@ -692,6 +732,8 @@ private fun liveSettings(ctx: android.content.Context): Map<String, Int> = mapOf
     Settings.SKIP_INTRO to if (Settings.on(ctx, Settings.SKIP_INTRO, true)) 1 else 0,
     Settings.SHARE_USAGE to if (Telemetry.enabled(ctx)) 1 else 0,
     SettingsKeys.COUNTRY to Settings.choice(ctx, SettingsKeys.COUNTRY, 0),
+    SettingsKeys.NOTIFY_REPLIES to if (Settings.on(ctx, SettingsKeys.NOTIFY_REPLIES, true)) 1 else 0,
+    SettingsKeys.NOTIFY_MENTIONS to if (Settings.on(ctx, SettingsKeys.NOTIFY_MENTIONS, true)) 1 else 0,
 )
 
 private fun applySetting(ctx: android.content.Context, key: String, value: Int) {

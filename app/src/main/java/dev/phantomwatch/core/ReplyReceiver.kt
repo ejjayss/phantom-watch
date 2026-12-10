@@ -1,0 +1,51 @@
+package dev.phantomwatch.core
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import androidx.core.app.RemoteInput
+import dev.phantomwatch.social.Social
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+class ReplyReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val text = RemoteInput.getResultsFromIntent(intent)
+            ?.getCharSequence(KEY)?.toString()?.trim().orEmpty()
+        val mediaKind = intent.getStringExtra(EXTRA_KIND).orEmpty()
+        val tmdb = intent.getIntExtra(EXTRA_TMDB, 0)
+        val commentId = intent.getLongExtra(EXTRA_COMMENT, 0L)
+        val rootId = intent.getLongExtra(EXTRA_ROOT, commentId)
+        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+
+        val pending = goAsync()
+        scope.launch {
+            try {
+                val ok = text.isNotEmpty() &&
+                    tmdb > 0 &&
+                    mediaKind.isNotEmpty() &&
+                    Social.validCommentBody(text) &&
+                    Social.post(mediaKind, tmdb, text, parent = commentId) == null
+                if (ok) {
+                    Push.dismissThread(context, rootId)
+                } else {
+                    Push.showFailed(context, title, mediaKind, tmdb, commentId, rootId)
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val KEY = "pw_reply_text"
+        const val EXTRA_KIND = "pw_rp_kind"
+        const val EXTRA_TMDB = "pw_rp_tmdb"
+        const val EXTRA_COMMENT = "pw_rp_comment"
+        const val EXTRA_ROOT = "pw_rp_root"
+        const val EXTRA_TITLE = "pw_rp_title"
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    }
+}

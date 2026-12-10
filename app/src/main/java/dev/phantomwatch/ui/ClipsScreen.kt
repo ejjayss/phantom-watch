@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.R
+import dev.phantomwatch.core.PushOpen
 import dev.phantomwatch.core.ioDispatcher
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
@@ -171,6 +172,7 @@ fun ClipsScreen(
     var clips by remember(titles) { mutableStateOf(seed) }
     var loading by remember(titles) { mutableStateOf(seed.isEmpty() && titles.isNotEmpty()) }
     var commentsFor by remember { mutableStateOf<Title?>(null) }
+    var commentTargetId by remember { mutableStateOf(0L) }
     val sheetDrag = remember { SheetDragBridge() }
     val density = LocalDensity.current
     val navBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -199,6 +201,18 @@ fun ClipsScreen(
             )
             else -> {
                 val pager = rememberPagerState(pageCount = { clips.size })
+                LaunchedEffect(PushOpen.comment, clips) {
+                    val target = PushOpen.comment ?: return@LaunchedEffect
+                    val idx = clips.indexOfFirst {
+                        it.title.id == target.tmdbId.toString() && it.title.kind == target.kind
+                    }
+                    PushOpen.comment = null
+                    if (idx >= 0) {
+                        pager.scrollToPage(idx)
+                        commentTargetId = target.commentId
+                        commentsFor = clips[idx].title
+                    }
+                }
                 val curKey = clips.getOrNull(pager.currentPage)?.key
                 val nextKey = clips.getOrNull(pager.currentPage + 1)?.key
                 LaunchedEffect(curKey, nextKey) {
@@ -223,7 +237,8 @@ fun ClipsScreen(
                         sheetDrag = sheetDrag,
                         onOpen = onOpen,
                         onComments = { commentsFor = it },
-                        onDismissComments = { commentsFor = null },
+                        onDismissComments = { commentsFor = null; commentTargetId = 0L },
+                        targetCommentId = commentTargetId,
                     )
                 }
             }
@@ -237,6 +252,7 @@ private fun ClipPage(
     clip: Clip, stage: ClipStage, paused: Boolean, tabClear: Dp,
     commentsOpen: Boolean, sheetDrag: SheetDragBridge, onOpen: (Title) -> Unit, onComments: (Title) -> Unit,
     onDismissComments: () -> Unit,
+    targetCommentId: Long = 0L,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -331,7 +347,7 @@ private fun ClipPage(
                     .height(maxHeight - anchorH),
             ) {
                 CompositionLocalProvider(LocalSheetDragBridge provides sheetDrag) {
-                    CommentsSheet(clip.title, scrim = false, hostDriven = true, onDismiss = onDismissComments)
+                    CommentsSheet(clip.title, scrim = false, hostDriven = true, onDismiss = onDismissComments, targetCommentId = targetCommentId)
                 }
             }
         }

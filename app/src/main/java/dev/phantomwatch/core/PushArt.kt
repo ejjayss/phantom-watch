@@ -7,7 +7,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.compose.ui.graphics.asAndroidBitmap
 import dev.phantomwatch.R
+import dev.phantomwatch.social.Social
+import dev.phantomwatch.ui.ANONYMOUS_AVATAR
+import dev.phantomwatch.ui.avatarBitmap
+import java.net.URL
 
 object PushArt {
     private const val W = 1024
@@ -40,6 +45,30 @@ object PushArt {
         Canvas(art).drawBitmap(photo, src, RectF(0f, 0f, side.toFloat(), side.toFloat()), paint)
         photo.recycle()
         return art
+    }
+
+    fun remoteBitmap(url: String, maxDim: Int): Bitmap? = runCatching {
+        val bytes = URL(url).openConnection().apply {
+            connectTimeout = 5000
+            readTimeout = 8000
+        }.inputStream.use { it.readBytes() }
+        if (bytes.isEmpty() || bytes.size > 4 * 1024 * 1024) return@runCatching null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0) return@runCatching null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+    }.getOrNull()
+
+    fun avatarFor(context: Context, key: String?): Bitmap? {
+        if (key.isNullOrBlank()) return null
+        avatarBitmap(context, key)?.let { return it.asAndroidBitmap() }
+        if (key == ANONYMOUS_AVATAR) return null
+        return remoteBitmap(Social.imageUrl(key), 256)
     }
 
     private fun crop(width: Int, height: Int, out: Rect) {

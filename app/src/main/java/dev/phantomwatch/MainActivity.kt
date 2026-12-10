@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         PhantomDownload.resume(this)
+        Push.refreshRegistration()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

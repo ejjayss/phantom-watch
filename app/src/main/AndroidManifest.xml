@@ -75,15 +75,15 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=".core.ReplyReceiver"
+            android:exported="false" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_notification" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="releases" />
-        <meta-data
-            android:name="firebase_messaging_installation_id_enabled"
-            android:value="true" />
         <service
             android:name=".agent.AgentService"
             android:exported="true"

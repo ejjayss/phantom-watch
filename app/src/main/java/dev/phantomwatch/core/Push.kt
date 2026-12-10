@@ -6,6 +6,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.core.app.NotificationCompat.Action
+import androidx.core.app.RemoteInput
+import androidx.core.graphics.drawable.IconCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,15 +20,47 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dev.phantomwatch.MainActivity
 import dev.phantomwatch.R
+import dev.phantomwatch.social.Social
 import dev.phantomwatch.ui.Cyan
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object Push {
     const val CHANNEL = "releases"
+    const val CHANNEL_COMMENTS = "comments"
     const val TOPIC = "releases"
     private const val ID = 7
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // the comments sheet currently on screen; pushes for it are redundant
+    // because realtime already paints the new row
+    @Volatile
+    private var viewingKind: String? = null
+
+    @Volatile
+    private var viewingId: Int = 0
+
+    fun setViewing(kind: String, id: Int) {
+        viewingKind = kind
+        viewingId = id
+    }
+
+    fun clearViewing(kind: String, id: Int) {
+        if (viewingKind == kind && viewingId == id) {
+            viewingKind = null
+            viewingId = 0
+        }
+    }
+
+    private fun isViewing(kind: String, id: Int): Boolean =
+        viewingKind == kind && viewingId == id
 
     fun init(context: Context) {
-        context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL,
                 context.getString(R.string.push_channel_releases),
@@ -34,14 +69,38 @@ object Push {
                 description = context.getString(R.string.push_channel_releases_note)
             },
         )
-        runCatching { FirebaseMessaging.getInstance().register() }
-            .onSuccess { task ->
-                task.addOnCompleteListener {
-                    AppLog.d("push register ${it.isSuccessful} ${it.exception?.message.orEmpty()}")
-                }
-            }
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_COMMENTS,
+                context.getString(R.string.push_channel_comments),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.push_channel_comments_note)
+            },
+        )
+        refreshRegistration()
         runCatching { FirebaseMessaging.getInstance().subscribeToTopic(TOPIC) }
             .onSuccess { task -> task.addOnCompleteListener { AppLog.d("push topic ${it.isSuccessful}") } }
+    }
+
+    fun refreshRegistration() {
+        runCatching { FirebaseMessaging.getInstance().token }
+            .onSuccess { task ->
+                task.addOnCompleteListener {
+                    if (it.isSuccessful) {
+                        it.result?.takeIf { t -> t.isNotEmpty() }?.let { t -> syncToken(t) }
+                    } else {
+                        AppLog.d("push token ${it.exception?.message.orEmpty()}")
+                    }
+                }
+            }
+    }
+
+    fun syncToken(token: String) {
+        scope.launch {
+            runCatching { Social.registerPushToken(token) }
+                .onFailure { AppLog.d("push register ${it.message.orEmpty()}") }
+        }
     }
 
     fun show(context: Context, title: String, body: String) {
@@ -73,20 +132,174 @@ object Push {
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(ID, note) }
     }
+
+    private fun counts(context: Context) =
+        context.applicationContext.getSharedPreferences("push_counts", Context.MODE_PRIVATE)
+
+    fun clearCount(context: Context, rootId: Long) {
+        if (rootId <= 0L) return
+        counts(context).edit().remove("c$rootId").apply()
+    }
+
+    fun dismissThread(context: Context, rootId: Long) {
+        if (rootId <= 0L) return
+        runCatching { NotificationManagerCompat.from(context).cancel(rootId.toInt()) }
+        clearCount(context, rootId)
+    }
+
+    fun handleComment(context: Context, data: Map<String, String>) {
+        val ctx = context.applicationContext
+        scope.launch {
+            val avatar = runCatching { PushArt.avatarFor(ctx, data["avatar"].orEmpty()) }.getOrNull()
+            val imagePath = data["image_path"].orEmpty()
+            val photo = if (imagePath.isNotEmpty()) {
+                runCatching { PushArt.remoteBitmap(Social.imageUrl(imagePath), 1024) }.getOrNull()
+            } else {
+                null
+            }
+            withContext(Dispatchers.Main) { showComment(ctx, data, avatar, photo) }
+        }
+    }
+
+    private fun showComment(
+        context: Context,
+        data: Map<String, String>,
+        avatar: Bitmap?,
+        photo: Bitmap?,
+    ) {
+        val kind = data["kind"].orEmpty()
+        val mediaKind = data["media_kind"].orEmpty()
+        val tmdb = data["tmdb_id"]?.toIntOrNull() ?: 0
+        val commentId = data["comment_id"]?.toLongOrNull() ?: 0L
+        val rootId = (data["root_id"]?.toLongOrNull() ?: commentId).takeIf { it > 0L } ?: commentId
+        if (isViewing(mediaKind, tmdb)) {
+            clearCount(context, rootId)
+            return
+        }
+
+        val title = data["title"].orEmpty().ifBlank {
+            context.getString(
+                if (kind == "mention") R.string.push_mention_title else R.string.push_reply_title,
+            )
+        }
+        val body = data["body"].orEmpty().ifBlank {
+            context.getString(R.string.push_comment_body)
+        }
+        val nid = if (rootId > 0L) rootId.toInt() else ID
+        val prefs = counts(context)
+        val count = (prefs.getInt("c$rootId", 0) + 1).coerceAtMost(99)
+        if (rootId > 0L) prefs.edit().putInt("c$rootId", count).apply()
+
+        val open = Intent(context, MainActivity::class.java)
+            .putExtra(PushOpen.EXTRA, PushOpen.COMMENT)
+            .putExtra(PushOpen.KIND, mediaKind)
+            .putExtra(PushOpen.TMDB, tmdb)
+            .putExtra(PushOpen.COMMENT_ID, commentId.toString())
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val tap = PendingIntent.getActivity(
+            context,
+            nid,
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val replyIntent = Intent(context, ReplyReceiver::class.java)
+            .putExtra(ReplyReceiver.EXTRA_KIND, mediaKind)
+            .putExtra(ReplyReceiver.EXTRA_TMDB, tmdb)
+            .putExtra(ReplyReceiver.EXTRA_COMMENT, commentId)
+            .putExtra(ReplyReceiver.EXTRA_ROOT, rootId)
+            .putExtra(ReplyReceiver.EXTRA_TITLE, title)
+        val replyTap = PendingIntent.getBroadcast(
+            context,
+            nid,
+            replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        val replyInput = RemoteInput.Builder(ReplyReceiver.KEY)
+            .setLabel(context.getString(R.string.push_reply_action))
+            .build()
+        val replyAction = Action.Builder(
+            IconCompat.createWithResource(context, R.drawable.ic_notification),
+            context.getString(R.string.push_reply_action),
+            replyTap,
+        ).addRemoteInput(replyInput).build()
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_COMMENTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setColor(Cyan.toArgb())
+            .setContentIntent(tap)
+            .addAction(replyAction)
+            .setAutoCancel(true)
+        if (avatar != null) builder.setLargeIcon(avatar)
+        if (count > 1) builder.setNumber(count)
+        if (photo != null) {
+            builder.setStyle(
+                NotificationCompat.BigPictureStyle()
+                    .bigPicture(photo)
+                    .bigLargeIcon(avatar)
+                    .setBigContentTitle(title)
+                    .setSummaryText(body),
+            )
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
+        }
+        runCatching { NotificationManagerCompat.from(context).notify(nid, builder.build()) }
+    }
+
+    fun showFailed(
+        context: Context,
+        title: String,
+        mediaKind: String,
+        tmdb: Int,
+        commentId: Long,
+        rootId: Long,
+    ) {
+        val nid = if (rootId > 0L) rootId.toInt() else ID
+        val shownTitle = title.ifBlank {
+            context.getString(R.string.push_reply_title)
+        }
+        val note = NotificationCompat.Builder(context, CHANNEL_COMMENTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(shownTitle)
+            .setContentText(context.getString(R.string.push_reply_failed))
+            .setColor(Cyan.toArgb())
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(nid, note) }
+    }
 }
 
-// tap lands in activity, tab switch happens in ui
+// tap lands in activity, routing happens in ui
 object PushOpen {
     const val EXTRA = "pw_open"
     const val ABOUT = "about"
+    const val COMMENT = "comment"
+    const val KIND = "pw_kind"
+    const val TMDB = "pw_tmdb"
+    const val COMMENT_ID = "pw_comment"
+
+    data class CommentTarget(val kind: String, val tmdbId: Int, val commentId: Long)
 
     var about by mutableStateOf(false)
-        private set
+    var comment by mutableStateOf<CommentTarget?>(null)
 
     fun take(intent: Intent?) {
-        if (intent?.getStringExtra(EXTRA) != ABOUT) return
-        about = true
-        intent.removeExtra(EXTRA)
+        when (intent?.getStringExtra(EXTRA)) {
+            ABOUT -> {
+                about = true
+                intent.removeExtra(EXTRA)
+            }
+            COMMENT -> {
+                val tmdb = intent.getIntExtra(TMDB, 0)
+                val cid = intent.getStringExtra(COMMENT_ID)?.toLongOrNull() ?: 0L
+                val kind = intent.getStringExtra(KIND).orEmpty()
+                if (tmdb > 0 && kind.isNotEmpty()) {
+                    comment = CommentTarget(kind, tmdb, cid)
+                }
+                intent.removeExtra(EXTRA)
+            }
+        }
     }
 
     fun consume() {
@@ -95,13 +308,19 @@ object PushOpen {
 }
 
 class PushService : FirebaseMessagingService() {
-    override fun onRegistered(token: String) {
-        AppLog.d("push registered")
+    override fun onNewToken(token: String) {
+        AppLog.d("push token refreshed")
+        Push.syncToken(token)
         runCatching { FirebaseMessaging.getInstance().subscribeToTopic(Push.TOPIC) }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
+        AppLog.d("push msg kind=${data["kind"].orEmpty()} tmdb=${data["tmdb_id"].orEmpty()}")
+        if (data["kind"] == "reply" || data["kind"] == "mention") {
+            Push.handleComment(this, data)
+            return
+        }
         val title = data["title"].orEmpty().ifBlank {
             message.notification?.title ?: getString(R.string.push_release_title)
         }
