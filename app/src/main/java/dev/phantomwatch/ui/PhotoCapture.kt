@@ -4,13 +4,17 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -41,6 +45,24 @@ internal fun rememberCameraShot(onShot: (ByteArray) -> Unit): () -> Unit {
     }
 }
 
+@Composable
+internal fun rememberGalleryPick(onShot: (ByteArray) -> Unit): () -> Unit {
+    val ctx = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val jpeg = runCatching {
+                ctx.contentResolver.openInputStream(uri)?.use { shrink(it.readBytes()) } ?: ByteArray(0)
+            }.getOrDefault(ByteArray(0))
+            if (jpeg.isNotEmpty()) onShot(jpeg)
+        }
+    }
+    return {
+        launcher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        )
+    }
+}
+
 private fun shrink(raw: ByteArray): ByteArray {
     if (raw.isEmpty()) return raw
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -55,9 +77,35 @@ private fun shrink(raw: ByteArray): ByteArray {
     } else {
         decoded
     }
+    val oriented = orient(scaled, raw)
     val out = ByteArrayOutputStream()
-    scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-    if (scaled !== decoded) scaled.recycle()
+    oriented.compress(Bitmap.CompressFormat.JPEG, 85, out)
+    if (oriented !== decoded) oriented.recycle()
+    if (scaled !== decoded && scaled !== oriented) scaled.recycle()
     decoded.recycle()
     return out.toByteArray()
+}
+
+private fun orient(bitmap: Bitmap, raw: ByteArray): Bitmap {
+    val orientation = runCatching {
+        ExifInterface(ByteArrayInputStream(raw)).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL,
+        )
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+    val rotate = when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSPOSE -> 90f
+        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+        ExifInterface.ORIENTATION_ROTATE_270, ExifInterface.ORIENTATION_TRANSVERSE -> 270f
+        else -> 0f
+    }
+    val flipX = orientation == ExifInterface.ORIENTATION_FLIP_HORIZONTAL ||
+        orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+        orientation == ExifInterface.ORIENTATION_TRANSVERSE
+    val flipY = orientation == ExifInterface.ORIENTATION_FLIP_VERTICAL
+    if (rotate == 0f && !flipX && !flipY) return bitmap
+    val matrix = Matrix()
+    if (rotate != 0f) matrix.postRotate(rotate)
+    if (flipX || flipY) matrix.postScale(if (flipX) -1f else 1f, if (flipY) -1f else 1f)
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
 }

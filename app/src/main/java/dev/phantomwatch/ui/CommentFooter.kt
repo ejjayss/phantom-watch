@@ -2,6 +2,7 @@ package dev.phantomwatch.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,7 +56,8 @@ internal fun CommentFooter(
         Text(
             stringResource(R.string.comments_reply), color = MetaInk, fontSize = 12.sp,
             fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
+            modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onReply(c) }
                 .padding(horizontal = 2.dp, vertical = 6.dp).offset(x = (-2).dp),
         )
         Spacer(Modifier.weight(1f))

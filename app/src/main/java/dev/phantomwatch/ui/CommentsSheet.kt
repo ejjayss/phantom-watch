@@ -201,6 +201,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var deleteTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var photo by remember { mutableStateOf<ByteArray?>(null) }
     val photoShot = rememberCameraShot { photo = it }
+    val photoPick = rememberGalleryPick { photo = it }
     val photoPreview = remember(photo) {
         photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
     }
@@ -640,7 +641,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 }, sending, focus),
                 ui = ComposerUi(
                     error?.let { stringResource(it) }, replyName, photoPreview,
-                    onCamera = photoShot, onRemovePhoto = { photo = null },
+                    onCamera = photoShot, onGallery = photoPick, onRemovePhoto = { photo = null },
                     onCancelReply = if (editingId > 0) cancelEdit else cancelReply, onSubmit = submit,
                     editing = editingId > 0,
                 ),

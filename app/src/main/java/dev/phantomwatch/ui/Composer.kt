@@ -83,6 +83,7 @@ internal data class ComposerUi(
     val onCancelReply: () -> Unit,
     val onSubmit: () -> Unit,
     val editing: Boolean = false,
+    val onGallery: () -> Unit = {},
 )
 
 @Composable
@@ -213,7 +214,7 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
                         SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 24.dp)
                     }
                 } else {
-                    ComposerTools(ui.onCamera)
+                    ComposerTools(ui.onCamera, ui.onGallery)
                 }
             }
         }
@@ -221,7 +222,7 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
 }
 
 @Composable
-private fun ComposerTools(onCamera: () -> Unit) {
+private fun ComposerTools(onCamera: () -> Unit, onGallery: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Icon(
             painter = painterResource(R.drawable.ic_camera),
@@ -231,7 +232,7 @@ private fun ComposerTools(onCamera: () -> Unit) {
         Icon(
             painter = painterResource(R.drawable.ic_image),
             contentDescription = stringResource(R.string.comments_photo),
-            tint = BodyInk, modifier = Modifier.size(22.dp),
+            tint = BodyInk, modifier = Modifier.size(22.dp).clickable(onClick = onGallery),
         )
         Icon(
             painter = painterResource(R.drawable.ic_gif),
