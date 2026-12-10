@@ -149,15 +149,15 @@ create trigger comments_notify after insert on public.comments
 create or replace function public.notify_dispatch() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  secret text;
+  v_secret text;
 begin
-  select secret into secret from public.push_config where id = 1;
-  if secret is null then
+  select c.secret into v_secret from public.push_config c where c.id = 1;
+  if v_secret is null then
     return new;
   end if;
   perform net.http_post(
     url := 'https://lalqipavkhrfyqhwkoal.functions.supabase.co/notify-push',
-    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', v_secret),
     body := jsonb_build_object('notification_id', new.id),
     timeout_milliseconds := 10000
   );
@@ -171,11 +171,11 @@ create trigger notifications_dispatch after insert on public.notifications
 create or replace function public.notify_sweep() returns void
 language plpgsql security definer set search_path = public as $$
 declare
-  secret text;
+  v_secret text;
   r record;
 begin
-  select secret into secret from public.push_config where id = 1;
-  if secret is null then
+  select c.secret into v_secret from public.push_config c where c.id = 1;
+  if v_secret is null then
     return;
   end if;
   for r in
@@ -187,7 +187,7 @@ begin
   loop
     perform net.http_post(
       url := 'https://lalqipavkhrfyqhwkoal.functions.supabase.co/notify-push',
-      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', secret),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', v_secret),
       body := jsonb_build_object('notification_id', r.id),
       timeout_milliseconds := 10000
     );

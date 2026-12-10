@@ -245,6 +245,26 @@ fun settingsCatalog(
         iconScale = 1.1f,
     ),
     SettingCategory(
+        id = "notifications",
+        icon = Res.drawable.ic_cat_notifications,
+        title = Res.string.you_section_notifications,
+        blurb = Res.string.you_section_notifications_blurb,
+        items = listOf(
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_REPLIES,
+                Res.string.you_notify_replies,
+                Res.drawable.ic_row_message,
+                Res.string.you_notify_replies_note,
+            ),
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_MENTIONS,
+                Res.string.you_notify_mentions,
+                Res.drawable.ic_row_person,
+                Res.string.you_notify_mentions_note,
+            ),
+        ),
+    ),
+    SettingCategory(
         id = "about",
         icon = Res.drawable.ic_cat_about,
         title = Res.string.you_section_about,

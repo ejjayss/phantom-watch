@@ -130,16 +130,6 @@ Deno.serve(async (req: Request) => {
     if (!n) return json(404, { error: "not found" });
     if (n.sent_at) return json(200, { skipped: "sent" });
 
-    const claimed = (await rest(`notifications?id=eq.${id}&sent_at=is.null`, {
-      method: "PATCH",
-      body: JSON.stringify({
-        sent_at: new Date().toISOString(),
-        attempts: n.attempts + 1,
-        last_error: null,
-      }),
-    })) as NotificationRow[];
-    if (!claimed.length) return json(200, { skipped: "claimed" });
-
     const saRaw = Deno.env.get("FCM_SERVICE_ACCOUNT_JSON") ?? "";
     if (!saRaw) throw new Error("fcm secret missing");
     const sa = JSON.parse(saRaw) as {
@@ -149,13 +139,30 @@ Deno.serve(async (req: Request) => {
     };
     const access = await fcmAccessToken(sa);
 
+    // optimistic lock on attempts: exactly one caller proceeds, and a crash
+    // mid-send leaves sent_at null so the cron sweep retries the row
+    const claimed = (await rest(
+      `notifications?id=eq.${id}&sent_at=is.null&attempts=eq.${n.attempts}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          attempts: n.attempts + 1,
+          last_error: null,
+        }),
+      },
+    )) as NotificationRow[];
+    if (!claimed.length) return json(200, { skipped: "claimed" });
+
     const tokens = (await rest(
       `device_tokens?user_id=eq.${n.user_id}&select=token`,
     )) as { token: string }[];
     if (!tokens.length) {
       await rest(`notifications?id=eq.${id}`, {
         method: "PATCH",
-        body: JSON.stringify({ last_error: "no-tokens" }),
+        body: JSON.stringify({
+          sent_at: new Date().toISOString(),
+          last_error: "no-tokens",
+        }),
       });
       return json(200, { delivered: 0, reason: "no-tokens" });
     }
@@ -217,24 +224,30 @@ Deno.serve(async (req: Request) => {
     if (delivered > 0) {
       await rest(`notifications?id=eq.${id}`, {
         method: "PATCH",
-        body: JSON.stringify({ last_error: null }),
+        body: JSON.stringify({
+          sent_at: new Date().toISOString(),
+          last_error: null,
+        }),
       }).catch(() => null);
       return json(200, { delivered, invalid });
     }
     if (invalid === tokens.length) {
       await rest(`notifications?id=eq.${id}`, {
         method: "PATCH",
-        body: JSON.stringify({ last_error: "all-tokens-invalid" }),
+        body: JSON.stringify({
+          sent_at: new Date().toISOString(),
+          last_error: "all-tokens-invalid",
+        }),
       }).catch(() => null);
       return json(200, { delivered: 0, invalid });
     }
     await rest(`notifications?id=eq.${id}`, {
       method: "PATCH",
-      body: JSON.stringify({ sent_at: null, last_error: lastErr }),
+      body: JSON.stringify({ last_error: lastErr }),
     }).catch(() => null);
     return json(502, { delivered: 0, error: lastErr });
   } catch (e) {
     console.error("notify-push", e);
-    return json(500, { error: "internal" });
+    return json(500, { error: String(e).slice(0, 200) });
   }
 });

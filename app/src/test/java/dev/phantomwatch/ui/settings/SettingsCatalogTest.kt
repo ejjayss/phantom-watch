@@ -37,7 +37,7 @@ class SettingsCatalogTest {
     @Test
     fun categoriesKeepTheirOrder() {
         assertEquals(
-            listOf("playback", "subtitles", "library", "region", "support", "about"),
+            listOf("playback", "subtitles", "library", "region", "support", "notifications", "about"),
             catalog.map { it.id },
         )
     }

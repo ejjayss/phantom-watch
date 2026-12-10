@@ -227,6 +227,13 @@ internal fun AppRoot() {
             Social.setDisplayName(remoteName)
             youRev++
         }
+        val notify = withContext(Dispatchers.IO) { Social.loadNotifyPrefs() }
+        if (notify != null) {
+            applySetting(context, SettingsKeys.NOTIFY_REPLIES, if (notify.first) 1 else 0)
+            applySetting(context, SettingsKeys.NOTIFY_MENTIONS, if (notify.second) 1 else 0)
+            youRev++
+        }
+        dev.phantomwatch.core.Push.refreshRegistration()
     }
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) { WhatsNews.load(context) }
@@ -249,6 +256,9 @@ internal fun AppRoot() {
         PushOpen.consume()
         browse.selectTab(3)
         settingsCategory = "about"
+    }
+    LaunchedEffect(PushOpen.comment) {
+        if (PushOpen.comment != null) browse.selectTab(1)
     }
     LaunchedEffect(screen, Pip.playing) {
         (context as? MainActivity)?.armPip(screen is Route.Player, Pip.playing)
@@ -413,7 +423,18 @@ internal fun AppRoot() {
                                     settingsCategory = null
                                     if (id == "about") updateStage = 2
                                 },
-                                onValue = { key, value -> applySetting(context, key, value); youRev++ },
+                                onValue = { key, value ->
+                                    applySetting(context, key, value)
+                                    youRev++
+                                    when (key) {
+                                        SettingsKeys.NOTIFY_REPLIES -> scope.launch(Dispatchers.IO) {
+                                            Social.saveNotifyPref(replies = value != 0)
+                                        }
+                                        SettingsKeys.NOTIFY_MENTIONS -> scope.launch(Dispatchers.IO) {
+                                            Social.saveNotifyPref(mentions = value != 0)
+                                        }
+                                    }
+                                },
                                 onAction = { action ->
                                     when (action) {
                                         SettingsAction.ClearHistory -> {
@@ -692,6 +713,8 @@ private fun liveSettings(ctx: android.content.Context): Map<String, Int> = mapOf
     Settings.SKIP_INTRO to if (Settings.on(ctx, Settings.SKIP_INTRO, true)) 1 else 0,
     Settings.SHARE_USAGE to if (Telemetry.enabled(ctx)) 1 else 0,
     SettingsKeys.COUNTRY to Settings.choice(ctx, SettingsKeys.COUNTRY, 0),
+    SettingsKeys.NOTIFY_REPLIES to if (Settings.on(ctx, SettingsKeys.NOTIFY_REPLIES, true)) 1 else 0,
+    SettingsKeys.NOTIFY_MENTIONS to if (Settings.on(ctx, SettingsKeys.NOTIFY_MENTIONS, true)) 1 else 0,
 )
 
 private fun applySetting(ctx: android.content.Context, key: String, value: Int) {

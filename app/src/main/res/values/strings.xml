@@ -34,6 +34,11 @@
 <string name="push_release_title">New update available ✨</string>
 <string name="push_release_body">A new version is ready to install. Tap to update.</string>
 <string name="push_open">Open</string>
+<string name="push_channel_comments">Comments</string>
+<string name="push_channel_comments_note">Replies and mentions in comments</string>
+<string name="push_reply_title">New reply</string>
+<string name="push_mention_title">New mention</string>
+<string name="push_comment_body">Tap to open the conversation</string>
 <string name="next_up_title">UP NEXT</string>
 <string name="next_up_playing_in">Up next in %1$ds</string>
 <string name="next_up_autoplay">Autoplay</string>

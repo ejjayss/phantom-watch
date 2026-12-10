@@ -64,6 +64,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -127,6 +128,7 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import coil3.compose.AsyncImage
 import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
+import dev.phantomwatch.core.Push
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.social.Social
 import java.text.NumberFormat
@@ -151,7 +153,7 @@ internal val DividerInk = Color(0xFF2C2C2C)
 private val HandleInk = Color(0xFF2C2C2C)
 
 @Composable
-internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Boolean = false, onDismiss: () -> Unit) {
+internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -> Unit) {
     val id = media.id.toIntOrNull() ?: 0
     if (id <= 0) return
 
@@ -160,6 +162,10 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     val dragBridge = LocalSheetDragBridge.current
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { preloadReactions(ctx.applicationContext) }
+    DisposableEffect(media.kind, id) {
+        Push.setViewing(media.kind, id)
+        onDispose { Push.clearViewing(media.kind, id) }
+    }
     LaunchedEffect(Unit) {
         if (hostDriven) {
             state.targetState = true
@@ -316,6 +322,25 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         listFade.snapTo(0f)
         listState.scrollToItem(target)
         listFade.animateTo(1f, tween(220))
+    }
+    var appliedTarget by remember { mutableStateOf(0L) }
+    LaunchedEffect(page, targetCommentId) {
+        val p = page ?: return@LaunchedEffect
+        if (targetCommentId <= 0L || appliedTarget == targetCommentId) return@LaunchedEffect
+        val byId = p.items.associateBy { it.id }
+        if (targetCommentId !in byId) return@LaunchedEffect
+        var rootId = targetCommentId
+        var hops = 0
+        while (hops++ < 100) {
+            val up = byId[rootId]?.parent ?: 0L
+            if (up == 0L) break
+            rootId = up
+        }
+        open = open + rootId
+        val roots = p.items.filter { it.parent == 0L }
+        val idx = roots.indexOfFirst { it.id == rootId }
+        if (idx >= 0) pendingScroll = idx
+        appliedTarget = targetCommentId
     }
     val submit = {
         val body = input.text.trim()

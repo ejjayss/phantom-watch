@@ -128,6 +128,12 @@
 <string name="you_section_region_blurb">Regional charts and titles</string>
 <string name="you_section_about">About</string>
 <string name="you_section_about_blurb">Version, updates and source</string>
+<string name="you_section_notifications">Notifications</string>
+<string name="you_section_notifications_blurb">Push alerts for comment activity</string>
+<string name="you_notify_replies">Replies</string>
+<string name="you_notify_replies_note">When someone replies to your comment</string>
+<string name="you_notify_mentions">Mentions</string>
+<string name="you_notify_mentions_note">When someone mentions you with @</string>
 <string name="you_section_support">Support</string>
 <string name="you_section_support_blurb">Privacy, usage and feedback</string>
 <string name="you_playback_autoplay">Autoplay next episode</string>

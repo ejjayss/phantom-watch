@@ -13,7 +13,9 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -89,6 +91,7 @@ internal object Social {
 
     private val json = "application/json".toMediaType()
     private val lock = Mutex()
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val statsCache = HashMap<String, Stats>()
     private val commentsCache = HashMap<String, Int>()
     private var prefs: SharedPreferences? = null
@@ -240,11 +243,79 @@ internal object Social {
     }
 
     fun signOut() {
+        val token = prefs?.getString("push_token", null).orEmpty()
+        val at = prefs?.getString("at", null).orEmpty()
+        if (token.isNotEmpty() && at.isNotEmpty()) {
+            bgScope.launch {
+                runCatching {
+                    call(
+                        "/rest/v1/device_tokens?token=eq.${android.net.Uri.encode(token)}",
+                        "DELETE", at,
+                    )
+                }
+            }
+        }
         prefs?.edit()
             ?.remove("at")?.remove("rt")?.remove("uid")?.remove("exp")
-            ?.remove("name")?.remove("email")?.remove("display_name")?.apply()
+            ?.remove("name")?.remove("email")?.remove("display_name")
+            ?.remove("push_token")?.remove("push_uid")?.apply()
         statsCache.clear()
         commentsCache.clear()
+    }
+
+    suspend fun registerPushToken(token: String) {
+        if (token.isBlank()) return
+        val (at, uid) = session() ?: return
+        val p = prefs ?: return
+        if (p.getString("push_token", null) == token && p.getString("push_uid", null) == uid) return
+        val body = JSONObject()
+            .put("token", token)
+            .put("user_id", uid)
+            .put("platform", "android")
+            .toString()
+        val r = call(
+            "/rest/v1/device_tokens", "POST", at, body,
+            mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
+        )
+        if (r.code in 200..299) {
+            p.edit()?.putString("push_token", token)?.putString("push_uid", uid)?.apply()
+            syncHandle()
+        }
+    }
+
+    // server side mention matching needs the handle users actually see
+    suspend fun syncHandle() {
+        val (at, uid) = session() ?: return
+        val h = handle()?.trim().orEmpty()
+        if (h.isEmpty()) return
+        val body = JSONObject().put("user_id", uid).put("handle", h).toString()
+        call(
+            "/rest/v1/profiles", "POST", at, body,
+            mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
+        )
+    }
+
+    suspend fun loadNotifyPrefs(): Pair<Boolean, Boolean>? {
+        val (at, uid) = session() ?: return null
+        val r = call(
+            "/rest/v1/profiles?user_id=eq.$uid&select=notify_replies,notify_mentions",
+            "GET", at,
+        )
+        if (r.code !in 200..299) return null
+        val o = runCatching { JSONArray(r.body).optJSONObject(0) }.getOrNull() ?: return null
+        if (o.isNull("notify_replies")) return null
+        return o.optBoolean("notify_replies", true) to o.optBoolean("notify_mentions", true)
+    }
+
+    suspend fun saveNotifyPref(replies: Boolean? = null, mentions: Boolean? = null) {
+        val (at, uid) = session() ?: return
+        val body = JSONObject().put("user_id", uid)
+        if (replies != null) body.put("notify_replies", replies)
+        if (mentions != null) body.put("notify_mentions", mentions)
+        call(
+            "/rest/v1/profiles", "POST", at, body.toString(),
+            mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
+        )
     }
 
     internal fun validCommentBody(body: String): Boolean = body.isNotBlank() && body.trim().length <= 500
