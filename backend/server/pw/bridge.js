@@ -1,6 +1,7 @@
 'use strict';
 // runs shipped providers.js headless, same contract probe.js uses
 const { AsyncLocalStorage } = require('node:async_hooks');
+const vm = require('node:vm');
 
 const UA = process.env.PW_UA ||
   'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
@@ -39,6 +40,22 @@ function init(src) {
         .catch((e) => globalThis.__pwBridge.httpDone(id, JSON.stringify({ error: e.name || 'ERR' })));
     },
     log() {},
+    exec(id, code) {
+      let res;
+      try {
+        const ctx = vm.createContext(Object.assign(Object.create(null), {
+          atob: globalThis.atob,
+          btoa: globalThis.btoa,
+          TextEncoder: globalThis.TextEncoder,
+          TextDecoder: globalThis.TextDecoder,
+        }));
+        const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
+        res = { result: typeof result === 'string' ? result : String(result ?? '') };
+      } catch (e) {
+        res = { error: (e && e.name) || 'ERR' };
+      }
+      globalThis.__pwBridge.execDone(id, JSON.stringify(res));
+    },
     done(id, out) {
       const p = pending.get(id);
       if (!p) return;

@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { AsyncLocalStorage } = require('node:async_hooks');
+const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/src/main/assets/providers.json'), 'utf8'));
@@ -116,6 +117,22 @@ globalThis.pw = {
       });
   },
   log() {},
+  exec(id, code) {
+    let res;
+    try {
+      const ctx = vm.createContext(Object.assign(Object.create(null), {
+        atob: globalThis.atob,
+        btoa: globalThis.btoa,
+        TextEncoder: globalThis.TextEncoder,
+        TextDecoder: globalThis.TextDecoder,
+      }));
+      const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
+      res = { result: typeof result === 'string' ? result : String(result ?? '') };
+    } catch (e) {
+      res = { error: (e && e.name) || 'ERR' };
+    }
+    window.__pwBridge.execDone(id, JSON.stringify(res));
+  },
   done(id, out) {
     const p = pending.get(id);
     if (!p) return;

@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -11,6 +12,22 @@ const doneCalls = [];
 globalThis.pw = {
   http() {},
   log() {},
+  exec(id, code) {
+    let res;
+    try {
+      const ctx = vm.createContext(Object.assign(Object.create(null), {
+        atob: globalThis.atob,
+        btoa: globalThis.btoa,
+        TextEncoder: globalThis.TextEncoder,
+        TextDecoder: globalThis.TextDecoder,
+      }));
+      const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
+      res = { result: typeof result === 'string' ? result : String(result ?? '') };
+    } catch (e) {
+      res = { error: (e && e.name) || 'ERR' };
+    }
+    window.__pwBridge.execDone(id, JSON.stringify(res));
+  },
   done(id, out) {
     doneCalls.push({ id, out });
   },
@@ -522,4 +539,37 @@ test('hianime never maps a movie to a TV entry', async () => {
   );
   assert.deepEqual(JSON.parse(doneCalls[0].out).formats, []);
   assert.ok(!asked.some((u) => u.includes('/stream/mal/')));
+});
+
+test('pinoy unpacks the player packer through the sandbox exec', async () => {
+  doneCalls.length = 0;
+  const PACKED = String.raw`eval(function(p,a,c,k,e,d){e=function(c){return(c<a?'':e(parseInt(c/a)))+((c=c%a)>35?String.fromCharCode(c+29):c.toString(36))};if(!''.replace(/^/,String)){while(c--)d[e(c)]=k[c]||e(c);p=p.replace(/\w+/g,function(a){return d[a]||a});return p}return p}('0 1={"2":"3://4.5/6.7"};',62,8,'var|p|file|https|cdn|example|movie|mp4'.split('|'),0,{}))`;
+  await withHttp(
+    (id, json) => {
+      const req = JSON.parse(json);
+      let body = '';
+      if (req.url.includes('/tv/999/season/1/episode/2')) {
+        body = JSON.stringify({ air_date: '2026-01-05' });
+      } else if (req.url.includes('/search.php')) {
+        body = '<a href="/watch/test-show-january-5-2026.html">x</a>';
+      } else if (req.url.includes('/watch/test-show-january-5-2026')) {
+        body = '<a href="https://player.example.com/watch.php?v=abc123">play</a>';
+      } else if (req.url.includes('player.example.com/watch.php')) {
+        body = '<script>' + PACKED + '</script>';
+      }
+      window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
+    },
+    async () => {
+      window.__pwRun('p9', 'pinoy', JSON.stringify({
+        kind: 'tv', tmdbId: '999', season: '1', episode: '2', title: 'Test Show', tmdbKey: 'k',
+        tmdbBase: 'https://api.themoviedb.org/3',
+        cfg: { tv: 'https://www.teleserye.su' },
+      }));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  );
+  const res = JSON.parse(doneCalls[0].out);
+  assert.equal(res.formats.length, 1);
+  assert.equal(res.formats[0].url, 'https://cdn.example/movie.mp4');
+  assert.equal(res.formats[0].label, 'pinoy-auto');
 });
