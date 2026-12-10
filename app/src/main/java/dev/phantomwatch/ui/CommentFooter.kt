@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,19 +47,46 @@ internal fun CommentFooter(
     c: Social.Comment,
     onReply: (Social.Comment) -> Unit,
     onVote: (Social.Comment, Int) -> Unit,
+    showShare: Boolean = true,
+    includeReaction: Boolean = true,
 ) {
     val ctx = LocalContext.current
     val comingSoon = stringResource(R.string.comments_coming_soon)
-    var pickerOpen by remember(c.id) { mutableStateOf(false) }
-    var anchor by remember(c.id) { mutableStateOf<LayoutCoordinates?>(null) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.comments_reply), color = MetaInk, fontSize = 12.sp,
             fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onReply(c) }
-                .heightIn(min = 28.dp).padding(horizontal = 2.dp).offset(x = (-2).dp),
+                .padding(horizontal = 2.dp, vertical = 6.dp).offset(x = (-2).dp),
         )
         Spacer(Modifier.weight(1f))
+        if (includeReaction) ReactionButton(c, onVote)
+        if (showShare) {
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier.size(24.dp).clip(CircleShape)
+                    .clickable { Toast.makeText(ctx, comingSoon, Toast.LENGTH_SHORT).show() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_share),
+                    contentDescription = stringResource(R.string.comments_share),
+                    tint = MetaInk, modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReactionButton(
+    c: Social.Comment,
+    onVote: (Social.Comment, Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var pickerOpen by remember(c.id) { mutableStateOf(false) }
+    var anchor by remember(c.id) { mutableStateOf<LayoutCoordinates?>(null) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box {
             Box(
                 Modifier.size(24.dp).clip(CircleShape)
@@ -99,18 +125,6 @@ internal fun CommentFooter(
         if (c.likes > 0) {
             Spacer(Modifier.width(6.dp))
             Text(compactCount(c.likes), color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
-        }
-        Spacer(Modifier.width(12.dp))
-        Box(
-            Modifier.size(24.dp).clip(CircleShape)
-                .clickable { Toast.makeText(ctx, comingSoon, Toast.LENGTH_SHORT).show() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_share),
-                contentDescription = stringResource(R.string.comments_share),
-                tint = MetaInk, modifier = Modifier.size(20.dp),
-            )
         }
     }
 }

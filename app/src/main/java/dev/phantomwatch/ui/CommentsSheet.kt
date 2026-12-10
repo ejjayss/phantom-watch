@@ -11,13 +11,19 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,12 +75,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -89,10 +103,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -120,7 +137,7 @@ import kotlinx.coroutines.launch
 
 internal val CommentsSheetCorner = 12.dp
 
-private val SheetBg = Color(0xFF1E1E1E)
+internal val SheetBg = Color(0xFF1E1E1E)
 private val OptionBg = Color(0xFF202223)
 internal val BodyInk = Color(0xFFF5F5F5)
 private val NameInk = Color(0xFFA6A6A6)
@@ -172,7 +189,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var page by remember { mutableStateOf<Social.Page?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
-    var input by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf(TextFieldValue()) }
     var replyParent by remember { mutableStateOf(0L) }
     var replyName by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
@@ -256,11 +273,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         }
     }
     val startReply: (Social.Comment) -> Unit = { c ->
-        replyParent = if (c.parent == 0L) c.id else c.parent
+        replyParent = c.id
         replyName = c.author
         val tag = "@${c.author}"
-        if (!input.contains(tag)) {
-            input = if (input.isBlank()) "$tag " else "$input $tag "
+        if (!input.text.contains(tag)) {
+            val text = if (input.text.isBlank()) "$tag " else "${input.text} $tag "
+            input = TextFieldValue(text = text, selection = TextRange(text.length))
         }
         focus.requestFocus()
     }
@@ -275,7 +293,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         listFade.animateTo(1f, tween(220))
     }
     val submit = {
-        val body = input.trim()
+        val body = input.text.trim()
         val shot = photo
         if ((body.isNotEmpty() || shot != null) && !sending) {
             sending = true
@@ -289,8 +307,18 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 sending = false
                 if (err == null) {
                     val parent = replyParent
-                    if (parent > 0) open = open + parent
-                    input = ""
+                    if (parent > 0) {
+                        val byId = page?.items.orEmpty().associateBy { it.id }
+                        var rootId = parent
+                        var hops = 0
+                        while (hops++ < 100) {
+                            val up = byId[rootId]?.parent ?: 0L
+                            if (up == 0L) break
+                            rootId = up
+                        }
+                        open = open + rootId
+                    }
+                    input = TextFieldValue()
                     photo = null
                     replyParent = 0L
                     replyName = null
@@ -308,7 +336,10 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         Unit
     }
     val cancelReply = {
-        replyName?.let { input = input.replaceFirst("@$it ", "").trimStart() }
+        replyName?.let {
+            val text = input.text.replaceFirst("@$it ", "").trimStart()
+            input = TextFieldValue(text = text, selection = TextRange(text.length))
+        }
         replyParent = 0L
         replyName = null
         Unit
@@ -480,13 +511,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                                 .mapValues { (_, v) -> v.sortedBy { it.at } }
                             val threadActions = ThreadActions(startReply, { actionsTarget = it }, castComment)
                             items(roots, key = { it.id }) { root ->
-                                RootThread(
-                                    root = root,
-                                    replies = kids[root.id].orEmpty(),
-                                    open = root.id in open,
-                                    onToggle = {
-                                        open = if (root.id in open) open - root.id else open + root.id
-                                    },
+                                ThreadNode(
+                                    comment = root,
+                                    depth = 0,
+                                    children = kids,
+                                    expanded = root.id in open,
+                                    onToggleRoot = { open = if (root.id in open) open - root.id else open + root.id },
                                     actions = threadActions,
                                 )
                             }
@@ -580,7 +610,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 )
             }
             Composer(
-                field = ComposerField(input, { input = it.take(500) }, sending, focus),
+                field = ComposerField(input, { v ->
+                    input = if (v.text.length <= 500) v else TextFieldValue(
+                        annotatedString = AnnotatedString(v.text.take(500)),
+                        selection = TextRange(500),
+                    )
+                }, sending, focus),
                 ui = ComposerUi(
                     error?.let { stringResource(it) }, replyName, photoPreview,
                     onCamera = photoShot, onRemovePhoto = { photo = null },
@@ -700,128 +735,69 @@ private fun ActionRow(icon: Int, label: String, onClick: () -> Unit) {
     }
 }
 
-private data class ThreadActions(
+internal data class ThreadActions(
     val reply: (Social.Comment) -> Unit,
     val actions: (Social.Comment) -> Unit,
     val vote: (Social.Comment, Int) -> Unit,
 )
 
 @Composable
-private fun RootThread(
-    root: Social.Comment,
-    replies: List<Social.Comment>,
-    open: Boolean,
-    onToggle: () -> Unit,
-    actions: ThreadActions,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        RootRow(root, actions.reply, actions.actions, actions.vote)
-        if (replies.isNotEmpty()) {
-            if (open) {
-                replies.forEach { r -> ReplyRow(r, actions.reply, actions.actions, actions.vote) }
-                ToggleRow(stringResource(R.string.comments_hide_replies), onToggle)
-            } else {
-                val n = replies.size
-                ToggleRow(pluralStringResource(R.plurals.comments_show_replies, n, n), onToggle)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-    }
-}
-
-@Composable
-private fun RootRow(
+internal fun CommentRow(
     c: Social.Comment,
+    depth: Int,
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
     onVote: (Social.Comment, Int) -> Unit,
 ) {
-    CommentRow(c, RootMetrics, onReply, onActions, onVote)
-}
-
-@Composable
-private fun ReplyRow(
-    c: Social.Comment,
-    onReply: (Social.Comment) -> Unit,
-    onActions: (Social.Comment) -> Unit,
-    onVote: (Social.Comment, Int) -> Unit,
-) {
-    CommentRow(c, ReplyMetrics, onReply, onActions, onVote)
-}
-
-private data class RowMetrics(val indent: Dp, val avatar: Dp, val name: Int, val body: Int, val line: Int)
-
-private val RootMetrics = RowMetrics(0.dp, 34.dp, 12, 16, 22)
-private val ReplyMetrics = RowMetrics(16.dp, 28.dp, 12, 15, 20)
-
-@Composable
-private fun CommentRow(
-    c: Social.Comment,
-    metrics: RowMetrics,
-    onReply: (Social.Comment) -> Unit,
-    onActions: (Social.Comment) -> Unit,
-    onVote: (Social.Comment, Int) -> Unit,
-) {
+    val metrics = metricsFor(depth)
+    val isReply = depth > 0
     val actionsLabel = stringResource(R.string.comments_actions)
-    Row(
-        Modifier.fillMaxWidth().padding(start = metrics.indent, top = 12.dp, bottom = 2.dp)
-            .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) }
-            .semantics {
-                onLongClick(actionsLabel) {
-                    onActions(c)
-                    true
-                }
-            },
-    ) {
-        CommentAvatar(c, metrics.avatar)
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f).offset(y = (-8).dp)) {
-            // font leading sits the comment content ~8dp below the avatar top; pull it up to hug the edge
-            Row {
-                Text(
-                    c.author, color = NameInk, fontSize = metrics.name.sp, fontFamily = WorkSans,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
-                )
-                val ago = Social.ago(c.at)
-                if (ago.isNotEmpty()) {
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = metrics.indent, top = 12.dp, bottom = 2.dp)
+                .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) }
+                .semantics {
+                    onLongClick(actionsLabel) {
+                        onActions(c)
+                        true
+                    }
+                },
+        ) {
+            CommentAvatar(c, metrics.avatar)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f).offset(y = (-8).dp)) {
+                // font leading sits the comment content ~8dp below the avatar top; pull it up to hug the edge
+                Row {
                     Text(
-                        stringResource(R.string.comments_time_dot, ago), color = MetaInk,
-                        fontSize = 11.sp, fontFamily = WorkSans,
-                        modifier = Modifier.alignByBaseline().padding(start = 9.dp),
+                        c.author, color = NameInk, fontSize = metrics.name.sp, fontFamily = WorkSans,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+                    )
+                    val ago = Social.ago(c.at)
+                    if (ago.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.comments_time_dot, ago), color = MetaInk,
+                            fontSize = 11.sp, fontFamily = WorkSans,
+                            modifier = Modifier.alignByBaseline().padding(start = 9.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                if (c.body.isNotBlank()) CommentBody(c.body, metrics.body, metrics.line)
+                c.image?.let { path ->
+                    Spacer(Modifier.height(6.dp))
+                    AsyncImage(
+                        model = Social.imageUrl(path), contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)),
                     )
                 }
-            }
-            Spacer(Modifier.height(4.dp))
-            if (c.body.isNotBlank()) CommentBody(c.body, metrics.body, metrics.line)
-            c.image?.let { path ->
                 Spacer(Modifier.height(6.dp))
-                AsyncImage(
-                    model = Social.imageUrl(path), contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)),
-                )
+                CommentFooter(c, onReply, onVote, showShare = !isReply, includeReaction = !isReply)
             }
-            Spacer(Modifier.height(6.dp))
-            CommentFooter(c, onReply, onVote)
         }
-    }
-}
-
-@Composable
-private fun ToggleRow(text: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 52.dp).heightIn(min = 30.dp)
-            .clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(24.dp, 1.dp).background(MetaInk.copy(alpha = 0.5f)))
-        Spacer(Modifier.width(8.dp))
-        Text(text, color = MetaInk, fontSize = 13.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(6.dp))
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron_down),
-            contentDescription = null, tint = MetaInk, modifier = Modifier.size(14.dp),
-        )
+        if (isReply) {
+            ReactionButton(c, onVote, Modifier.align(Alignment.CenterEnd))
+        }
     }
 }
 
@@ -837,7 +813,7 @@ private fun CommentBody(text: String, size: Int, line: Int, modifier: Modifier =
     } else {
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = LinkInk)) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Cyan)) {
                     append(match.groupValues[1])
                 }
                 append(match.groupValues[2])

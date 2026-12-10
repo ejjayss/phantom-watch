@@ -52,17 +52,24 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
 
 internal data class ComposerField(
-    val text: String,
-    val onChange: (String) -> Unit,
+    val text: TextFieldValue,
+    val onChange: (TextFieldValue) -> Unit,
     val sending: Boolean,
     val focus: FocusRequester,
 )
@@ -130,8 +137,24 @@ private val ComposerTextStyle: TextStyle
         platformStyle = PlatformTextStyle(includeFontPadding = false),
     )
 
+private class MentionTransformation(private val tag: String?) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        if (tag.isNullOrEmpty()) return TransformedText(text, OffsetMapping.Identity)
+        val start = text.indexOf(tag)
+        if (start < 0) return TransformedText(text, OffsetMapping.Identity)
+        return TransformedText(
+            buildAnnotatedString {
+                append(text)
+                addStyle(SpanStyle(color = Cyan, fontWeight = FontWeight.SemiBold), start, start + tag.length)
+            },
+            OffsetMapping.Identity,
+        )
+    }
+}
+
 @Composable
 private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
+    val mention = ui.replyTo?.let { "@$it" }
     Row(
         Modifier.weight(1f).height(42.dp).clip(CircleShape)
             .background(ComposerBg)
@@ -147,12 +170,13 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
             modifier = Modifier.weight(1f).focusRequester(field.focus),
             textStyle = ComposerTextStyle,
             cursorBrush = SolidColor(Cyan),
+            visualTransformation = remember(mention) { MentionTransformation(mention) },
             maxLines = 4,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { ui.onSubmit() }),
             decorationBox = { input ->
                 Box {
-                    if (field.text.isEmpty()) {
+                    if (field.text.text.isEmpty()) {
                         Text(
                             stringResource(R.string.comments_hint),
                             style = ComposerTextStyle.copy(color = MetaInk),
@@ -164,7 +188,7 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
         )
         Box(Modifier.width(98.dp), contentAlignment = Alignment.CenterEnd) {
             AnimatedContent(
-                targetState = field.text.isNotBlank() || ui.photo != null,
+                targetState = field.text.text.isNotBlank() || ui.photo != null,
                 transitionSpec = {
                     ContentTransform(
                         targetContentEnter = scaleIn(
