@@ -6,6 +6,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -60,6 +61,30 @@ internal fun CommentFooter(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onReply(c) }
                 .padding(horizontal = 2.dp, vertical = 6.dp).offset(x = (-2).dp),
         )
+        if (c.reactions.isNotEmpty()) {
+            Spacer(Modifier.width(12.dp))
+            Box(
+                Modifier.width((18 + (c.reactions.size - 1) * 11).dp).height(24.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                c.reactions.forEachIndexed { index, reaction ->
+                    val face = ReactionFiles.getOrNull(reaction - Social.REACTION)
+                    if (face != null) {
+                        Box(
+                            Modifier.offset(x = (index * 11).dp).size(18.dp).clip(CircleShape)
+                                .clickable { onVote(c, reaction) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ReactionArt(face, 18.dp, static = true, disc = SheetBg)
+                        }
+                    }
+                }
+            }
+        }
+        if (c.likes > 0) {
+            Spacer(Modifier.width(if (c.reactions.isNotEmpty()) 4.dp else 8.dp))
+            Text(compactCount(c.likes), color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
+        }
         Spacer(Modifier.weight(1f))
         ReactionButton(c, onVote)
         if (showShare) {
@@ -87,45 +112,39 @@ internal fun ReactionButton(
 ) {
     var pickerOpen by remember(c.id) { mutableStateOf(false) }
     var anchor by remember(c.id) { mutableStateOf<LayoutCoordinates?>(null) }
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            Box(
-                Modifier.size(24.dp).clip(CircleShape)
-                    .onGloballyPositioned { anchor = it }
-                    .clickable {
-                        if (c.reaction >= Social.REACTION) onVote(c, c.reaction) else pickerOpen = true
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                val face = ReactionFiles.getOrNull(c.reaction - Social.REACTION)
-                if (face != null) {
-                    ReactionArt(face, 22.dp, static = true)
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_react),
-                        contentDescription = stringResource(R.string.comments_react),
-                        tint = if (c.reaction > 0) BodyInk else MetaInk,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            val rect = anchor?.boundsInWindow()
-            if (pickerOpen && rect != null) {
-                ReactionPill(
-                    anchor = rect,
-                    hover = null,
-                    onLayout = {},
-                    onPick = { index ->
-                        pickerOpen = false
-                        onVote(c, Social.reactionValue(index))
-                    },
-                    onDismiss = { pickerOpen = false },
+    Box(modifier) {
+        Box(
+            Modifier.size(24.dp).clip(CircleShape)
+                .onGloballyPositioned { anchor = it }
+                .clickable {
+                    if (c.reaction >= Social.REACTION) onVote(c, c.reaction) else pickerOpen = true
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val face = ReactionFiles.getOrNull(c.reaction - Social.REACTION)
+            if (face != null) {
+                ReactionArt(face, 22.dp, static = true)
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_react),
+                    contentDescription = stringResource(R.string.comments_react),
+                    tint = if (c.reaction > 0) BodyInk else MetaInk,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
-        if (c.likes > 0) {
-            Spacer(Modifier.width(6.dp))
-            Text(compactCount(c.likes), color = MetaInk, fontSize = 12.sp, fontFamily = WorkSans)
+        val rect = anchor?.boundsInWindow()
+        if (pickerOpen && rect != null) {
+            ReactionPill(
+                anchor = rect,
+                hover = null,
+                onLayout = {},
+                onPick = { index ->
+                    pickerOpen = false
+                    onVote(c, Social.reactionValue(index))
+                },
+                onDismiss = { pickerOpen = false },
+            )
         }
     }
 }

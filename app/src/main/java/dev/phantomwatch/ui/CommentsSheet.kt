@@ -133,6 +133,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal val CommentsSheetCorner = 12.dp
@@ -255,6 +256,15 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         failed = false
         page = Social.comments(media.kind, id)
         failed = page == null
+    }
+    LaunchedEffect(media.kind, id) {
+        Social.watchComments(media.kind, id, knownIds = { page?.items.orEmpty().map { it.id }.toSet() }) { attempt++ }
+    }
+    LaunchedEffect(media.kind, id) {
+        while (isActive) {
+            delay(60_000)
+            attempt++
+        }
     }
     LaunchedEffect(state.isIdle, state.currentState) {
         if (state.isIdle && !state.currentState) onDismiss()
