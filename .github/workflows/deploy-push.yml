@@ -2,12 +2,19 @@ name: deploy-push
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: branch holding the function code
+        default: develop
+        required: true
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
