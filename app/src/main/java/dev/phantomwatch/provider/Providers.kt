@@ -86,7 +86,7 @@ object Providers {
             val timeoutMs = if (hasTopTier) {
                 if (animePending) {
                     // hianime dub scrape lands late, give it the longer budget
-                    val remaining = 6_500L - (System.currentTimeMillis() - t0)
+                    val remaining = (topTierAt + 6_500L) - System.currentTimeMillis()
                     remaining.coerceAtLeast(0L)
                 } else {
                     val elapsed = System.currentTimeMillis() - topTierAt

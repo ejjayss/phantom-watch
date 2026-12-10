@@ -300,6 +300,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                     val target = if (parent > 0) roots.indexOfFirst { it.id == parent } else 0
                     if (target >= 0) pendingScroll = target
                 } else {
+                    if (path != null) Social.deleteImage(path)
                     error = err
                 }
             }

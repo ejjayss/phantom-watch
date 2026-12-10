@@ -12,10 +12,12 @@ import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.RemoteConfig
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -39,6 +41,10 @@ object JsProviders {
     private var script = ""
     @Volatile
     private var view: WebView? = null
+    @Volatile
+    private var execView: WebView? = null
+    private val execReady = CountDownLatch(1)
+    private val execLock = Any()
 
     @Volatile
     var engineDown = false
@@ -160,6 +166,69 @@ object JsProviders {
         main.post { view?.evaluateJavascript(js, null) }
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildExecView(): WebView? {
+        val ctx = app ?: return null
+        val w = WebView(ctx)
+        w.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            domStorageEnabled = false
+            blockNetworkLoads = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+        }
+        w.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(v: WebView, url: String) {
+                execReady.countDown()
+            }
+        }
+        w.loadDataWithBaseURL("https://phantom.local/", "<html></html>", "text/html", "utf-8", null)
+        return w
+    }
+
+    private fun ensureExec(): Boolean {
+        if (execView != null && execReady.count == 0L) return true
+        synchronized(execLock) {
+            if (execView != null) return execReady.await(5, TimeUnit.SECONDS)
+            main.post { execView = buildExecView() }
+            return execReady.await(5, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun runExec(code: String): JSONObject {
+        if (!ensureExec()) return JSONObject().put("error", "noview")
+        val latch = CountDownLatch(1)
+        val out = AtomicReference<String?>()
+        val err = AtomicReference<String?>()
+        main.post {
+            val w = execView
+            if (w == null) {
+                err.set("noview")
+                latch.countDown()
+                return@post
+            }
+            try {
+                w.evaluateJavascript(code) { raw ->
+                    if (raw == null || raw == "null" || raw == "undefined") {
+                        err.set("empty")
+                    } else {
+                        out.set(runCatching { JSONArray("[$raw]").optString(0) }.getOrNull() ?: raw.trim('"'))
+                    }
+                    latch.countDown()
+                }
+            } catch (e: Exception) {
+                err.set(e.javaClass.simpleName)
+                latch.countDown()
+            }
+        }
+        if (!latch.await(8, TimeUnit.SECONDS)) return JSONObject().put("error", "timeout")
+        err.get()?.let { return JSONObject().put("error", it) }
+        return JSONObject().put("result", out.get().orEmpty())
+    }
+
     private class Bridge {
         @JavascriptInterface
         fun http(id: String, reqJson: String) {
@@ -194,6 +263,20 @@ object JsProviders {
                 }
                 JsProviders.eval(
                     "window.__pwBridge.httpDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})",
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun exec(id: String, code: String) {
+            pool.execute {
+                val res = try {
+                    JsProviders.runExec(code)
+                } catch (e: Exception) {
+                    JSONObject().put("error", e.javaClass.simpleName)
+                }
+                JsProviders.eval(
+                    "window.__pwBridge.execDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})",
                 )
             }
         }

@@ -57,7 +57,7 @@ object Tmdb {
         )
     }
 
-    suspend fun trending(apiKey: String): List<Title> {
+    suspend fun trending(apiKey: String): List<Title> = try {
         val data = httpJson(
             "${TmdbHost.base}/trending/all/week?api_key=$apiKey",
             "https://www.themoviedb.org/",
@@ -70,7 +70,11 @@ object Tmdb {
             titleOf(e)?.let { out.add(it) }
         }
         Log.d("trending ${out.size}")
-        return out.distinctBy { it.kind to it.id }
+        out.distinctBy { it.kind to it.id }
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
     }
 
     // null means the request failed; a page count of 1 would end pagination

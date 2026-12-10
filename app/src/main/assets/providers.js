@@ -136,6 +136,20 @@
     });
   }
 
+  // sandbox only: the host runs this isolated, never in this realm
+  function execRemote(code) {
+    return new Promise(function (resolve) {
+      if (!pw || typeof pw.exec !== 'function') { resolve(null); return; }
+      var id = 'x' + (++seq);
+      var timer = setTimeout(function () { pending.delete(id); resolve(null); }, 10000);
+      pending.set(id, {
+        resolve: function (v) { clearTimeout(timer); resolve(v); },
+        reject: function () { clearTimeout(timer); resolve(null); },
+      });
+      try { pw.exec(id, String(code)); } catch (e) { clearTimeout(timer); pending.delete(id); resolve(null); }
+    });
+  }
+
   function absUrl(rel, base) {
     try { return new URL(rel, base).toString(); } catch (e) { return rel; }
   }
@@ -822,8 +836,12 @@
     return { formats: formats, subs: subs };
   }
 
-  function unpackJs(packed) {
-    return eval('(' + packed.replace(/^eval\(/, '').replace(/\)\s*$/, '') + ')');
+  async function unpackJs(packed) {
+    var inner = String(packed).trim().replace(/^eval\(/, '');
+    if (inner.endsWith(';')) inner = inner.slice(0, -1).trimEnd();
+    if (inner.endsWith(')')) inner = inner.slice(0, -1);
+    var r = await execRemote('(' + inner + ')');
+    return r && typeof r.result === 'string' ? r.result : null;
   }
 
   function daySlug(iso) {
@@ -978,7 +996,8 @@
     if (at < 0) return empty();
     var end = player.indexOf('</script>', at);
     var src = '';
-    try { src = unpackJs(player.slice(at, end < 0 ? undefined : end).trim()); } catch (e) { return empty(); }
+    src = await unpackJs(player.slice(at, end < 0 ? undefined : end).trim());
+    if (src === null) return empty();
     var fm = /"file":"([^"]+)"/.exec(src);
     if (!fm) return empty();
     var bs = String.fromCharCode(92);
@@ -1260,9 +1279,9 @@
     var end = aaBlock(text, text.indexOf('{', m.index));
     return end === -1 ? null : text.slice(m.index, end);
   }
-  // mask is a table of decoded strings next to the config literal, eval the
-  // table and its init then read the values back out
-  function aaFragmentCfg(chunk) {
+  // mask is a table of decoded strings next to the config literal, run the
+  // table and its init in the sandbox then read the values back out
+  async function aaFragmentCfg(chunk) {
     var re = /\bsaltMul\s*:/g, m;
     while ((m = re.exec(chunk)) !== null) {
       var at = chunk.lastIndexOf('const ', m.index);
@@ -1320,7 +1339,9 @@
       var code = table + '\n' + init + '\n' + keep.join('\n') +
         '\nreturn { buildId: (' + build.expression + '), maskParts: (' + parts.expression + '), params: (' + params.expression + ') };';
       var out;
-      try { out = new Function(code)(); } catch (e) { continue; }
+      var ran = await execRemote('JSON.stringify((function(){' + code + '})())');
+      if (!ran || typeof ran.result !== 'string') continue;
+      try { out = JSON.parse(ran.result); } catch (e) { continue; }
       if (!out || !out.buildId || !out.maskParts || out.maskParts.length < 4) continue;
       var p = out.params || {};
       if (!isFinite(Number(p.saltMul)) || !isFinite(Number(p.saltAdd))) continue;
@@ -1359,7 +1380,7 @@
         var text = bodies[j];
         if (!text || !/client-crypto|x-aa-boot|aaReq|partB/.test(text)) continue;
         var cfg = null;
-        try { cfg = aaFragmentCfg(text); } catch (e) {}
+        try { cfg = await aaFragmentCfg(text); } catch (e) {}
         if (!cfg) continue;
         aaCache.cfg = cfg;
         aaCache.cfgAt = Date.now();
@@ -1594,7 +1615,7 @@
   try {
     pw.log('subtle=' + !!(window.crypto && window.crypto.subtle) + ' secure=' + window.isSecureContext);
   } catch (e) {}
-  window.__pwBridge = { httpDone: bridgeDone, httpFail: bridgeFail, voeDone: bridgeDone };
+  window.__pwBridge = { httpDone: bridgeDone, httpFail: bridgeFail, voeDone: bridgeDone, execDone: bridgeDone };
   window.__pwRank = pwRank;
   window.__pwSkip = pwSkip;
   window.__pwPipeline = pwPipeline;
