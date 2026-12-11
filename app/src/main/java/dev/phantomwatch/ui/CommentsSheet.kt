@@ -889,8 +889,8 @@ internal data class ThreadActions(
 )
 
 @Composable
-private fun SkullHero(size: Dp, lift: Dp = 0.dp) {
-    val composition by rememberLottieComposition(LottieCompositionSpec.Asset("animated/skull.json"))
+internal fun SkullHero(size: Dp, lift: Dp = 0.dp, asset: String = "animated/skull_comments_empty.json") {
+    val composition by rememberLottieComposition(LottieCompositionSpec.Asset(asset))
     val anim by animateLottieCompositionAsState(composition, iterations = 1)
     Box(Modifier.size(size)) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = -lift.toPx() }) {

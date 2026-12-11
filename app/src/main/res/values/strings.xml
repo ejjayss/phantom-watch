@@ -42,7 +42,8 @@
 <string name="push_reply_action">Reply</string>
 <string name="push_reply_failed">Couldn\'t send your reply</string>
 <string name="inbox_title">Notifications</string>
-<string name="inbox_empty">Nothing here yet. Replies and mentions will show up here.</string>
+<string name="inbox_empty_title">Nothing here yet</string>
+<string name="inbox_empty_body">Replies and mentions will show up here.</string>
 <string name="inbox_mark_all">Mark all read</string>
 <string name="inbox_kind_reply">Reply</string>
 <string name="inbox_kind_mention">Mention</string>

@@ -295,21 +295,30 @@ internal object Social {
         )
     }
 
-    suspend fun loadNotifyPrefs(): Pair<Boolean, Boolean>? {
+    suspend fun loadNotifyPrefs(): Triple<Boolean, Boolean, Boolean>? {
         val (at, uid) = session() ?: return null
         val r = call(
-            "/rest/v1/profiles?user_id=eq.$uid&select=notify_replies,notify_mentions",
+            "/rest/v1/profiles?user_id=eq.$uid&select=notify_enabled,notify_replies,notify_mentions",
             "GET", at,
         )
         if (r.code !in 200..299) return null
         val o = runCatching { JSONArray(r.body).optJSONObject(0) }.getOrNull() ?: return null
         if (o.isNull("notify_replies")) return null
-        return o.optBoolean("notify_replies", true) to o.optBoolean("notify_mentions", true)
+        return Triple(
+            o.optBoolean("notify_enabled", true),
+            o.optBoolean("notify_replies", true),
+            o.optBoolean("notify_mentions", true),
+        )
     }
 
-    suspend fun saveNotifyPref(replies: Boolean? = null, mentions: Boolean? = null) {
+    suspend fun saveNotifyPref(
+        all: Boolean? = null,
+        replies: Boolean? = null,
+        mentions: Boolean? = null,
+    ) {
         val (at, uid) = session() ?: return
         val body = JSONObject().put("user_id", uid)
+        if (all != null) body.put("notify_enabled", all)
         if (replies != null) body.put("notify_replies", replies)
         if (mentions != null) body.put("notify_mentions", mentions)
         call(
@@ -363,6 +372,14 @@ internal object Social {
         val (at, _) = session() ?: return
         call(
             "/rest/v1/notifications?id=eq.$id", "PATCH", at,
+            JSONObject().put("read_at", java.time.Instant.now().toString()).toString(),
+        )
+    }
+
+    suspend fun markNotificationReadForComment(commentId: Long) {
+        val (at, _) = session() ?: return
+        call(
+            "/rest/v1/notifications?comment_id=eq.$commentId&read_at=is.null", "PATCH", at,
             JSONObject().put("read_at", java.time.Instant.now().toString()).toString(),
         )
     }
