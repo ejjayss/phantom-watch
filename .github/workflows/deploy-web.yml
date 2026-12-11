@@ -46,7 +46,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@v6
       - name: build wasm
         env:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
