@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,11 +33,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.res.*
+import dev.phantomwatch.ui.Badge
 import dev.phantomwatch.ui.Lilita
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-private val PlaybackIds = setOf("playback", "subtitles", "library")
+private val PlaybackIds = setOf("playback", "subtitles")
 
 @Composable
 internal fun SettingsRoot(
@@ -50,14 +52,36 @@ internal fun SettingsRoot(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = SettingsContentMax).fillMaxWidth()) {
-            Text(
-                stringResource(Res.string.you_title_settings),
-                color = SettingsText,
-                fontSize = 28.sp,
-                fontFamily = Lilita,
-                fontWeight = FontWeight.Normal,
-                modifier = Modifier.padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(Res.string.you_title_settings),
+                    color = SettingsText,
+                    fontSize = 28.sp,
+                    fontFamily = Lilita,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).clickable { data.onOpenNotifications() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_cat_notifications),
+                        contentDescription = stringResource(Res.string.you_section_notifications),
+                        tint = SettingsText,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    if (data.unreadNotifications > 0) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 8.dp)
+                                .size(8.dp).background(Badge, CircleShape),
+                        )
+                    }
+                }
+            }
             LazyColumn(
                 Modifier.weight(1f),
                 contentPadding = PaddingValues(top = 12.dp, bottom = SettingsNavClearance),
@@ -93,7 +117,7 @@ internal fun SettingsRoot(
                 }
                 item("app") {
                     SettingsSectionLabel(
-                        stringResource(Res.string.you_section_app),
+                        stringResource(Res.string.you_section_general),
                         Modifier.padding(start = gutter, end = gutter, top = 24.dp, bottom = 8.dp),
                     )
                     CategoryList(app, categories, gutter, data.onOpenCategory, onOpen)

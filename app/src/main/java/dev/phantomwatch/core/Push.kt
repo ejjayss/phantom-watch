@@ -20,6 +20,8 @@ import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dev.phantomwatch.MainActivity
 import dev.phantomwatch.R
+import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.ui.Cyan
 import kotlinx.coroutines.CoroutineScope
@@ -79,8 +81,18 @@ object Push {
             },
         )
         refreshRegistration()
-        runCatching { FirebaseMessaging.getInstance().subscribeToTopic(TOPIC) }
-            .onSuccess { task -> task.addOnCompleteListener { AppLog.d("push topic ${it.isSuccessful}") } }
+        if (Settings.on(context, SettingsKeys.NOTIFY_RELEASES, true)) {
+            runCatching { FirebaseMessaging.getInstance().subscribeToTopic(TOPIC) }
+                .onSuccess { task -> task.addOnCompleteListener { AppLog.d("push topic ${it.isSuccessful}") } }
+        }
+    }
+
+    fun setReleasesTopic(enabled: Boolean) {
+        val fcm = FirebaseMessaging.getInstance()
+        val task = if (enabled) fcm.subscribeToTopic(TOPIC) else fcm.unsubscribeFromTopic(TOPIC)
+        task.addOnCompleteListener {
+            AppLog.d("push releases topic enabled=$enabled ok=${it.isSuccessful}")
+        }
     }
 
     fun refreshRegistration() {
@@ -149,6 +161,7 @@ object Push {
 
     fun handleComment(context: Context, data: Map<String, String>) {
         val ctx = context.applicationContext
+        if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
         scope.launch {
             val avatar = runCatching { PushArt.avatarFor(ctx, data["avatar"].orEmpty()) }.getOrNull()
             val imagePath = data["image_path"].orEmpty()
@@ -311,7 +324,9 @@ class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         AppLog.d("push token refreshed")
         Push.syncToken(token)
-        runCatching { FirebaseMessaging.getInstance().subscribeToTopic(Push.TOPIC) }
+        if (Settings.on(this, SettingsKeys.NOTIFY_RELEASES, true)) {
+            runCatching { FirebaseMessaging.getInstance().subscribeToTopic(Push.TOPIC) }
+        }
     }
 
     override fun onMessageReceived(message: RemoteMessage) {

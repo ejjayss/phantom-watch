@@ -211,6 +211,7 @@ fun ClipsScreen(
                         pager.scrollToPage(idx)
                         commentTargetId = target.commentId
                         commentsFor = clips[idx].title
+                        withContext(ioDispatcher) { Social.markNotificationReadForComment(target.commentId) }
                     }
                 }
                 val curKey = clips.getOrNull(pager.currentPage)?.key

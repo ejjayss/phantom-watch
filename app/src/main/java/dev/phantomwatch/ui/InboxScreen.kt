@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -61,7 +63,7 @@ internal fun InboxScreen(onClose: () -> Unit, onOpen: (Social.InboxItem) -> Unit
     }
 
     Column(
-        Modifier.fillMaxSize().background(SheetBg).windowInsetsPadding(WindowInsets.safeDrawing),
+        Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -100,11 +102,23 @@ internal fun InboxScreen(onClose: () -> Unit, onOpen: (Social.InboxItem) -> Unit
                 CircularProgressIndicator(color = Cyan, modifier = Modifier.size(32.dp))
             }
             list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    stringResource(R.string.inbox_empty),
-                    color = MetaInk, fontSize = 14.sp, fontFamily = WorkSans,
-                    modifier = Modifier.padding(horizontal = 32.dp),
-                )
+                Column(
+                    Modifier.offset(y = (-48).dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    SkullHero(220.dp, asset = "animated/skull_notifications_empty.json")
+                    Text(
+                        stringResource(R.string.inbox_empty_title),
+                        color = Slate400, fontSize = 17.sp, fontFamily = Lilita,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text(
+                        stringResource(R.string.inbox_empty_body),
+                        color = Slate500, fontSize = 12.sp, fontFamily = WorkSans,
+                        modifier = Modifier.padding(top = 6.dp, start = 32.dp, end = 32.dp),
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.id }) { item ->

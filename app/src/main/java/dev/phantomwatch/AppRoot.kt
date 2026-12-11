@@ -232,8 +232,9 @@ internal fun AppRoot() {
         }
         val notify = withContext(Dispatchers.IO) { Social.loadNotifyPrefs() }
         if (notify != null) {
-            applySetting(context, SettingsKeys.NOTIFY_REPLIES, if (notify.first) 1 else 0)
-            applySetting(context, SettingsKeys.NOTIFY_MENTIONS, if (notify.second) 1 else 0)
+            applySetting(context, SettingsKeys.NOTIFY_ALL, if (notify.first) 1 else 0)
+            applySetting(context, SettingsKeys.NOTIFY_REPLIES, if (notify.second) 1 else 0)
+            applySetting(context, SettingsKeys.NOTIFY_MENTIONS, if (notify.third) 1 else 0)
             youRev++
         }
         dev.phantomwatch.core.Push.refreshRegistration()
@@ -264,7 +265,7 @@ internal fun AppRoot() {
         if (PushOpen.comment != null) browse.selectTab(1)
     }
     LaunchedEffect(browse.tab, showInbox) {
-        if (browse.tab == 3 && !showInbox) {
+        if (!showInbox) {
             unreadCount = withContext(Dispatchers.IO) { Social.unreadNotificationCount() }
         }
     }
@@ -334,6 +335,8 @@ internal fun AppRoot() {
             when (s) {
                 is Route.Home -> HomeScreen(
                     browse = browse,
+                    unreadCount = unreadCount,
+                    onOpenNotifications = { showInbox = true },
                     onWatch = { t, seas, ep ->
                         val m = Aliases.resolve(t)
                         forward = true
@@ -428,6 +431,7 @@ internal fun AppRoot() {
                                 openCategory = settingsCategory,
                                 phantomInstalled = phantomInstalled,
                                 unreadNotifications = unreadCount,
+                                onOpenNotifications = { showInbox = true },
                                 onOpenCategory = { id ->
                                     settingsCategory = null
                                     if (id == "about") updateStage = 2
@@ -436,17 +440,20 @@ internal fun AppRoot() {
                                     applySetting(context, key, value)
                                     youRev++
                                     when (key) {
+                                        SettingsKeys.NOTIFY_ALL -> scope.launch(Dispatchers.IO) {
+                                            Social.saveNotifyPref(all = value != 0)
+                                        }
                                         SettingsKeys.NOTIFY_REPLIES -> scope.launch(Dispatchers.IO) {
                                             Social.saveNotifyPref(replies = value != 0)
                                         }
                                         SettingsKeys.NOTIFY_MENTIONS -> scope.launch(Dispatchers.IO) {
                                             Social.saveNotifyPref(mentions = value != 0)
                                         }
+                                        SettingsKeys.NOTIFY_RELEASES -> dev.phantomwatch.core.Push.setReleasesTopic(value != 0)
                                     }
                                 },
                                 onAction = { action ->
                                     when (action) {
-                                        SettingsAction.Notifications -> showInbox = true
                                         SettingsAction.ClearHistory -> {
                                             Resume.clear(context)
                                             browse.recent = emptyList()
@@ -568,7 +575,11 @@ internal fun AppRoot() {
                 onDismiss = { showInstallDialog = false },
             )
         }
-        if (showInbox) {
+        AnimatedVisibility(
+            visible = showInbox,
+            enter = fadeIn(tween(280)),
+            exit = fadeOut(tween(280)),
+        ) {
             InboxScreen(
                 onClose = { showInbox = false },
                 onOpen = { item ->
@@ -734,6 +745,8 @@ private fun liveSettings(ctx: android.content.Context): Map<String, Int> = mapOf
     SettingsKeys.COUNTRY to Settings.choice(ctx, SettingsKeys.COUNTRY, 0),
     SettingsKeys.NOTIFY_REPLIES to if (Settings.on(ctx, SettingsKeys.NOTIFY_REPLIES, true)) 1 else 0,
     SettingsKeys.NOTIFY_MENTIONS to if (Settings.on(ctx, SettingsKeys.NOTIFY_MENTIONS, true)) 1 else 0,
+    SettingsKeys.NOTIFY_ALL to if (Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) 1 else 0,
+    SettingsKeys.NOTIFY_RELEASES to if (Settings.on(ctx, SettingsKeys.NOTIFY_RELEASES, true)) 1 else 0,
 )
 
 private fun applySetting(ctx: android.content.Context, key: String, value: Int) {
