@@ -99,7 +99,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
+import dev.phantomwatch.ui.settings.trashPainter
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
@@ -817,7 +819,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                                     closeActions()
                                 }
                                 if (target.mine) {
-                                    ActionRow(R.drawable.ic_trash, stringResource(R.string.common_delete)) {
+                                    ActionRow(trashPainter(), stringResource(R.string.common_delete)) {
                                         closeActions()
                                         deleteTarget = target
                                     }
@@ -862,6 +864,11 @@ private fun ReactionRow(onPick: (Int) -> Unit) {
 
 @Composable
 private fun ActionRow(icon: Int, label: String, onClick: () -> Unit) {
+    ActionRow(painterResource(icon), label, onClick)
+}
+
+@Composable
+private fun ActionRow(painter: Painter, label: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(56.dp).clickable(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -874,7 +881,7 @@ private fun ActionRow(icon: Int, label: String, onClick: () -> Unit) {
             label = "actionIcon",
         )
         Icon(
-            painter = painterResource(icon), contentDescription = null, tint = BodyInk,
+            painter = painter, contentDescription = null, tint = BodyInk,
             modifier = Modifier.size(24.dp).graphicsLayer { scaleX = pop; scaleY = pop; alpha = pop },
         )
         Spacer(Modifier.width(12.dp))
@@ -888,14 +895,4 @@ internal data class ThreadActions(
     val vote: (Social.Comment, Int) -> Unit,
 )
 
-@Composable
-internal fun SkullHero(size: Dp, lift: Dp = 0.dp, asset: String = "animated/skull_comments_empty.json") {
-    val composition by rememberLottieComposition(LottieCompositionSpec.Asset(asset))
-    val anim by animateLottieCompositionAsState(composition, iterations = 1)
-    Box(Modifier.size(size)) {
-        Box(Modifier.fillMaxSize().graphicsLayer { translationY = -lift.toPx() }) {
-            LottieAnimation(composition = composition, progress = { anim }, modifier = Modifier.fillMaxSize())
-        }
-    }
-}
 

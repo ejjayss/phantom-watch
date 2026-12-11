@@ -1,10 +1,13 @@
 package dev.phantomwatch.ui.settings
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.painter.Painter
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.res.Res
 import dev.phantomwatch.res.*
 import dev.phantomwatch.ui.countryChoiceCode
 import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.StringResource
 
 sealed interface SettingItem {
@@ -184,7 +187,7 @@ fun settingsCatalog(
             SettingItem.Action(
                 SettingsAction.ClearHistory,
                 Res.string.you_library_clear,
-                Res.drawable.ic_row_trash,
+                Res.drawable.ic_trash,
                 destructive = true,
             ),
         ),
@@ -313,3 +316,9 @@ fun settingsCatalog(
         iconScale = 1.06f,
     ),
 )
+
+// the comments action sheet in the app module draws this same trash
+val trashIcon: DrawableResource get() = Res.drawable.ic_trash
+
+@Composable
+fun trashPainter(): Painter = painterResource(Res.drawable.ic_trash)
