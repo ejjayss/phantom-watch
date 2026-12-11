@@ -1,10 +1,13 @@
 package dev.phantomwatch.ui.settings
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.painter.Painter
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.res.Res
 import dev.phantomwatch.res.*
 import dev.phantomwatch.ui.countryChoiceCode
 import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.StringResource
 
 sealed interface SettingItem {
@@ -50,7 +53,7 @@ sealed interface SettingItem {
     ) : SettingItem
 }
 
-enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom, Notifications }
+enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom }
 
 data class SettingCategory(
     val id: String,
@@ -68,7 +71,6 @@ fun settingsCatalog(
     badgeAbout: Boolean = false,
     badgeUpdate: Boolean = false,
     phantomInstalled: Boolean = false,
-    unread: Int = 0,
 ): List<SettingCategory> = listOf(
     SettingCategory(
         id = "playback",
@@ -122,6 +124,12 @@ fun settingsCatalog(
         title = Res.string.you_section_subtitles,
         blurb = Res.string.you_section_subtitles_blurb,
         items = listOf(
+            SettingItem.Toggle(
+                SettingsKeys.SUBS_ON,
+                Res.string.you_subs_on,
+                Res.drawable.ic_row_cc,
+                Res.string.you_subs_on_note,
+            ),
             SettingItem.Choice(
                 SettingsKeys.SUBS_STYLE,
                 Res.string.you_subs_style,
@@ -132,12 +140,6 @@ fun settingsCatalog(
                 ),
                 default = 1,
                 preview = true,
-            ),
-            SettingItem.Toggle(
-                SettingsKeys.SUBS_ON,
-                Res.string.you_subs_on,
-                Res.drawable.ic_row_cc,
-                Res.string.you_subs_on_note,
             ),
             SettingItem.Choice(
                 SettingsKeys.SUBS_SIZE,
@@ -185,8 +187,41 @@ fun settingsCatalog(
             SettingItem.Action(
                 SettingsAction.ClearHistory,
                 Res.string.you_library_clear,
-                Res.drawable.ic_row_trash,
+                Res.drawable.ic_trash,
                 destructive = true,
+            ),
+        ),
+    ),
+    SettingCategory(
+        id = "notifications",
+        icon = Res.drawable.ic_cat_notifications,
+        title = Res.string.you_section_notifications,
+        blurb = Res.string.you_section_notifications_blurb,
+        iconScale = 1.18f,
+        items = listOf(
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_ALL,
+                Res.string.you_notify_all,
+                Res.drawable.ic_cat_notifications,
+                Res.string.you_notify_all_note,
+            ),
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_REPLIES,
+                Res.string.you_notify_replies,
+                Res.drawable.ic_comment,
+                Res.string.you_notify_replies_note,
+            ),
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_MENTIONS,
+                Res.string.you_notify_mentions,
+                Res.drawable.ic_row_mention,
+                Res.string.you_notify_mentions_note,
+            ),
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_RELEASES,
+                Res.string.you_notify_releases,
+                Res.drawable.ic_row_tag,
+                Res.string.you_notify_releases_note,
             ),
         ),
     ),
@@ -226,7 +261,7 @@ fun settingsCatalog(
             SettingItem.Toggle(
                 SettingsKeys.SHARE_USAGE,
                 Res.string.you_support_share,
-                Res.drawable.ic_row_globe,
+                Res.drawable.ic_row_analytics,
                 Res.string.you_support_share_note,
             ),
             SettingItem.Action(
@@ -244,32 +279,6 @@ fun settingsCatalog(
             ),
         ),
         iconScale = 1.1f,
-    ),
-    SettingCategory(
-        id = "notifications",
-        icon = Res.drawable.ic_cat_notifications,
-        title = Res.string.you_section_notifications,
-        blurb = Res.string.you_section_notifications_blurb,
-        items = listOf(
-            SettingItem.Action(
-                SettingsAction.Notifications,
-                Res.string.you_notify_inbox,
-                Res.drawable.ic_cat_notifications,
-                badge = unread > 0,
-            ),
-            SettingItem.Toggle(
-                SettingsKeys.NOTIFY_REPLIES,
-                Res.string.you_notify_replies,
-                Res.drawable.ic_row_message,
-                Res.string.you_notify_replies_note,
-            ),
-            SettingItem.Toggle(
-                SettingsKeys.NOTIFY_MENTIONS,
-                Res.string.you_notify_mentions,
-                Res.drawable.ic_row_person,
-                Res.string.you_notify_mentions_note,
-            ),
-        ),
     ),
     SettingCategory(
         id = "about",
@@ -307,3 +316,9 @@ fun settingsCatalog(
         iconScale = 1.06f,
     ),
 )
+
+// the comments action sheet in the app module draws this same trash
+val trashIcon: DrawableResource get() = Res.drawable.ic_trash
+
+@Composable
+fun trashPainter(): Painter = painterResource(Res.drawable.ic_trash)

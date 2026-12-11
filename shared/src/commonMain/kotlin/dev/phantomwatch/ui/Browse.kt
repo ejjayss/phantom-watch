@@ -140,6 +140,8 @@ fun HomeScreen(
     searchGhost: @Composable (Dp, Int) -> Unit = { _, _ -> },
     detailPane: @Composable (Title?, () -> Unit, (Title, String, String) -> Unit, Boolean) -> Unit = { _, _, _, _ -> },
     youScreen: @Composable () -> Unit = {},
+    unreadCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     clipsScreen: @Composable (onOpen: (Title) -> Unit) -> Unit = {},
     readFeed: () -> String? = { null },
     writeFeed: (String) -> Unit = {},
@@ -451,7 +453,7 @@ fun HomeScreen(
                                 onGridEnd = gridEnd,
                                 onRetry = retryBrowse,
                             )
-                            BrowseHeader(scrolled = scrolled, onSearch = { browse.nav.push(Route.Search) })
+                            BrowseHeader(scrolled = scrolled, onSearch = { browse.nav.push(Route.Search) }, onNotifications = onOpenNotifications, unread = unreadCount)
                         }
                     }
                 }
@@ -478,49 +480,6 @@ fun HomeScreen(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit) {
-    val solid by animateFloatAsState(if (scrolled) 1f else 0f, tween(320), label = "header-solid")
-    Box(
-        Modifier.fillMaxWidth()
-            .background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.26f), Color.Transparent)),
-            )
-            .drawBehind {
-                if (solid > 0f) {
-                    drawRect(
-                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.4f * solid), Color.Transparent)),
-                        topLeft = Offset(0f, size.height),
-                        size = Size(size.width, 12.dp.toPx()),
-                    )
-                }
-            },
-    ) {
-        Box(Modifier.matchParentSize().background(Bg.copy(alpha = 0.97f * solid)))
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val screenW = screenWidthDp()
-            Image(
-                painter = painterResource(Res.drawable.phantom_logo),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(if (isExpanded(screenW)) 24.dp else 22.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(Res.string.browse_brand), color = Color.White, fontSize = if (isExpanded(screenW)) 24.sp else 20.sp, fontFamily = Lilita, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onSearch),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.tab_search), tint = Slate200, modifier = Modifier.size(21.dp))
-            }
-        }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f * solid)))
     }
 }
 
