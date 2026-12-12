@@ -26,7 +26,8 @@ LINE_CAPS = {
     # +54 for shared resolve pipeline, replaces node relay copy
     # vidora adds mbox tracks and opensubtitles binding
     # +30 for the pw.exec sandbox bridge replacing in-realm eval of site code
-    "app/src/main/assets/providers.js": 1650,
+    # +95 for JSDoc contract types, http timeout and result normalization
+    "app/src/main/assets/providers.js": 1745,
     "app/src/main/assets": 700,
     "backend/worker": 700,
     "checks": 400,

@@ -532,3 +532,65 @@ test('pinoy unpacks the player packer through the sandbox exec', async () => {
   assert.equal(res.formats[0].url, 'https://cdn.example/movie.mp4');
   assert.equal(res.formats[0].label, 'pinoy-auto');
 });
+
+test('http rejects after its timeout when the bridge never answers', async () => {
+  const prevHttp = globalThis.pw.http;
+  globalThis.pw.http = () => {};
+  try {
+    await assert.rejects(window.__pwHttp({ url: 'https://x.invalid/', timeout: 1 }), /timeout/);
+  } finally {
+    globalThis.pw.http = prevHttp;
+  }
+});
+
+test('leg results are normalized at the choke point', () => {
+  const out = window.__pwNormalize({
+    formats: [
+      { url: 'https://a/x.m3u8', label: 'x-1080p', height: 1080 },
+      { url: '', label: 'bad', height: 720 },
+      { url: 'https://a/y.m3u8', height: '720' },
+      null,
+    ],
+    subs: [
+      { label: 'English', url: 'https://s/e.vtt' },
+      { url: '', label: 'x' },
+      { url: 'https://s/u.vtt' },
+    ],
+    skipped: true,
+  });
+  assert.deepEqual(out.formats.map((f) => f.url), ['https://a/x.m3u8', 'https://a/y.m3u8']);
+  assert.equal(out.formats[1].height, 0);
+  assert.equal(out.formats[1].label, '');
+  assert.deepEqual(out.subs.map((s) => s.url), ['https://s/e.vtt', 'https://s/u.vtt']);
+  assert.equal(out.subs[1].label, 'Unknown');
+  assert.equal(out.skipped, true);
+  assert.throws(() => window.__pwNormalize(null));
+});
+
+test('every configured leg is registered', async () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/src/main/assets/providers.json'), 'utf8'));
+  const prevHttp = globalThis.pw.http;
+  globalThis.pw.http = (id) => {
+    window.__pwBridge.httpDone(id, JSON.stringify({ error: 'ERR' }));
+  };
+  try {
+    for (const name of Object.keys(cfg.legs)) {
+      doneCalls.length = 0;
+      window.__pwRun('smoke-' + name, name, JSON.stringify({
+        tmdbId: '1', kind: 'movie', season: '1', episode: '1', title: 'Test',
+        tmdbKey: 'testkey', tmdbBase: 'https://api.themoviedb.org/3',
+        cfg: cfg.legs[name] || {},
+      }));
+      const deadline = Date.now() + 10000;
+      while (!doneCalls.length && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.equal(doneCalls.length, 1, name + ' should answer');
+      const out = JSON.parse(doneCalls[0].out);
+      assert.ok(Array.isArray(out.formats), name + ' formats array');
+      assert.ok(Array.isArray(out.subs), name + ' subs array');
+    }
+  } finally {
+    globalThis.pw.http = prevHttp;
+  }
+});
