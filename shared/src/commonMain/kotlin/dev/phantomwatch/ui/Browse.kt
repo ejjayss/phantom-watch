@@ -141,7 +141,7 @@ fun HomeScreen(
     detailPane: @Composable (Title?, () -> Unit, (Title, String, String) -> Unit, Boolean) -> Unit = { _, _, _, _ -> },
     youScreen: @Composable () -> Unit = {},
     unreadCount: Int = 0,
-    onOpenNotifications: () -> Unit = {},
+    onOpenNotifications: (() -> Unit)? = null,
     clipsScreen: @Composable (onOpen: (Title) -> Unit) -> Unit = {},
     readFeed: () -> String? = { null },
     writeFeed: (String) -> Unit = {},

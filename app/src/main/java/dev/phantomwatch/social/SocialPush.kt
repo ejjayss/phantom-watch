@@ -25,15 +25,14 @@ internal suspend fun Social.registerPushToken(token: String) {
     )
     var r = postToken()
     if (r.code !in 200..299) {
-        val prevUid = p.getString("push_uid", null)
-        if (!prevUid.isNullOrEmpty() && prevUid != uid) {
-            // stranded by an earlier account switch: claim the row on the server, then retry
-            call(
-                "/rest/v1/rpc/claim_push_token", "POST", at,
-                JSONObject().put("p_token", token).toString(),
-            )
-            r = postToken()
-        }
+        // stranded by an earlier account switch: the row is owned by the old
+        // uid, or prefs were cleared so we no longer know it; claim server
+        // side (caller names the token) and retry the upsert once
+        call(
+            "/rest/v1/rpc/claim_push_token", "POST", at,
+            JSONObject().put("p_token", token).toString(),
+        )
+        r = postToken()
     }
     if (r.code in 200..299) {
         p.edit()?.putString("push_token", token)?.putString("push_uid", uid)?.apply()
