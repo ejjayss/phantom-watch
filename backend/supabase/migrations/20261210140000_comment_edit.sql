@@ -11,6 +11,9 @@ create or replace function public.enforce_comment_edit()
 returns trigger
 language plpgsql security definer set search_path = public, auth as $$
 begin
+  if auth.uid() is distinct from old.user_id then
+    return new;
+  end if;
   if new.user_id is distinct from old.user_id
      or new.kind is distinct from old.kind
      or new.tmdb_id is distinct from old.tmdb_id
