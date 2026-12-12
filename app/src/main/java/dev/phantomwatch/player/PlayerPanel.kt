@@ -233,7 +233,14 @@ fun PlayerPanel(
             stats = prev.toggled(v)
             scopeUi.launch {
                 val updated = Social.vote(media.kind, tmdbId, v)
-                stats = updated?.copy(comments = stats.comments) ?: prev
+                stats = updated?.let { u ->
+                    val kept = if (u.reactionCounts.isEmpty() && stats.reactionCounts.isNotEmpty()) {
+                        u.copy(reactions = stats.reactions, reactionCounts = stats.reactionCounts)
+                    } else {
+                        u
+                    }
+                    kept.copy(comments = stats.comments)
+                } ?: prev
             }
         }
     }
@@ -280,6 +287,7 @@ fun PlayerPanel(
                     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                         RailSheets(
                             media = media, d = d, synopsis = synopsis, similar = similar,
+                            reactionCounts = stats.reactionCounts,
                             onOpenTitle = onOpenTitle, onEpisode = onEpisode,
                             showEpisodes = showEpisodes, showComments = showComments,
                             showReactions = showReactions, showPlot = showSheet,
@@ -381,7 +389,9 @@ fun PlayerPanel(
             }
         }
         if (showComments && slot == null) CommentsSheet(media) { showComments = false }
-        if (showReactions && slot == null) ReactionsSheet { showReactions = false }
+        if (showReactions && slot == null) {
+            ReactionsSheet(media.kind, tmdbId, stats.reactionCounts) { showReactions = false }
+        }
     }
     BackHandler(enabled = showSheet || showReactions) { showSheet = false; showReactions = false }
 }
@@ -523,7 +533,7 @@ private fun PlayerInfo(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        InlineReactions(24.dp, onReactions)
+                        InlineReactions(stats, 24.dp, onReactions)
                         Box {
                             ActionIcon(onClick = { moreExpanded = true }) {
                                 MoreIcon(
@@ -769,6 +779,7 @@ private fun RailSheets(
     d: TitleDetail?,
     synopsis: String?,
     similar: List<Title>,
+    reactionCounts: Map<Int, Int>,
     onOpenTitle: ((Title) -> Unit)?,
     onEpisode: ((String, String) -> Unit)?,
     showEpisodes: Boolean,
@@ -799,7 +810,9 @@ private fun RailSheets(
         RailPlot(media = media, d = d, synopsis = synopsis.orEmpty(), onClose = closePlot)
     }
     if (showComments) CommentsSheet(media, scrim = false, onDismiss = closeComments)
-    if (showReactions) ReactionsSheet(onDismiss = closeReactions)
+    if (showReactions) {
+        ReactionsSheet(media.kind, media.id.toIntOrNull() ?: 0, reactionCounts, onDismiss = closeReactions)
+    }
 }
 
 @Composable

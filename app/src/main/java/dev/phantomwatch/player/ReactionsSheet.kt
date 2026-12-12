@@ -5,6 +5,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,8 +22,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +49,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
+import dev.phantomwatch.social.Social
+import dev.phantomwatch.social.StatsCodec
 import dev.phantomwatch.ui.CloseIcon
+import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.ReactionArt
 import dev.phantomwatch.ui.ReactionFiles
 import dev.phantomwatch.ui.Slate300
@@ -55,25 +61,23 @@ import dev.phantomwatch.ui.WorkSans
 
 private val ReactionsCardBg = Color(0xFF252728)
 
-private data class Reactor(val name: String, val reaction: Int)
-
-// prototype rows until reactions endpoint lands
-private val PrototypeReactors = listOf(
-    Reactor("You", 0),
-    Reactor("Alex Rivera", 0),
-    Reactor("Jamie Santos", 3),
-    Reactor("Sam Reyes", 0),
-    Reactor("Riley Cruz", 1),
-    Reactor("Noor Ali", 3),
-    Reactor("Ben Torres", 1),
-)
-
 @Composable
-internal fun ReactionsSheet(onDismiss: () -> Unit) {
+internal fun ReactionsSheet(
+    kind: String,
+    tmdbId: Int,
+    reactionCounts: Map<Int, Int>,
+    onDismiss: () -> Unit,
+) {
     var filter by rememberSaveable { mutableStateOf<Int?>(null) }
-    val shown = PrototypeReactors.filter { filter == null || it.reaction == filter }
-    val counts = PrototypeReactors.groupingBy { it.reaction }.eachCount().entries
-        .sortedByDescending { it.value }
+    var reactors by remember(kind, tmdbId) { mutableStateOf<List<Social.Reactor>?>(null) }
+    var failed by remember(kind, tmdbId) { mutableStateOf(false) }
+    LaunchedEffect(kind, tmdbId) {
+        val r = Social.titleReactors(kind, tmdbId)
+        if (r == null) failed = true else reactors = r
+    }
+    val shown = reactors.orEmpty().filter { filter == null || it.reaction == filter }
+    val fallback = reactors.orEmpty().groupingBy { it.reaction }.eachCount()
+    val counts = StatsCodec.sortedReactionCounts(reactionCounts.ifEmpty { fallback })
     val slide = remember { Animatable(80f) }
     LaunchedEffect(Unit) { slide.animateTo(0f, tween(280, easing = FastOutSlowInEasing)) }
     Dialog(
@@ -112,31 +116,58 @@ internal fun ReactionsSheet(onDismiss: () -> Unit) {
                 }
                 val listState = rememberLazyListState()
                 Box(Modifier.weight(1f)) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                    ) {
-                        items(shown, key = { it.name }) { reactor ->
-                            ReactorRow(reactor)
+                    when {
+                        reactors == null && !failed -> Box(
+                            Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(color = Cyan, modifier = Modifier.size(22.dp))
                         }
-                    }
-                    if (listState.canScrollBackward) {
-                        Box(
-                            Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
-                                .background(Brush.verticalGradient(listOf(ReactionsCardBg, ReactionsCardBg.copy(alpha = 0f)))),
-                        )
-                    }
-                    if (listState.canScrollForward) {
-                        Box(
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp)
-                                .background(Brush.verticalGradient(listOf(ReactionsCardBg.copy(alpha = 0f), ReactionsCardBg))),
-                        )
+                        failed -> Box(
+                            Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(R.string.player_reactions_failed),
+                                color = Slate400, fontSize = 15.sp, fontFamily = WorkSans,
+                            )
+                        }
+                        shown.isEmpty() -> Box(
+                            Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(R.string.player_reactions_empty),
+                                color = Slate400, fontSize = 15.sp, fontFamily = WorkSans,
+                            )
+                        }
+                        else -> Box(Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(0.dp),
+                            ) {
+                                items(shown, key = { it.userId }) { reactor ->
+                                    ReactorRow(reactor)
+                                }
+                            }
+                            if (listState.canScrollBackward) {
+                                Box(
+                                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
+                                        .background(Brush.verticalGradient(listOf(ReactionsCardBg, ReactionsCardBg.copy(alpha = 0f)))),
+                                )
+                            }
+                            if (listState.canScrollForward) {
+                                Box(
+                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp)
+                                        .background(Brush.verticalGradient(listOf(ReactionsCardBg.copy(alpha = 0f), ReactionsCardBg))),
+                                )
+                            }
+                        }
                     }
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 ) {
@@ -160,9 +191,11 @@ internal fun ReactionsSheet(onDismiss: () -> Unit) {
                                 .padding(horizontal = 14.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ReactionArt(ReactionFiles[reaction], 22.dp, static = true)
+                            ReactionFiles.getOrNull(reaction - Social.REACTION)?.let { file ->
+                                ReactionArt(file, 22.dp, static = true)
+                            }
                             Text(
-                                count.toString(), color = Slate300, fontSize = 15.sp,
+                                compactCount(count), color = Slate300, fontSize = 15.sp,
                                 fontFamily = WorkSans, modifier = Modifier.padding(start = 8.dp),
                             )
                         }
@@ -175,7 +208,7 @@ internal fun ReactionsSheet(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun ReactorRow(reactor: Reactor) {
+private fun ReactorRow(reactor: Social.Reactor) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -186,7 +219,9 @@ private fun ReactorRow(reactor: Reactor) {
             fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 14.dp),
         )
-        ReactionArt(ReactionFiles[reactor.reaction], 40.dp, static = true)
+        ReactionFiles.getOrNull(reactor.reaction - Social.REACTION)?.let { file ->
+            ReactionArt(file, 40.dp, static = true)
+        }
     }
 }
 

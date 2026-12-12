@@ -3,6 +3,8 @@
 ## Unreleased
 
 - social: title reactions replace likes, comment count sits beside player icon.
+- social: the player reaction count is real, and the reactions sheet lists real
+  reactors with per-reaction counts.
 - social: one avatar across the profile and the comments, and a pick made offline is
   pushed on the next launch instead of being dropped by the server copy.
 - social: the comments sheet has a count header, a like count per comment and your
