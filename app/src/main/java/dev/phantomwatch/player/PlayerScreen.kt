@@ -160,6 +160,17 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
             activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
+    // the landscape request above runs before the resolving early return, but
+    // the stream-keyed restore below never registers on that path, so leaving
+    // while still resolving must unlock orientation here instead
+    val streamSeen = remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!streamSeen.value && PlayerUi.token == token) {
+                activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
     val meta = remember(title, media, season, episode) {
         MediaMetadata.Builder()
             .setTitle(title)
@@ -828,6 +839,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
         else onBack()
     }
     DisposableEffect(stream.url) {
+        streamSeen.value = true
         onDispose {
             if (PlayerUi.token == token) {
                 activity?.requestedOrientation = baseOrientation

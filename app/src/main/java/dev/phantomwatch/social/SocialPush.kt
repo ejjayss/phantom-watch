@@ -62,13 +62,17 @@ internal suspend fun Social.deletePushRegistration(): String {
 internal suspend fun Social.syncHandle() {
     val (at, uid) = session() ?: return
     val name = prefs?.getString("display_name", null)?.trim().orEmpty()
-    val h = if (MentionHandle.matches(name)) name
-    else AnonNames.forId(uid) + "_" + uid.take(4)
-    val body = JSONObject().put("user_id", uid).put("handle", h).toString()
-    call(
-        "/rest/v1/profiles", "POST", at, body,
+    val fallback = AnonNames.forId(uid) + "_" + uid.take(4)
+    val h = if (MentionHandle.matches(name)) name else fallback
+    suspend fun postHandle(handle: String) = call(
+        "/rest/v1/profiles", "POST", at,
+        JSONObject().put("user_id", uid).put("handle", handle).toString(),
         mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
     )
+    val r = postHandle(h)
+    // display name already taken as another user handle: keep the unique
+    // pseudonym instead of silently staying mention-less
+    if (r.code !in 200..299 && h != fallback) postHandle(fallback)
 }
 
 internal suspend fun Social.loadNotifyPrefs(): Triple<Boolean, Boolean, Boolean>? {
