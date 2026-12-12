@@ -1,5 +1,6 @@
 package dev.phantomwatch.provider
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,6 +34,15 @@ class DeadHostsTest {
         DeadHosts.keepHost("https://kept.example/a")
         assertFalse(DeadHosts.markHang("https://kept.example/a", 120))
         assertFalse(DeadHosts.blocked("https://kept.example/a"))
+    }
+
+    @Test
+    fun spacedProviderUrlsStillBanByHost() {
+        val url = "https://www.fzmovies.cms/movie-Batman: Knightfall - Part 1_1080P-.html/season-0/episode-0-r480P-264-h265"
+        assertEquals("www.fzmovies.cms", DeadHosts.hostOf(url))
+        DeadHosts.cooldown(url, 10)
+        assertTrue(DeadHosts.blocked(url))
+        DeadHosts.forgive(url)
     }
 
     @Test

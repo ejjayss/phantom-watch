@@ -18,12 +18,17 @@ object DeadHosts {
         }
     }
 
-    fun hostOf(url: String): String =
-        try {
+    fun hostOf(url: String): String {
+        val parsed = try {
             java.net.URI(url).host.orEmpty()
         } catch (_: Exception) {
             ""
         }
+        if (parsed.isNotEmpty()) return parsed
+        // provider urls carry raw spaces in the path, uri rejects the whole string
+        val rest = url.substringAfter("://", url.removePrefix("//"))
+        return rest.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':').lowercase()
+    }
 
     fun mark(url: String, hours: Long = 24) {
         ban(url, System.currentTimeMillis() + hours * 3_600_000)

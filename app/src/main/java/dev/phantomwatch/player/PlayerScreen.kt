@@ -1410,7 +1410,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
             }
         }
     }
-        if (!Pip.inPip) PlayerFailedOverlay(netErr, onPickList, onBack)
+        if (!Pip.inPip) PlayerFailedOverlay(netErr && resumeJob?.isActive != true, onPickList, onBack)
     }
     if (showInstallDialog) {
         PhantomInstallDialog(
