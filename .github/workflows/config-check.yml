@@ -10,6 +10,8 @@ on:
       - checks/providers-globals.d.ts
       - tsconfig.json
       - tests/providers.test.mjs
+      - providers-src/**
+      - scripts/build_providers.mjs
       - .github/workflows/config-check.yml
   pull_request:
     paths:
@@ -21,6 +23,8 @@ on:
       - checks/providers-globals.d.ts
       - tsconfig.json
       - tests/providers.test.mjs
+      - providers-src/**
+      - scripts/build_providers.mjs
       - .github/workflows/config-check.yml
   workflow_dispatch:
 permissions:
@@ -37,6 +41,8 @@ jobs:
         run: |
           node --check app/src/main/assets/providers.js
           node --check scripts/probe.js
+      - name: Providers bundle fresh
+        run: node scripts/build_providers.mjs --check
       - name: JS types
         run: |
           npm install -g typescript@7.0.2
