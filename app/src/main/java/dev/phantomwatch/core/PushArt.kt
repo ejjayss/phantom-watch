@@ -48,11 +48,25 @@ object PushArt {
     }
 
     fun remoteBitmap(url: String, maxDim: Int): Bitmap? = runCatching {
-        val bytes = URL(url).openConnection().apply {
+        val conn = URL(url).openConnection().apply {
             connectTimeout = 5000
             readTimeout = 8000
-        }.inputStream.use { it.readBytes() }
-        if (bytes.isEmpty() || bytes.size > 4 * 1024 * 1024) return@runCatching null
+        }
+        if (conn.contentLengthLong > 4L * 1024 * 1024) return@runCatching null
+        val bytes = conn.inputStream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(64 * 1024)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > 4 * 1024 * 1024) return@use null
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        } ?: return@runCatching null
+        if (bytes.isEmpty()) return@runCatching null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0) return@runCatching null

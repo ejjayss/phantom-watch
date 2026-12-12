@@ -146,6 +146,7 @@ fun WebApp() {
                                             SettingsAction.Privacy -> window.open("$REPO#privacy", "_blank")
                                             SettingsAction.ReportProblem -> window.open("$REPO/issues/new", "_blank")
                                             SettingsAction.GetPhantom -> window.open("$PHANTOM/releases/latest", "_blank")
+                                            SettingsAction.Announcements -> {}
                                         }
                                     },
                                 ),

@@ -211,6 +211,7 @@ internal fun AppRoot() {
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     val account = remember(youRev) { Social.account() }
+    val signedIn = remember(youRev) { Social.me() != null }
     val avatarKey = remember(youRev) { currentAvatarKey() }
     val avatar = remember(avatarKey) { avatarBitmap(context, avatarKey) }
     val saveName: (String, (Boolean) -> Unit) -> Unit = { value, done ->
@@ -230,8 +231,8 @@ internal fun AppRoot() {
             }
         } else done(true)
     }
-    LaunchedEffect(account != null) {
-        if (account == null) return@LaunchedEffect
+    LaunchedEffect(account != null || signedIn) {
+        if (account == null && !signedIn) return@LaunchedEffect
         val local = Social.avatarKey()
         val remote = withContext(Dispatchers.IO) { Social.loadAvatarKey() }
         if (Social.avatarKey() != local) return@LaunchedEffect
