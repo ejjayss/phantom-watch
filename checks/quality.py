@@ -24,7 +24,7 @@ LINE_CAPS = {
     # cap moves with leg count ~30 per leg
     # allanime carries client that reads mask out of site chunk, derives aes key and signs calls
     # +54 for shared resolve pipeline, replaces node relay copy
-    # vidora adds moscow token decrypt and opensubtitles binding
+    # vidora adds mbox tracks and opensubtitles binding
     # +30 for the pw.exec sandbox bridge replacing in-realm eval of site code
     "app/src/main/assets/providers.js": 1650,
     "app/src/main/assets": 700,

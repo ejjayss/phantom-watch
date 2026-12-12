@@ -281,7 +281,7 @@ test('net79 maps streams to formats and keeps only English subs', async () => {
 
 const STREAM_SEED = 'testseed.forTestingOnly-1234567890';
 const STREAM_CIPHER =
-  'RM_PAcNcuA1ny_kEioYTlW-qBgRrJHj3bRu9oiw4PQmmyB5BAEFgKNE7vQ5YAwHAuB8WGd63Jz_guN6a-pnn23ihSvoXxgFyGF9-uSlqSTushLpuqMBmki0Bn83eH-KrMILIyL6ybO85SfTJn0rucvdztMvP2yKGiFcwnCTMVRIJ24d_P8Zl1uJKXGGFopsVhL1uwsNtjngcv_afmESj-_Vcki5-DTqSRcDcBjQy-MATpIWt2C7cOcm6udGnum1z0sZN7jMdN5vfm2LpMHQ3h7chBgqgXvApiw4maozO0bp3ZPTDCqEHHDGE9hWoPEeZa_KLXA';
+  '7jD6xRME49QVXtBvLRMCz-1Fe2jzCT-erLBtYvLbt5JZzi3F94HRXn9StAww6AO2ZgQe6mK2hkESWqOIkJUdqfsqBuEZS15ZFKPQXCLKT6hWy4PuJ0Vqe9tgL7tvJzpEAYKABNWYW-cxFf7Xy7gSwzqKO64HNOm_uo_T04ScftcrIgtyc4_bO2CfPtnwWVk4O7-dW2KJUKgTsGOSXaX9gAyL-RHeSYsFWGFIacCD2lzZ20CiwGzMJ3zs4e7kz5UYKwSfNlpbrGbB4OrbDJFLAxzS6nX8guLHAWwhHWAq6Kd8FE9joiQUQtcwPKj71D_ZDgVK6Q';
 
 test('videasy decrypts its sources payload via /seed', async () => {
   doneCalls.length = 0;
@@ -404,53 +404,15 @@ test('allanime answers empty when the crypto chunk cannot be read', async () => 
   assert.ok(asked.some((u) => u.startsWith('https://mkissa.to')));
 });
 
-test('vidora decrypts the moscow token and binds opensubtitles', async () => {
-  doneCalls.length = 0;
-  const token = 'ms_1ac493955cd0657b1ca86df6c2b6df7bf3e90b966d2e580c727b16e067438a6bbb12f705a8eb3364ac60032f2c022cf617295844bb51f970650e2eacb857bce721008b4b0a03d73a621a53447a3b5d67c277d9a45a5cee9b74caf5ab6714c733593a58356b2eab237f2e832725763c3154dece74c2794dde8e5dc2f1d0bbc6466a56728b59';
-  const master = 'https://stream.hls.lol/nesterov/master.m3u8?i=0&k=1a481364520692f13f31&s=6d6c21d43fd881d0e29f46bde769c4b3';
-  const playlist = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\n360.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=1280x720\n720.m3u8\n';
-  await withHttp(
-    (id, json) => {
-      const u = JSON.parse(json).url;
-      let body = '{}';
-      if (u.includes('/moscow')) body = JSON.stringify({ sources: { Moscow: { url: token } } });
-      else if (u === master) body = playlist;
-      else if (new URL(u).hostname === 'rest.opensubtitles.org') {
-        body = JSON.stringify([{ SubLanguageID: 'eng', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-abc/file/123' }]);
-      }
-      window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
-    },
-    async () => {
-      window.__pwRun('vo1', 'vidora', JSON.stringify({
-        kind: 'movie', tmdbId: '1690098', title: 'Test', imdb: 'tt42576213',
-        cfg: {
-          api: 'https://stream.hls.lol/moscow',
-          key: '55060a042823f51a94c296894a58a0db15f3baef807155140983083fa799ef47',
-        },
-      }));
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  );
-  const res = JSON.parse(doneCalls[0].out);
-  assert.deepEqual(res.formats.map((f) => f.label), ['vidora-auto', 'vidora-720p', 'vidora-360p']);
-  assert.deepEqual(res.formats.map((f) => f.height), [720, 720, 360]);
-  assert.equal(res.formats[0].enSubs, true);
-  assert.deepEqual(res.subs.map((s) => s.url), ['https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-abc/file/123']);
-});
-
 test('vidora scopes subtitles to the requested episode', async () => {
   doneCalls.length = 0;
-  const token = 'ms_1ac493955cd0657b1ca86df6c2b6df7bf3e90b966d2e580c727b16e067438a6bbb12f705a8eb3364ac60032f2c022cf617295844bb51f970650e2eacb857bce721008b4b0a03d73a621a53447a3b5d67c277d9a45a5cee9b74caf5ab6714c733593a58356b2eab237f2e832725763c3154dece74c2794dde8e5dc2f1d0bbc6466a56728b59';
-  const master = 'https://stream.hls.lol/nesterov/master.m3u8?i=0&k=1a481364520692f13f31&s=6d6c21d43fd881d0e29f46bde769c4b3';
-  const playlist = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\n360.m3u8\n';
   const urls = [];
   await withHttp(
     (id, json) => {
       const u = JSON.parse(json).url;
       urls.push(u);
       let body = '{}';
-      if (u.includes('/moscow')) body = JSON.stringify({ sources: { Moscow: { url: token } } });
-      else if (u === master) body = playlist;
+      if (u.includes('/mbox')) body = JSON.stringify({ tracks: [{ quality: '1080p', lang: 'Original', mode: 'original', url: 'https://cdn.example/v1080.mp4' }] });
       else if (new URL(u).hostname === 'rest.opensubtitles.org') {
         body = JSON.stringify([
           { SubLanguageID: 'eng', SubSeason: '1', SubEpisode: '9', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-wrong/file/1' },
@@ -463,8 +425,8 @@ test('vidora scopes subtitles to the requested episode', async () => {
       window.__pwRun('vo2', 'vidora', JSON.stringify({
         kind: 'tv', tmdbId: '1690098', season: '2', episode: '5', title: 'Test', imdb: 'tt42576213',
         cfg: {
-          api: 'https://stream.hls.lol/moscow',
-          key: '55060a042823f51a94c296894a58a0db15f3baef807155140983083fa799ef47',
+          mbox: 'https://stream.hls.lol/mbox',
+          referer: 'https://vidora.ac/',
         },
       }));
       await new Promise((r) => setTimeout(r, 20));
@@ -473,6 +435,39 @@ test('vidora scopes subtitles to the requested episode', async () => {
   const res = JSON.parse(doneCalls[0].out);
   assert.ok(urls.some((u) => u.includes('/season-2/episode-5')));
   assert.deepEqual(res.subs.map((s) => s.url), ['https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-right/file/2']);
+});
+
+test('vidora reads mbox mp4 tracks and binds opensubtitles', async () => {
+  doneCalls.length = 0;
+  await withHttp(
+    (id, json) => {
+      const u = JSON.parse(json).url;
+      let body = '{}';
+      if (u.includes('/mbox')) body = JSON.stringify({ server: 'Lyra', subtitles: [], tracks: [
+        { quality: '1080p', lang: 'Original', mode: 'original', codec: 'hevc', url: 'https://cdn.example/v1080.mp4' },
+        { quality: '720p', lang: 'Original', mode: 'original', codec: 'hevc', url: 'https://cdn.example/v720.mp4' },
+        { quality: '1080p', lang: 'English', mode: 'dub', codec: 'h264', url: 'https://cdn.example/en1080.mp4' },
+        { quality: '1080p', lang: 'Spanish (LatAm)', mode: 'dub', codec: 'h264', url: 'https://cdn.example/es1080.mp4' },
+      ] });
+      else if (new URL(u).hostname === 'rest.opensubtitles.org') {
+        body = JSON.stringify([{ SubLanguageID: 'eng', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-abc/file/123' }]);
+      }
+      window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
+    },
+    async () => {
+      window.__pwRun('vo3', 'vidora', JSON.stringify({
+        kind: 'movie', tmdbId: '1690098', title: 'Test', imdb: 'tt42576213',
+        cfg: { mbox: 'https://stream.hls.lol/mbox', referer: 'https://vidora.ac/' },
+      }));
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  );
+  const res = JSON.parse(doneCalls[0].out);
+  assert.deepEqual(res.formats.map((f) => f.label), ['vidora-1080p', 'vidora-720p', 'vidora-1080p']);
+  assert.deepEqual(res.formats.map((f) => f.height), [1080, 720, 1080]);
+  assert.equal(res.formats[2].dub, 'English');
+  assert.equal(res.formats[0].enSubs, true);
+  assert.deepEqual(res.subs.map((s) => s.url), ['https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-abc/file/123']);
 });
 
 test('hianime resolves a movie to its own entry, not the series', async () => {

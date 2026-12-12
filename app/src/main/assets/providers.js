@@ -290,12 +290,6 @@
     return new TextDecoder().decode(pt);
   }
 
-  async function moscowDecrypt(token, keyHex) {
-    var raw = hexBytes(String(token || '').replace(/^ms_/, ''));
-    var key = await crypto.subtle.importKey('raw', hexBytes(keyHex), { name: 'AES-GCM' }, false, ['decrypt']);
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), tagLength: 128 }, key, raw.slice(12)));
-  }
-
   async function imdbDigits(ctx) {
     if (ctx.imdb) return String(ctx.imdb).replace(/^tt/, '');
     if (!ctx.tmdbKey) return '';
@@ -482,7 +476,7 @@
     try { base = new URL(pageUrl[1]); } catch (e) { return empty(); }
     var q = base.search ? base.search.slice(1) + '&' : '';
     var master = base.protocol + '//' + base.host + base.pathname + '.m3u8?' + q +
-      'token=' + token[1] + '&expires=' + expires[1] + '&h=1';
+      'token=' + token[1] + '&expires=' + expires[1];
     var manifest = await raw(master, referer, 8);
     if (manifest === null) return empty();
     var rungs = masterVariants(manifest, master).map(function (v) {
@@ -1051,8 +1045,8 @@
     var d = st.acc % 61;
     var i = st.S[d] >>> 0;
     var s = (i ^ Math.imul(2654435769, n + 1)) >>> 0;
-    // d is always < S.length (61) so chunk r is always -1 and l is n|s
-    var l = (st.acc | s) >>> 0;
+    // sparse S slots flip the xor term, player parity matters here
+    var r = d in st.S ? -1 : 0, l = (((st.acc ^ s) >>> 0) | ((st.acc & s & r) >>> 0)) >>> 0;
     var lv = (streamRot((l + st.acc) >>> 0, 31 & d) ^ streamRot(st.acc, 31 & Math.imul(d, 7))) >>> 0;
     var nv = streamMix((lv + 2654435769) >>> 0);
     st.S[d] = nv >>> 0;
@@ -1198,7 +1192,7 @@
   // a boot token, both only exist at run time so they are read out of the
   // shipped bundle once per site build
   var aaHost = 'https://mkissa.to', aaApi = 'https://api.mkissa.net', aaLane = 'k7';
-  var aaEpochMs = 604800000, aaGraceMs = 86400000, aaReqMs = 300000;
+  var aaEpochMs = 315360000000, aaGraceMs = 86400000, aaReqMs = 300000;
   var aaCookie = '';
   var aaCache = { cfg: null, key: null, epoch: 0, build: '', at: 0, cfgAt: 0 };
   // the resolver only answers this exact operation, its hash is part of the
@@ -1297,11 +1291,13 @@
       if (ci < 0) continue;
       var pi = -1;
       for (i = ci - 1; i >= 0; i--) if (decls[i].expression.trim().charAt(0) === '[') { pi = i; break; }
-      // mask array and build id share one declaration, decls[0] is the id and
-      // the mask sits after it
-      var build = decls[0], parts = decls[pi];
-      var params = decls[ci];
-      if (!build || !parts || !params) continue;
+      var parts = decls[pi], params = decls[ci];
+      if (!parts || !params) continue;
+      // build id is the x-build-id header value, the params statement head is a ttl now
+      var build = null, hm = /["']x-build-id["']\s*:\s*([A-Za-z_$][\w$]*)/.exec(chunk);
+      if (hm) { var dm = new RegExp('const\\s+(?:[^;]{0,300}?,\\s*)?' + hm[1] + '\\s*=\\s*([^,;]+)').exec(chunk); if (dm) build = { expression: dm[1] }; }
+      if (!build) build = decls[0];
+      if (!build) continue;
       var expr = build.expression + ';' + parts.expression + ';' + params.expression;
       var names = {}, callRe = /\b([A-Za-z_$][\w$]*)\s*\(/g, cm;
       while ((cm = callRe.exec(expr)) !== null) names[cm[1]] = 1;
@@ -1336,7 +1332,24 @@
       if (initStart < 0) continue;
       var init = chunk.slice(initStart, chunk.indexOf(';', initEnd) + 1);
       var keep = helpers.filter(function (x) { return x.indexOf('function ' + tableName) !== 0; });
-      var code = table + '\n' + init + '\n' + keep.join('\n') +
+      // helpers may read consts from neighbouring statements, pull those decls in
+      var helperNames = {}, prelude = [], seenDecl = {};
+      helpers.forEach(function (x) { var hn = /^function\s+([A-Za-z_$][\w$]*)\s*\(/.exec(x.trim()); if (hn) helperNames[hn[1]] = 1; });
+      var buildFn = /\b([A-Za-z_$][\w$]*)\s*\(/.exec(build.expression);
+      var buildSrc = buildFn ? aaFn(chunk, buildFn[1]) : null;
+      if (buildSrc) {
+        var declared = {}, dm2 = /(?:var|let|const)\s+([A-Za-z_$][\w$]*)/g, mm2, fnRe = /function[^(]*\(([^)]*)\)/g, fm2, refRe2 = /\b([A-Za-z_$][\w$]*)\b/g, rm2;
+        while ((mm2 = dm2.exec(buildSrc)) !== null) declared[mm2[1]] = 1;
+        while ((fm2 = fnRe.exec(buildSrc)) !== null) fm2[1].split(',').forEach(function (x) { declared[x.trim()] = 1; });
+        while ((rm2 = refRe2.exec(buildSrc)) !== null) {
+          var nm = rm2[1];
+          if (nm.length < 2 || seenDecl[nm] || helperNames[nm] || declared[nm]) continue;
+          seenDecl[nm] = 1;
+          var cm2 = new RegExp('const\\s+(?:[^;]{0,300}?,\\s*)?' + nm + '\\s*=').exec(chunk);
+          if (cm2) { var cEnd = aaEnd(chunk, cm2.index); if (cEnd > cm2.index) prelude.push(chunk.slice(cm2.index, cEnd + 1)); }
+        }
+      }
+      var code = prelude.join('\n') + '\n' + table + '\n' + init + '\n' + keep.join('\n') +
         '\nreturn { buildId: (' + build.expression + '), maskParts: (' + parts.expression + '), params: (' + params.expression + ') };';
       var out;
       var ran = await execRemote('JSON.stringify((function(){' + code + '})())');
@@ -1570,24 +1583,21 @@
     return formats.length ? { formats: formats, subs: [] } : empty();
   }
   async function vidora(ctx) {
-    var cfg = ctx.cfg || {}, api = cfg.api || 'https://stream.hls.lol/moscow';
+    var cfg = ctx.cfg || {};
     var referer = cfg.referer || 'https://vidora.ac/';
-    var q = ctx.kind === 'movie' ? 'tmdbId=' + ctx.tmdbId + '&type=movie'
-      : 'tmdbId=' + ctx.tmdbId + '&type=tv&season=' + ctx.season + '&episode=' + ctx.episode;
-    var body = await get(api + '?' + q, referer, 10);
+    var mq = ctx.kind === 'movie' ? 'tmdbId=' + ctx.tmdbId + '&type=movie'
+      : 'tmdbId=' + ctx.tmdbId + '&type=tv&seasonId=' + ctx.season + '&episodeId=' + ctx.episode;
+    var body = await get((cfg.mbox || 'https://stream.hls.lol/mbox') + '?' + mq, referer, 10);
     if (body === null) return empty();
-    var obj; try { obj = JSON.parse(body); } catch (e) { return empty(); }
-    var token = obj && obj.sources && obj.sources.Moscow && obj.sources.Moscow.url;
-    if (!token) return empty();
-    var master; try { master = await moscowDecrypt(token, cfg.key); } catch (e) { return empty(); }
-    if (master.indexOf('http') !== 0) return empty();
-    var manifest = await get(master, referer, 10);
-    if (manifest === null || manifest.indexOf('#EXTM3U') < 0) return empty();
-    var rungs = masterVariants(manifest, master).map(function (v) {
-      var f = fmt(v.url, true, 'vidora-' + v.label, v.height); f.referer = referer; return f;
+    var tracks = [];
+    try { tracks = (JSON.parse(body) || {}).tracks || []; } catch (e) { return empty(); }
+    var mk = function (t) { var f = fmt(t.url, false, 'vidora-' + (t.quality || 'auto'), parseInt(t.quality, 10) || 0); f.referer = referer; return f; };
+    var orig = tracks.filter(function (t) { return t.url && t.mode !== 'dub' && t.mode !== 'sub'; });
+    var out = (orig.length ? orig : tracks.filter(function (t) { return t.url; })).map(mk);
+    if (orig.length) tracks.forEach(function (t) {
+      if (t.url && t.mode === 'dub' && /^english$/i.test(t.lang || '')) { var f = mk(t); f.dub = 'English'; out.push(f); }
     });
-    if (!rungs.length) return empty();
-    var auto = fmt(master, true, 'vidora-auto', maxHeight(rungs)); auto.referer = referer;
+    if (!out.length) return empty();
     // vidora has no own caption api, its player pulls opensubtitles by imdb id
     var imdb = await imdbDigits(ctx), subs = [];
     if (imdb) {
@@ -1601,7 +1611,6 @@
         if (!subs.some(function (x) { return x.url === u; })) subs.push({ label: 'English', url: u, src: 'vidora', direct: true });
       }); } catch (e) {}
     }
-    var out = [auto].concat(rungs);
     out.forEach(function (f) { f.enSubs = subs.length > 0; });
     return { formats: out, subs: subs };
   }

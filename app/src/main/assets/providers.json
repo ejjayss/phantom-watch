@@ -46,7 +46,8 @@
       "site": "https://vixsrc.to"
     },
     "zee": {
-      "enabled": true,
+      "enabled": false,
+      "note": "streams land on cdn2.ngcloud.app which answers 502",
       "api": "https://core.vidzee.wtf",
       "origin": "https://player.vidzee.wtf",
       "source": "dcloud"
@@ -65,7 +66,8 @@
       "origin": "https://animeparadise.moe"
     },
     "vap": {
-      "enabled": true,
+      "enabled": false,
+      "note": "api.php stopped returning stream_urls and the embed player is gone",
       "api": "https://streamdata.vaplayer.ru/api.php",
       "origin": "https://nextgencloudfabric.com"
     },
@@ -77,8 +79,7 @@
     },
     "vidora": {
       "enabled": true,
-      "api": "https://stream.hls.lol/moscow",
-      "key": "55060a042823f51a94c296894a58a0db15f3baef807155140983083fa799ef47",
+      "mbox": "https://stream.hls.lol/mbox",
       "referer": "https://vidora.ac/",
       "subs": "https://rest.opensubtitles.org/search/imdbid-"
     },
@@ -89,7 +90,8 @@
       "iv": "hlsMediaAttached"
     },
     "allanime": {
-      "enabled": true,
+      "enabled": false,
+      "note": "bootstrap rejects the extracted build id (unknown_build_id)",
       "site": "https://mkissa.to",
       "api": "https://api.mkissa.net"
     },
