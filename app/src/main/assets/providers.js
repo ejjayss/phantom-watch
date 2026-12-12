@@ -2,9 +2,11 @@
 // resolve(ctx) -> { formats: [{url,isHls,label,height,english,referer,headers?,enSubs}], subs: [{label,url,src}] }
 // a leg that cannot serve the title returns { formats: [], subs: [], skipped: true }
 (function () {
+
   var pending = new Map();
   var seq = 0;
 
+  /** @returns {LegResult} */
   function skipped() {
     return { formats: [], subs: [], skipped: true };
   }
@@ -13,6 +15,7 @@
   // fixed rung over auto, en subs, subs with verified english audio, english, height
   // auto height is ladder ceiling not what it serves, 0 height once won and sat dead
   // 268p auto while its own 1080p rung served 804
+  /** @param {Format} f @returns {number[]} */
   function rankOf(f) {
     var h = typeof f.height === 'number' ? f.height : 0;
     var auto = /-auto$/.test(f.label || '');
@@ -29,6 +32,7 @@
     ];
   }
 
+  /** @param {Format[]} formats @returns {Format[]} */
   function pwRank(formats) {
     return (formats || []).slice().sort(function (a, b) {
       var x = rankOf(a);
@@ -41,6 +45,7 @@
   }
 
   // webview and node evaluate this file, ordering and sub binding stay one implementation
+  /** @param {any[]} list @param {Function} key @returns {any[]} */
   function pwUnique(list, key) {
     var seen = {}, out = [];
     for (var i = 0; i < (list || []).length; i++) {
@@ -52,10 +57,12 @@
     return out;
   }
 
+  /** @param {string} url @returns {string} */
   function pwHost(url) {
     try { return new URL(url).host; } catch (e) { return ''; }
   }
 
+  /** @param {Format[]} formats @param {string[]} blocked @returns {Format[]} */
   function pwSink(formats, blocked) {
     var b = {};
     (blocked || []).forEach(function (h) { if (h) b[h] = 1; });
@@ -64,12 +71,14 @@
     return ok.concat(bad);
   }
 
+  /** @param {Format} f @returns {boolean} */
   function pwTopTier(f) {
     var h = typeof f.height === 'number' ? f.height : 0;
     return h >= 1080 && (f.enSubs || f.enAudio || !!f.dub) && !/-auto$/.test(f.label || '');
   }
 
   // sub never crosses legs, rock cut has no captions from any leg
+  /** @param {Format} f @param {Sub[]} subs @returns {Sub[]} */
   function pwSubsFor(f, subs) {
     if (!f || /^rock-/.test(f.label || '')) return [];
     return (subs || []).filter(function (s) {
@@ -77,6 +86,7 @@
     });
   }
 
+  /** @param {any} input @returns {PipelineOut} */
   function pwPipeline(input) {
     input = input || {};
     var dead = {}, subs = input.subs || [];
@@ -94,7 +104,30 @@
     };
   }
 
+  /** @param {any} r @returns {LegResult} */
+  function normalized(r) {
+    if (!r || typeof r !== 'object') throw new Error('bad leg result');
+    var formats = [];
+    (Array.isArray(r.formats) ? r.formats : []).forEach(function (f) {
+      if (!f || typeof f.url !== 'string' || !f.url) return;
+      if (typeof f.height !== 'number') f.height = 0;
+      if (typeof f.label !== 'string') f.label = '';
+      formats.push(f);
+    });
+    var subs = [];
+    (Array.isArray(r.subs) ? r.subs : []).forEach(function (s) {
+      if (!s || typeof s.url !== 'string' || !s.url) return;
+      if (typeof s.label !== 'string' || !s.label) s.label = 'Unknown';
+      subs.push(s);
+    });
+    /** @type {LegResult} */
+    var out = { formats: formats, subs: subs };
+    if (r.skipped) out.skipped = true;
+    return out;
+  }
+
   // legs that cant serve this title at all, app and probe.js share this
+  /** @param {any} name @param {any} ctx @returns {boolean} */
   function pwSkip(name, ctx) {
     ctx = ctx || {};
     if (name === 'vap') return !ctx.imdb;
@@ -104,29 +137,39 @@
     return false;
   }
 
+  /** @param {{url: string, method?: string, referer?: string, timeout?: number, headers?: Object<string, string>, body?: any, contentType?: string}} req @returns {Promise<any>} */
   function http(req) {
     return new Promise(function (resolve, reject) {
       var id = 'h' + (++seq);
-      pending.set(id, { resolve: resolve, reject: reject });
+      // the bridge enforces req.timeout itself, this only bounds a hung bridge
+      var timer = setTimeout(function () {
+        if (pending.delete(id)) reject(new Error('timeout'));
+      }, (((req && req.timeout) || 10) * 1000) + 2000);
+      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
       pw.http(id, JSON.stringify(req || {}));
     });
   }
 
+  /** @param {string} id @param {string} json */
   function bridgeDone(id, json) {
     var p = pending.get(id);
     if (!p) return;
     pending.delete(id);
+    if (p.timer) clearTimeout(p.timer);
     try { p.resolve(JSON.parse(json)); } catch (e) { p.reject(e); }
   }
 
+  /** @param {string} id @param {string} msg */
   function bridgeFail(id, msg) {
     var p = pending.get(id);
     if (!p) return;
     pending.delete(id);
+    if (p.timer) clearTimeout(p.timer);
     p.reject(new Error(msg || 'bridge'));
   }
 
   // native extractor, no pw.voe in node/probe so caller skips
+  /** @param {string} code @returns {Promise<any>} */
   function voe(code) {
     return new Promise(function (resolve) {
       if (!pw || typeof pw.voe !== 'function') { resolve(null); return; }
@@ -137,6 +180,7 @@
   }
 
   // sandbox only: the host runs this isolated, never in this realm
+  /** @param {string} code @returns {Promise<any>} */
   function execRemote(code) {
     return new Promise(function (resolve) {
       if (!pw || typeof pw.exec !== 'function') { resolve(null); return; }
@@ -150,10 +194,12 @@
     });
   }
 
+  /** @param {string} rel @param {string} base @returns {string} */
   function absUrl(rel, base) {
     try { return new URL(rel, base).toString(); } catch (e) { return rel; }
   }
 
+  /** @param {string} text @param {string} base @returns {Format[]} */
   function masterVariants(text, base) {
     var out = [];
     var height = -1;
@@ -171,14 +217,17 @@
     return out.sort(function (a, b) { return b.height - a.height; });
   }
 
+  /** @param {string} url @param {boolean} isHls @param {string} label @param {number} height @returns {Format} */
   function fmt(url, isHls, label, height) {
     return { url: url, isHls: isHls, label: label, height: height, english: true, referer: '', enSubs: false, enAudio: false };
   }
 
+  /** @param {string} t @returns {string} */
   function normTitle(t) {
     return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   }
 
+  /** @param {string} url @param {string} referer @param {number} [timeout] @param {any} [headers] @returns {Promise<string|null>} */
   async function get(url, referer, timeout, headers) {
     var r = await http({ url: url, referer: referer || '', timeout: timeout || 10, headers: headers });
     return r && r.code === 200 ? r.body : null;
@@ -369,11 +418,13 @@
     return { formats: [], subs: [] };
   }
 
+  /** @param {string} url @param {string} referer @param {number} timeout @returns {Promise<string|null>} */
   async function raw(url, referer, timeout) {
     var r = await http({ url: url, referer: referer || '', timeout: timeout || 8 });
     return r && !r.error ? r.body : null;
   }
 
+  /** @param {string} url @param {string} referer @param {any} body @param {number} timeout @returns {Promise<any>} */
   async function postJson(url, referer, body, timeout) {
     var r = await http({ url: url, referer: referer, method: 'POST', body: body, timeout: timeout || 10 });
     if (!r || r.error || r.code !== 200) return null;
@@ -1602,6 +1653,7 @@
     return { formats: out, subs: [] };
   }
 
+  /** @type {Object<string, LegFn>} */
   var legs = {
     love: love, rock: rock, vix: vix, zee: zee, light: light,
     paradise: paradise, vap: vap, vidlink: vidlink, hianime: hianime, pinoy: pinoy,
@@ -1617,6 +1669,8 @@
   window.__pwPipeline = pwPipeline;
   window.__pwTopTier = pwTopTier;
   window.__pwSubsFor = pwSubsFor;
+  window.__pwHttp = http;
+  window.__pwNormalize = normalized;
   window.__pwSort = function (id, formatsJson) {
     var list;
     try { list = JSON.parse(formatsJson); } catch (e) { pw.fail(id, 'sort args'); return; }
@@ -1631,7 +1685,7 @@
     var fn = legs[name];
     if (!fn) { pw.fail(id, 'unknown leg ' + name); return; }
     Promise.resolve().then(function () { return fn(args); })
-      .then(function (r) { pw.done(id, JSON.stringify(r)); })
+      .then(function (r) { pw.done(id, JSON.stringify(normalized(r))); })
       .catch(function (e) { pw.fail(id, String(e && e.message || e)); });
   };
 })();
