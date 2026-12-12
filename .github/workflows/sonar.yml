@@ -29,9 +29,8 @@ jobs:
             -storepass android -keypass android -alias androiddebugkey \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
-      - name: Build and unit test
-        run: ./gradlew :shared:testAndroidHostTest :app:testDebugUnitTest :app:assembleDebug -PcompileSdk=36 -PtargetSdk=36 -Pandroid.experimental.disableCompileSdkChecks=true
-      - uses: SonarSource/sonarqube-scan-action@v8.5.1
+      - name: Build, test and analyze
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
+        run: ./gradlew :shared:testAndroidHostTest :app:testDebugUnitTest :app:assembleDebug sonar -PcompileSdk=36 -PtargetSdk=36 -Pandroid.experimental.disableCompileSdkChecks=true
