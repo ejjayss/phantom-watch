@@ -2,47 +2,6 @@
 // resolve(ctx) -> { formats: [{url,isHls,label,height,english,referer,headers?,enSubs}], subs: [{label,url,src}] }
 // a leg that cannot serve the title returns { formats: [], subs: [], skipped: true }
 (function () {
-  /**
-   * @typedef {Object} Format
-   * @property {string} url
-   * @property {boolean} isHls
-   * @property {string} label
-   * @property {number} height
-   * @property {boolean} [english]
-   * @property {string} [referer]
-   * @property {boolean} [enSubs]
-   * @property {boolean} [enAudio]
-   * @property {Object<string, string>} [headers]
-   * @property {string} [dub]
-   * @property {Sub[]} [subs]
-   * @property {{start: number, end: number}} [intro]
-   * @property {{start: number, end: number}} [outro]
-   * @property {{start: number, end: number}} [recap]
-   *
-   * @typedef {Object} Sub
-   * @property {string} label
-   * @property {string} url
-   * @property {string} [src]
-   * @property {boolean} [direct]
-   *
-   * @typedef {Object} Ctx
-   * @property {string} [tmdbId]
-   * @property {string} [kind]
-   * @property {string} [season]
-   * @property {string} [episode]
-   * @property {string} [title]
-   * @property {string} [imdb]
-   * @property {any} [cfg]
-   * @property {string} [tmdbKey]
-   * @property {string} [tmdbBase]
-   * @property {function(Object): Promise<any>} [http]
-   * @property {function(string): void} [log]
-   *
-   * @typedef {Object} LegResult
-   * @property {Format[]} [formats]
-   * @property {Sub[]} [subs]
-   * @property {boolean} [skipped]
-   */
 
   var pending = new Map();
   var seq = 0;
@@ -86,7 +45,7 @@
   }
 
   // webview and node evaluate this file, ordering and sub binding stay one implementation
-  /** @param {any[]} list @param {function(any): string} key @returns {any[]} */
+  /** @param {any[]} list @param {Function} key @returns {any[]} */
   function pwUnique(list, key) {
     var seen = {}, out = [];
     for (var i = 0; i < (list || []).length; i++) {
@@ -127,7 +86,7 @@
     });
   }
 
-  /** @param {any} input @returns {{formats: Format[], subs: Sub[], pick: Format, usable: Sub[]}} */
+  /** @param {any} input @returns {PipelineOut} */
   function pwPipeline(input) {
     input = input || {};
     var dead = {}, subs = input.subs || [];
@@ -168,7 +127,7 @@
   }
 
   // legs that cant serve this title at all, app and probe.js share this
-  /** @param {string} name @param {Ctx} ctx @returns {boolean} */
+  /** @param {any} name @param {any} ctx @returns {boolean} */
   function pwSkip(name, ctx) {
     ctx = ctx || {};
     if (name === 'vap') return !ctx.imdb;
@@ -1694,7 +1653,7 @@
     return { formats: out, subs: [] };
   }
 
-  /** @type {Object<string, function(Ctx): Promise<LegResult>>} */
+  /** @type {Object<string, LegFn>} */
   var legs = {
     love: love, rock: rock, vix: vix, zee: zee, light: light,
     paradise: paradise, vap: vap, vidlink: vidlink, hianime: hianime, pinoy: pinoy,

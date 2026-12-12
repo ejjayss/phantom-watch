@@ -2,7 +2,6 @@
   "compilerOptions": {
     "target": "ES2017",
     "lib": ["ES2020", "DOM"],
-    "module": "none",
     "checkJs": true,
     "noEmit": true,
     "strict": true,
