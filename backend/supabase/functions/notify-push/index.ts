@@ -100,6 +100,7 @@ interface NotificationRow {
   comment_id: number;
   root_id: number;
   sent_at: string | null;
+  claimed_at: string | null;
   attempts: number;
   delivered_tokens: string[] | null;
 }
@@ -141,14 +142,19 @@ Deno.serve(async (req: Request) => {
     };
     const access = await fcmAccessToken(sa);
 
-    // optimistic lock on attempts: exactly one caller proceeds, and a crash
-    // mid-send leaves sent_at null so the cron sweep retries the row
+    // timed claim on top of the attempts lock: attempts alone does not keep a
+    // second caller out while this one sends (it reads the incremented value
+    // and passes too), so the row stays claimed for 3 minutes; a crash
+    // mid-send leaves it retryable once the claim lapses
+    const claimCutoff = new Date(Date.now() - 180_000).toISOString();
     const claimed = (await rest(
-      `notifications?id=eq.${id}&sent_at=is.null&attempts=eq.${n.attempts}`,
+      `notifications?id=eq.${id}&sent_at=is.null&attempts=eq.${n.attempts}` +
+        `&or=(claimed_at.is.null,claimed_at.lt.${claimCutoff})`,
       {
         method: "PATCH",
         body: JSON.stringify({
           attempts: n.attempts + 1,
+          claimed_at: new Date().toISOString(),
           last_error: null,
         }),
       },

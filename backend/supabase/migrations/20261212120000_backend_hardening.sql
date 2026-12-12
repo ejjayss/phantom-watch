@@ -94,14 +94,6 @@ begin
 
   for h in select distinct m[1] from regexp_matches(new.body, '@([A-Za-z0-9_]+)', 'g') as m loop
     select user_id into recip from public.profiles where handle = h limit 1;
-    if recip is null then
-      select user_id into recip from public.profiles where display_name = h limit 1;
-      if recip is not null and exists (
-        select 1 from public.profiles where display_name = h and user_id <> recip
-      ) then
-        recip := null;
-      end if;
-    end if;
     if recip is null or recip = new.user_id or recip = any (notified) then
       continue;
     end if;

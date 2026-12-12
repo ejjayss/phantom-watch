@@ -25,15 +25,14 @@ internal suspend fun Social.registerPushToken(token: String) {
     )
     var r = postToken()
     if (r.code !in 200..299) {
-        val prevUid = p.getString("push_uid", null)
-        if (!prevUid.isNullOrEmpty() && prevUid != uid) {
-            // stranded by an earlier account switch: claim the row on the server, then retry
-            call(
-                "/rest/v1/rpc/claim_push_token", "POST", at,
-                JSONObject().put("p_token", token).toString(),
-            )
-            r = postToken()
-        }
+        // stranded by an earlier account switch: the row is owned by the old
+        // uid, or prefs were cleared so we no longer know it; claim server
+        // side (caller names the token) and retry the upsert once
+        call(
+            "/rest/v1/rpc/claim_push_token", "POST", at,
+            JSONObject().put("p_token", token).toString(),
+        )
+        r = postToken()
     }
     if (r.code in 200..299) {
         p.edit()?.putString("push_token", token)?.putString("push_uid", uid)?.apply()
@@ -63,13 +62,17 @@ internal suspend fun Social.deletePushRegistration(): String {
 internal suspend fun Social.syncHandle() {
     val (at, uid) = session() ?: return
     val name = prefs?.getString("display_name", null)?.trim().orEmpty()
-    val h = if (MentionHandle.matches(name)) name
-    else AnonNames.forId(uid) + "_" + uid.take(4)
-    val body = JSONObject().put("user_id", uid).put("handle", h).toString()
-    call(
-        "/rest/v1/profiles", "POST", at, body,
+    val fallback = AnonNames.forId(uid) + "_" + uid.take(4)
+    val h = if (MentionHandle.matches(name)) name else fallback
+    suspend fun postHandle(handle: String) = call(
+        "/rest/v1/profiles", "POST", at,
+        JSONObject().put("user_id", uid).put("handle", handle).toString(),
         mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
     )
+    val r = postHandle(h)
+    // display name already taken as another user handle: keep the unique
+    // pseudonym instead of silently staying mention-less
+    if (r.code !in 200..299 && h != fallback) postHandle(fallback)
 }
 
 internal suspend fun Social.loadNotifyPrefs(): Triple<Boolean, Boolean, Boolean>? {
@@ -121,7 +124,8 @@ data class InboxItem(
 internal suspend fun Social.fetchNotifications(limit: Int = 60): List<InboxItem> {
     val (at, _) = session() ?: return emptyList()
     val r = call(
-        "/rest/v1/notifications?select=id,kind,title,body,actor_avatar,media_kind,tmdb_id,comment_id,root_id,created_at,read_at&order=created_at.desc&limit=$limit",
+        "/rest/v1/notifications?select=id,kind,title,body,actor_avatar,media_kind,tmdb_id,comment_id" +
+            ",root_id,created_at,read_at&order=created_at.desc&limit=$limit",
         "GET", at,
     )
     if (r.code !in 200..299) return emptyList()

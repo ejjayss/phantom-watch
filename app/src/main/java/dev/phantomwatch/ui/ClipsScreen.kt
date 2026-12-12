@@ -375,7 +375,16 @@ private fun ClipPage(
 private data class ClipFrame(val tabClear: Dp, val side: Dp, val cap: Dp)
 
 @Composable
-private fun ClipVideo(clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, controls: Boolean, shift: () -> Dp, scale: () -> Float) {
+private fun ClipVideo(
+    clip: Clip,
+    stage: ClipStage,
+    paused: Boolean,
+    frame: ClipFrame,
+    progress: Boolean,
+    controls: Boolean,
+    shift: () -> Dp,
+    scale: () -> Float,
+) {
     val art = clip.title.backdrop ?: clip.title.poster
     if (stage != ClipStage.Idle) {
         CompositionLocalProvider(

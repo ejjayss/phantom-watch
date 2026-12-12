@@ -72,21 +72,23 @@ internal fun SettingsRoot(
                     fontWeight = FontWeight.Normal,
                     modifier = Modifier.weight(1f),
                 )
-                Box(
-                    Modifier.size(38.dp).clip(CircleShape).clickable { data.onOpenNotifications() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_cat_notifications),
-                        contentDescription = stringResource(Res.string.you_section_notifications),
-                        tint = SettingsText,
-                        modifier = Modifier.size(24.dp),
-                    )
-                    if (data.unreadNotifications > 0) {
-                        Box(
-                            Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 8.dp)
-                                .size(8.dp).background(Badge, CircleShape),
+                data.onOpenNotifications?.let { openNotifications ->
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).clickable { openNotifications() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_cat_notifications),
+                            contentDescription = stringResource(Res.string.you_section_notifications),
+                            tint = SettingsText,
+                            modifier = Modifier.size(24.dp),
                         )
+                        if (data.unreadNotifications > 0) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 8.dp)
+                                    .size(8.dp).background(Badge, CircleShape),
+                            )
+                        }
                     }
                 }
             }

@@ -12,8 +12,11 @@ if [ ! -f "$JSCPD" ]; then
   exit 2
 fi
 
+# web/web/composeResources is a generated copy of shared resources (byte identical,
+# enforced by checks/web_resources.py), so source vs its own copy is not duplication
 node "$JSCPD" \
   --min-lines 12 --min-tokens 70 \
   --ignore '**/build/**' --ignore '**/node_modules/**' --ignore '**/.gradle/**' \
+  --ignore '**/web/web/composeResources/**' \
   --threshold 4.76 \
   --reporters console --noTips .

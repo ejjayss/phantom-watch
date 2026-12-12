@@ -211,7 +211,8 @@ internal fun AppRoot() {
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     val account = remember(youRev) { Social.account() }
-    val signedIn = remember(youRev) { Social.me() != null }
+    val meUid = remember(youRev) { Social.me() }
+    val signedIn = meUid != null
     val avatarKey = remember(youRev) { currentAvatarKey() }
     val avatar = remember(avatarKey) { avatarBitmap(context, avatarKey) }
     val saveName: (String, (Boolean) -> Unit) -> Unit = { value, done ->
@@ -231,7 +232,9 @@ internal fun AppRoot() {
             }
         } else done(true)
     }
-    LaunchedEffect(account != null || signedIn) {
+    // key on the account identity: a boolean stays true across an anonymous
+    // to google switch, so the load below would never run for the new account
+    LaunchedEffect(account?.email ?: meUid) {
         if (account == null && !signedIn) return@LaunchedEffect
         val local = Social.avatarKey()
         val remote = withContext(Dispatchers.IO) { Social.loadAvatarKey() }
@@ -286,7 +289,12 @@ internal fun AppRoot() {
         settingsCategory = "about"
     }
     LaunchedEffect(PushOpen.comment) {
-        if (PushOpen.comment != null) browse.selectTab(1)
+        if (PushOpen.comment != null) {
+            browse.selectTab(1)
+            // player routes keep home and clips unmounted, so leave playback
+            // first or the clips sheet handoff can never run
+            if (screen !is Route.Home) screen = Route.Home
+        }
     }
     LaunchedEffect(browse.tab, showInbox) {
         if (!showInbox) {

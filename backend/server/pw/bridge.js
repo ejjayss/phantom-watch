@@ -100,7 +100,10 @@ function init(src) {
         const ctx = vm.createContext(Object.create(null));
         vm.runInContext(SANDBOX_GLOBALS, ctx, { timeout: 1000 });
         const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
-        res = { result: typeof result === 'string' ? result : String(result ?? '') };
+        // convert inside the timed context: String() on a returned object runs
+        // its toString, which must stay under the same timeout
+        ctx.__pwResult = result;
+        res = { result: vm.runInContext('String(globalThis.__pwResult ?? "")', ctx, { timeout: 1000 }) };
       } catch (e) {
         res = { error: (e && e.name) || 'ERR' };
       }

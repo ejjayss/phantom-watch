@@ -43,7 +43,8 @@ object JsProviders {
     private var view: WebView? = null
     @Volatile
     private var execView: WebView? = null
-    private val execReady = CountDownLatch(1)
+    @Volatile
+    private var execReady = CountDownLatch(1)
     private val execLock = Any()
 
     @Volatile
@@ -198,13 +199,31 @@ object JsProviders {
         }
     }
 
+    // a timed-out script keeps running in the webview and would stall every
+    // later exec on the same view, so drop the view and rebuild on next use.
+    // only the view this call used: an older call timing out late must not
+    // destroy the healthy replacement a newer call is already running on
+    private fun resetExecView(expected: WebView?) {
+        if (expected == null) return
+        val doomed = synchronized(execLock) {
+            if (execView === expected) {
+                execView = null
+                execReady = CountDownLatch(1)
+                expected
+            } else null
+        }
+        if (doomed != null) main.post { runCatching { doomed.destroy() } }
+    }
+
     private fun runExec(code: String): JSONObject {
         if (!ensureExec()) return JSONObject().put("error", "noview")
         val latch = CountDownLatch(1)
         val out = AtomicReference<String?>()
         val err = AtomicReference<String?>()
+        val used = AtomicReference<WebView?>()
         main.post {
             val w = execView
+            used.set(w)
             if (w == null) {
                 err.set("noview")
                 latch.countDown()
@@ -224,7 +243,10 @@ object JsProviders {
                 latch.countDown()
             }
         }
-        if (!latch.await(8, TimeUnit.SECONDS)) return JSONObject().put("error", "timeout")
+        if (!latch.await(8, TimeUnit.SECONDS)) {
+            resetExecView(used.get())
+            return JSONObject().put("error", "timeout")
+        }
         err.get()?.let { return JSONObject().put("error", it) }
         return JSONObject().put("result", out.get().orEmpty())
     }

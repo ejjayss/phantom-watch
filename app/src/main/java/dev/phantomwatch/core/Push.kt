@@ -192,6 +192,52 @@ object Push {
         }
     }
 
+    private fun openTap(context: Context, target: PushOpen.CommentTarget, rootId: Long, nid: Int): PendingIntent {
+        val open = Intent(context, MainActivity::class.java)
+            .setData(Uri.parse("pw://comment/$rootId"))
+            .putExtra(PushOpen.EXTRA, PushOpen.COMMENT)
+            .putExtra(PushOpen.KIND, target.kind)
+            .putExtra(PushOpen.TMDB, target.tmdbId)
+            .putExtra(PushOpen.COMMENT_ID, target.commentId.toString())
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(
+            context,
+            nid,
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun replyAction(
+        context: Context,
+        target: PushOpen.CommentTarget,
+        rootId: Long,
+        title: String,
+        nid: Int,
+    ): Action {
+        val replyIntent = Intent(context, ReplyReceiver::class.java)
+            .setData(Uri.parse("pw://reply/${target.commentId}"))
+            .putExtra(ReplyReceiver.EXTRA_KIND, target.kind)
+            .putExtra(ReplyReceiver.EXTRA_TMDB, target.tmdbId)
+            .putExtra(ReplyReceiver.EXTRA_COMMENT, target.commentId)
+            .putExtra(ReplyReceiver.EXTRA_ROOT, rootId)
+            .putExtra(ReplyReceiver.EXTRA_TITLE, title)
+        val replyTap = PendingIntent.getBroadcast(
+            context,
+            nid,
+            replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        val replyInput = RemoteInput.Builder(ReplyReceiver.KEY)
+            .setLabel(context.getString(R.string.push_reply_action))
+            .build()
+        return Action.Builder(
+            IconCompat.createWithResource(context, R.drawable.ic_notification),
+            context.getString(R.string.push_reply_action),
+            replyTap,
+        ).addRemoteInput(replyInput).build()
+    }
+
     private fun showComment(
         context: Context,
         data: Map<String, String>,
@@ -221,40 +267,14 @@ object Push {
         val count = (prefs.getInt("c$rootId", 0) + 1).coerceAtMost(99)
         if (rootId > 0L) prefs.edit().putInt("c$rootId", count).apply()
 
-        val open = Intent(context, MainActivity::class.java)
-            .setData(Uri.parse("pw://comment/$rootId"))
-            .putExtra(PushOpen.EXTRA, PushOpen.COMMENT)
-            .putExtra(PushOpen.KIND, mediaKind)
-            .putExtra(PushOpen.TMDB, tmdb)
-            .putExtra(PushOpen.COMMENT_ID, commentId.toString())
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val tap = PendingIntent.getActivity(
+        val tap = openTap(context, PushOpen.CommentTarget(mediaKind, tmdb, commentId), rootId, nid)
+        val replyAction = replyAction(
             context,
+            PushOpen.CommentTarget(mediaKind, tmdb, commentId),
+            rootId,
+            title,
             nid,
-            open,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val replyIntent = Intent(context, ReplyReceiver::class.java)
-            .setData(Uri.parse("pw://reply/$commentId"))
-            .putExtra(ReplyReceiver.EXTRA_KIND, mediaKind)
-            .putExtra(ReplyReceiver.EXTRA_TMDB, tmdb)
-            .putExtra(ReplyReceiver.EXTRA_COMMENT, commentId)
-            .putExtra(ReplyReceiver.EXTRA_ROOT, rootId)
-            .putExtra(ReplyReceiver.EXTRA_TITLE, title)
-        val replyTap = PendingIntent.getBroadcast(
-            context,
-            nid,
-            replyIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-        )
-        val replyInput = RemoteInput.Builder(ReplyReceiver.KEY)
-            .setLabel(context.getString(R.string.push_reply_action))
-            .build()
-        val replyAction = Action.Builder(
-            IconCompat.createWithResource(context, R.drawable.ic_notification),
-            context.getString(R.string.push_reply_action),
-            replyTap,
-        ).addRemoteInput(replyInput).build()
 
         val builder = NotificationCompat.Builder(context, CHANNEL_COMMENTS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -331,9 +351,6 @@ object Push {
     fun showFailed(
         context: Context,
         title: String,
-        mediaKind: String,
-        tmdb: Int,
-        commentId: Long,
         rootId: Long,
     ) {
         val nid = if (rootId > 0L) rootId.toInt() else ID

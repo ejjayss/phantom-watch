@@ -31,7 +31,7 @@ class ReplyReceiver : BroadcastReceiver() {
                 if (ok) {
                     Push.dismissThread(context, rootId)
                 } else {
-                    Push.showFailed(context, title, mediaKind, tmdb, commentId, rootId)
+                    Push.showFailed(context, title, rootId)
                 }
             } finally {
                 pending.finish()

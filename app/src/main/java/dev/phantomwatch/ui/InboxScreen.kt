@@ -69,37 +69,9 @@ internal fun InboxScreen(onClose: () -> Unit, onOpen: (InboxItem) -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).clickable { onClose() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_down),
-                    contentDescription = stringResource(R.string.inbox_title),
-                    tint = BodyInk,
-                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 90f },
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                stringResource(R.string.inbox_title),
-                color = BodyInk, fontSize = 20.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.weight(1f))
-            if (hasUnread) {
-                Text(
-                    stringResource(R.string.inbox_mark_all),
-                    color = Cyan, fontSize = 13.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(CircleShape).clickable {
-                        scope.launch(Dispatchers.IO) { Social.markAllNotificationsRead() }
-                        items = items?.map { it.copy(read = true) }
-                    }.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
+        InboxHeader(hasUnread, onClose) {
+            scope.launch(Dispatchers.IO) { Social.markAllNotificationsRead() }
+            items = items?.map { it.copy(read = true) }
         }
         when {
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -132,6 +104,40 @@ internal fun InboxScreen(onClose: () -> Unit, onOpen: (InboxItem) -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InboxHeader(hasUnread: Boolean, onClose: () -> Unit, onMarkAll: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).clickable { onClose() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_down),
+                contentDescription = stringResource(R.string.inbox_title),
+                tint = BodyInk,
+                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 90f },
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.inbox_title),
+            color = BodyInk, fontSize = 20.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+        )
+        Spacer(Modifier.weight(1f))
+        if (hasUnread) {
+            Text(
+                stringResource(R.string.inbox_mark_all),
+                color = Cyan, fontSize = 13.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(CircleShape).clickable { onMarkAll() }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
         }
     }
 }

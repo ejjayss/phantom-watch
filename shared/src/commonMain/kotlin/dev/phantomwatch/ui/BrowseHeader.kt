@@ -117,7 +117,7 @@ import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 
 
 @Composable
-internal fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit, onNotifications: () -> Unit = {}, unread: Int = 0) {
+internal fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit, onNotifications: (() -> Unit)? = null, unread: Int = 0) {
     val solid by animateFloatAsState(if (scrolled) 1f else 0f, tween(320), label = "header-solid")
     Box(
         Modifier.fillMaxWidth()
@@ -154,17 +154,20 @@ internal fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit, onNotificatio
             ) {
                 Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.tab_search), tint = Slate200, modifier = Modifier.size(21.dp))
             }
-            Spacer(Modifier.width(4.dp))
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onNotifications),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(Res.drawable.ic_cat_notifications), contentDescription = stringResource(Res.string.you_section_notifications), tint = Slate200, modifier = Modifier.size(24.dp))
-                if (unread > 0) {
-                    Box(
-                        Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp)
-                            .size(8.dp).background(Badge, CircleShape),
-                    )
+            // no callback means the host has no inbox (web), so no dead bell
+            if (onNotifications != null) {
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onNotifications),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(Res.drawable.ic_cat_notifications), contentDescription = stringResource(Res.string.you_section_notifications), tint = Slate200, modifier = Modifier.size(24.dp))
+                    if (unread > 0) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp)
+                                .size(8.dp).background(Badge, CircleShape),
+                        )
+                    }
                 }
             }
         }

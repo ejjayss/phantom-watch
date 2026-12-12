@@ -192,30 +192,35 @@ private fun RowScope.InputPill(field: ComposerField, ui: ComposerUi) {
                 }
             },
         )
-        Box(Modifier.width(98.dp), contentAlignment = Alignment.CenterEnd) {
-            AnimatedContent(
-                targetState = field.text.text.isNotBlank() || ui.photo != null,
-                transitionSpec = {
-                    ContentTransform(
-                        targetContentEnter = scaleIn(
-                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.86f,
-                        ) + fadeIn(tween(140)),
-                        initialContentExit = scaleOut(tween(90), targetScale = 0.93f) + fadeOut(tween(90)),
-                        sizeTransform = SizeTransform(clip = false),
-                    )
-                },
-                label = "composer-action",
-            ) { typed ->
-                if (typed) {
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).clickable(enabled = !field.sending) { ui.onSubmit() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 24.dp)
-                    }
-                } else {
-                    ComposerTools(ui.onCamera, ui.onGallery)
+        ComposerAction(field, ui)
+    }
+}
+
+@Composable
+private fun ComposerAction(field: ComposerField, ui: ComposerUi) {
+    Box(Modifier.width(98.dp), contentAlignment = Alignment.CenterEnd) {
+        AnimatedContent(
+            targetState = field.text.text.isNotBlank() || ui.photo != null,
+            transitionSpec = {
+                ContentTransform(
+                    targetContentEnter = scaleIn(
+                        spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.86f,
+                    ) + fadeIn(tween(140)),
+                    initialContentExit = scaleOut(tween(90), targetScale = 0.93f) + fadeOut(tween(90)),
+                    sizeTransform = SizeTransform(clip = false),
+                )
+            },
+            label = "composer-action",
+        ) { typed ->
+            if (typed) {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).clickable(enabled = !field.sending) { ui.onSubmit() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 24.dp)
                 }
+            } else {
+                ComposerTools(ui.onCamera, ui.onGallery)
             }
         }
     }

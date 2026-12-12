@@ -22,7 +22,7 @@ import java.io.File
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val MaxSide = 1080
+private const val MAX_SIDE = 1080
 
 @Composable
 internal fun rememberCameraShot(onShot: (ByteArray) -> Unit): () -> Unit {
@@ -83,10 +83,10 @@ private fun shrink(raw: ByteArray): ByteArray {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= MaxSide || bounds.outHeight / (sample * 2) >= MaxSide) sample *= 2
+    while (bounds.outWidth / (sample * 2) >= MAX_SIDE || bounds.outHeight / (sample * 2) >= MAX_SIDE) sample *= 2
     val decoded = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample })
         ?: return ByteArray(0)
-    val scale = MaxSide.toFloat() / maxOf(decoded.width, decoded.height)
+    val scale = MAX_SIDE.toFloat() / maxOf(decoded.width, decoded.height)
     val scaled = if (scale < 1f) {
         Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt(), (decoded.height * scale).toInt(), true)
     } else {
@@ -101,6 +101,13 @@ private fun shrink(raw: ByteArray): ByteArray {
     return out.toByteArray()
 }
 
+private fun rotationFor(orientation: Int): Float = when (orientation) {
+    ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSPOSE -> 90f
+    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+    ExifInterface.ORIENTATION_ROTATE_270, ExifInterface.ORIENTATION_TRANSVERSE -> 270f
+    else -> 0f
+}
+
 private fun orient(bitmap: Bitmap, raw: ByteArray): Bitmap {
     val orientation = runCatching {
         ExifInterface(ByteArrayInputStream(raw)).getAttributeInt(
@@ -108,12 +115,7 @@ private fun orient(bitmap: Bitmap, raw: ByteArray): Bitmap {
             ExifInterface.ORIENTATION_NORMAL,
         )
     }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
-    val rotate = when (orientation) {
-        ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_TRANSPOSE -> 90f
-        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-        ExifInterface.ORIENTATION_ROTATE_270, ExifInterface.ORIENTATION_TRANSVERSE -> 270f
-        else -> 0f
-    }
+    val rotate = rotationFor(orientation)
     val flipX = orientation == ExifInterface.ORIENTATION_FLIP_HORIZONTAL ||
         orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
         orientation == ExifInterface.ORIENTATION_TRANSVERSE

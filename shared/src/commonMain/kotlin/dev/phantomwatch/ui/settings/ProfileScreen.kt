@@ -345,7 +345,7 @@ private fun ProfileField(
                 ) {
                     TextField(
                         value = value,
-                        onValueChange = { text -> if (text.length <= 40) onValueChange?.invoke(text) },
+                        onValueChange = { text -> if (text.length <= 30) onValueChange?.invoke(text) },
                         singleLine = true,
                         textStyle = TextStyle(fontFamily = WorkSans, fontSize = 13.sp, color = ProfileFieldText),
                         colors = TextFieldDefaults.colors(
