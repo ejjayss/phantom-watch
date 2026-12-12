@@ -256,10 +256,15 @@ fun ClipsScreen(
             }
         }
         pushTitle?.let { t ->
-            CommentsSheet(
-                t, scrim = true, hostDriven = false, targetCommentId = commentTargetId,
-                onDismiss = { pushTitle = null; commentTargetId = 0L },
-            )
+            // standalone sheet sits under the floating tab pill like all other
+            // clips chrome, so lift it by the pill height; the system nav
+            // inset itself is applied inside the sheet
+            Box(Modifier.fillMaxSize().padding(bottom = tabClear - navBottom)) {
+                CommentsSheet(
+                    t, scrim = true, hostDriven = false, targetCommentId = commentTargetId,
+                    onDismiss = { pushTitle = null; commentTargetId = 0L },
+                )
+            }
         }
     }
 }
