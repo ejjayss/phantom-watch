@@ -195,6 +195,10 @@ private class FailFastLoadPolicy : DefaultLoadErrorHandlingPolicy(6) {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         if (code == 403 || code == 429) return C.TIME_UNSET
+        // dead dns will not heal inside the retry window, surface it so fallback switches leg
+        val deadDns = generateSequence<Throwable>(loadErrorInfo.exception) { it.cause }
+            .any { it is java.net.UnknownHostException }
+        if (deadDns) return C.TIME_UNSET
         return super.getRetryDelayMsFor(loadErrorInfo)
     }
 }
