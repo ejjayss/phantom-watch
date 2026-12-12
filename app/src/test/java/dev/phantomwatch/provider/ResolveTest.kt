@@ -45,6 +45,24 @@ class ResolveTest {
     }
 
     @Test
+    fun cachedOrderRespectsNewBans() = runBlocking {
+        val block: suspend () -> Resolve.Bundle = {
+            Resolve.Bundle(
+                listOf(
+                    VideoFormat("https://dead.example/v.mp4", false, "dead-1080p", 1080),
+                    VideoFormat("https://ok.example/v.mp4", false, "ok-720p", 720),
+                ),
+                emptyList(), null,
+            )
+        }
+        Resolve.load("t-ban", block = block)
+        DeadHosts.cooldown("https://dead.example/v.mp4", 10)
+        val again = Resolve.load("t-ban", block = block)
+        assertEquals("https://ok.example/v.mp4", again.formats[0].url)
+        DeadHosts.forgive("https://dead.example/v.mp4")
+    }
+
+    @Test
     fun emptyResultIsNotCached() = runBlocking {
         val calls = AtomicInteger()
         val block: suspend () -> Resolve.Bundle = {
