@@ -37,7 +37,7 @@ internal object GoogleAuth {
             }
             if (token.isEmpty()) Result.Failed("unexpected credential ${credential.type}") else Result.Token(token)
         } catch (e: GetCredentialCancellationException) {
-            AppLog.d("google auth cancelled")
+            AppLog.d("google auth cancelled ${e.message}")
             Result.Cancelled
         } catch (e: NoCredentialException) {
             AppLog.d("google auth no credential ${e.message}")

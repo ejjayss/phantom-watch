@@ -120,7 +120,8 @@ data class InboxItem(
 internal suspend fun Social.fetchNotifications(limit: Int = 60): List<InboxItem> {
     val (at, _) = session() ?: return emptyList()
     val r = call(
-        "/rest/v1/notifications?select=id,kind,title,body,actor_avatar,media_kind,tmdb_id,comment_id,root_id,created_at,read_at&order=created_at.desc&limit=$limit",
+        "/rest/v1/notifications?select=id,kind,title,body,actor_avatar,media_kind,tmdb_id,comment_id" +
+            ",root_id,created_at,read_at&order=created_at.desc&limit=$limit",
         "GET", at,
     )
     if (r.code !in 200..299) return emptyList()
