@@ -261,7 +261,7 @@ fun ClipsScreen(
             // inset itself is applied inside the sheet
             Box(Modifier.fillMaxSize().padding(bottom = tabClear - navBottom)) {
                 CommentsSheet(
-                    t, scrim = true, hostDriven = false, targetCommentId = commentTargetId,
+                    t, scrim = true, hostDriven = false, topInset = true, targetCommentId = commentTargetId,
                     onDismiss = { pushTitle = null; commentTargetId = 0L },
                 )
             }

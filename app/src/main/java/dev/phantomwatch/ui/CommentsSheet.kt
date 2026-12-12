@@ -160,7 +160,9 @@ internal val DividerInk = Color(0xFF2C2C2C)
 private val HandleInk = Color(0xFF2C2C2C)
 
 @Composable
-internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -> Unit) {
+internal fun CommentsSheet(
+    media: Title, scrim: Boolean = true, hostDriven: Boolean = false, topInset: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -> Unit,
+) {
     val id = media.id.toIntOrNull() ?: 0
     if (id <= 0) return
 
@@ -578,9 +580,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 .onGloballyPositioned { sheetHPx = it.size.height.toFloat() }
                 .clip(RoundedCornerShape(topStart = CommentsSheetCorner, topEnd = CommentsSheetCorner))
                 .background(SheetBg)
-                // standalone sheet fills the height, so inset against the system
-                // bars; the host-driven sheet is positioned by its parent instead
-                .then(if (hostDriven) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+                // host-driven is parent-positioned; standalone needs system insets
+                .then(when {
+                    hostDriven -> Modifier
+                    topInset -> Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                    else -> Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                })
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .nestedScroll(sheetNested),
         ) {
