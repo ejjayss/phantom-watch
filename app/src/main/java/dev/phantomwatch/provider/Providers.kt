@@ -35,6 +35,7 @@ object Providers {
         val subs: List<Sub>,
         val skipped: Boolean,
         val ms: Long,
+        val kind: String = "ok",
     )
 
     private fun jsArg(
@@ -104,7 +105,7 @@ object Providers {
         }
         val completedNames = completed.map { it.name }.toSet()
         return completed + names.filter { it !in completedNames }.map {
-            LegResult(it, emptyList(), emptyList(), true, 0)
+            LegResult(it, emptyList(), emptyList(), true, 0, kind = "dead")
         }
     }
 
@@ -123,16 +124,22 @@ object Providers {
                         launch {
                             val tLeg = System.currentTimeMillis()
                             if (!RemoteConfig.isEnabled(name)) {
-                                ch.send(LegResult(name, emptyList(), emptyList(), true, 0))
+                                ch.send(LegResult(name, emptyList(), emptyList(), true, 0, kind = "skipped"))
                                 return@launch
                             }
                             val imdbArg = if (name in imdbLegs) imdb.await() else null
                             val args = jsArgs(name, tmdbId, kind, season, episode, title, imdbArg)
                             val js = JsProviders.resolve(name, args, legBudget(name))
                             if (js == null) AppLog.d("leg $name no js result")
-                            // dead bridge is not a provider outage so keep it out of leg stats
-                            val skipped = js == null || js.optBoolean("skipped")
+                            // dead bridge is not a provider outage, kind keeps it out of leg stats
                             val formats = formatsOf(js)
+                            val kind = when {
+                                js == null -> "dead"
+                                js.optBoolean("skipped") -> "skipped"
+                                formats.isEmpty() -> "empty"
+                                else -> "ok"
+                            }
+                            val skipped = kind == "dead" || kind == "skipped"
                             // head of order carries 1080p subs dubs, its hosts survive a hang
                             if (name == order.first()) formats.forEach { DeadHosts.keepHost(it.url) }
                             ch.send(
@@ -142,13 +149,14 @@ object Providers {
                                     subsOf(js),
                                     skipped,
                                     System.currentTimeMillis() - tLeg,
+                                    kind = kind,
                                 ),
                             )
                         }
                     }
                     val results = collectLegs(names, ch).also { jobs.forEach { j -> j.cancel() } }
                     AppLog.d(
-                        "direct legs " + results.joinToString(" ") { "${it.name}=${it.formats.size}" } +
+                        "direct legs " + results.joinToString(" ") { "${it.name}=${it.formats.size}/${it.kind}" } +
                             " @${System.currentTimeMillis() - t0}ms",
                     )
                     val byName = results.associateBy { it.name }
