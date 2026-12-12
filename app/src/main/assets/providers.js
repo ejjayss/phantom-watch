@@ -1606,7 +1606,7 @@
       if (search !== null) try { JSON.parse(search).forEach(function (s) {
         if (!/^eng$/i.test(s.SubLanguageID || '')) return;
         if (ctx.season && ctx.episode && s.SubSeason && s.SubEpisode && (String(s.SubSeason) !== String(ctx.season) || String(s.SubEpisode) !== String(ctx.episode))) return;
-        var m = /\/vrf-([^/]+)\/file\/(\d+)/.exec(s.SubDownloadLink || ''); if (!m) return;
+        var m = /\/vrf-([^/]+)\/file(?:ad)?\/(\d+)/.exec(s.SubDownloadLink || ''); if (!m) return;
         var u = 'https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-' + m[1] + '/file/' + m[2];
         if (!subs.some(function (x) { return x.url === u; })) subs.push({ label: 'English', url: u, src: 'vidora', direct: true });
       }); } catch (e) {}

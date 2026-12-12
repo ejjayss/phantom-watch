@@ -450,7 +450,7 @@ test('vidora reads mbox mp4 tracks and binds opensubtitles', async () => {
         { quality: '1080p', lang: 'Spanish (LatAm)', mode: 'dub', codec: 'h264', url: 'https://cdn.example/es1080.mp4' },
       ] });
       else if (new URL(u).hostname === 'rest.opensubtitles.org') {
-        body = JSON.stringify([{ SubLanguageID: 'eng', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-abc/file/123' }]);
+        body = JSON.stringify([{ SubLanguageID: 'eng', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-abc/filead/123.gz' }]);
       }
       window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
     },
