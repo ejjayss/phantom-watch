@@ -70,13 +70,7 @@ object PushArt {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0) return@runCatching null
-        // cap longest side and total pixels, not just both-sides-large: a thin
-        // 60000x1000 image would otherwise decode at full size (~240 MB)
-        var sample = 1
-        while (sample < 1024 && (bounds.outWidth / sample > maxDim * 4 || bounds.outHeight / sample > maxDim * 4 ||
-                (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > 4_000_000L)) {
-            sample *= 2
-        }
+        val sample = sampleSize(bounds.outWidth, bounds.outHeight, maxDim)
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }.getOrNull()
@@ -86,6 +80,19 @@ object PushArt {
         avatarBitmap(context, key)?.let { return it.asAndroidBitmap() }
         if (key == ANONYMOUS_AVATAR) return null
         return remoteBitmap(Social.imageUrl(key), 256)
+    }
+
+    // cap longest side and total pixels, not just both-sides-large: a thin
+    // 60000x1000 image would otherwise decode at full size (~240 MB)
+    private fun sampleSize(outWidth: Int, outHeight: Int, maxDim: Int): Int {
+        var sample = 1
+        while (sample < 1024) {
+            val w = outWidth / sample
+            val h = outHeight / sample
+            if (w <= maxDim * 4 && h <= maxDim * 4 && w.toLong() * h <= 4_000_000L) break
+            sample *= 2
+        }
+        return sample
     }
 
     private fun crop(width: Int, height: Int, out: Rect) {

@@ -75,7 +75,7 @@ object Providers {
         else -> 12L
     }
 
-    private suspend fun collectLegs(names: List<String>, ch: Channel<LegResult>, t0: Long): List<LegResult> {
+    private suspend fun collectLegs(names: List<String>, ch: Channel<LegResult>): List<LegResult> {
         val completed = mutableListOf<LegResult>()
         var hasTopTier = false
         var topTierAt = 0L
@@ -146,7 +146,7 @@ object Providers {
                             )
                         }
                     }
-                    val results = collectLegs(names, ch, t0).also { jobs.forEach { j -> j.cancel() } }
+                    val results = collectLegs(names, ch).also { jobs.forEach { j -> j.cancel() } }
                     AppLog.d(
                         "direct legs " + results.joinToString(" ") { "${it.name}=${it.formats.size}" } +
                             " @${System.currentTimeMillis() - t0}ms",

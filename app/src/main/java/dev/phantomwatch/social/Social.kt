@@ -220,20 +220,10 @@ internal object Social {
         var oldToken = ""
         if (current != null) {
             oldToken = deletePushRegistration()
-            val (at, _) = current
-            val me = call("/auth/v1/user", "GET", at)
-            val anon = me.code in 200..299 &&
-                runCatching { JSONObject(me.body).optBoolean("is_anonymous", false) }.getOrDefault(false)
-            if (anon) {
-                val linkBody = JSONObject().put("provider", "google").put("id_token", idToken)
-                    .put("link_identity", true).toString()
-                val lr = call("/auth/v1/token?grant_type=id_token", "POST", at, linkBody)
-                if (lr.code in 200..299) {
-                    val linked = runCatching { saveSession(p, JSONObject(lr.body)) != null }.getOrDefault(false)
-                    if (linked && oldToken.isNotEmpty()) registerPushToken(oldToken)
-                    return linked
-                }
-                AppLog.d("community link ${lr.code} ${lr.body.take(160)}")
+            val linked = anonLinkResult(current, idToken)
+            if (linked != null) {
+                if (linked && oldToken.isNotEmpty()) registerPushToken(oldToken)
+                return linked
             }
         }
         val r = call(
@@ -247,6 +237,29 @@ internal object Social {
         val signed = runCatching { saveSession(p, JSONObject(r.body)) != null }.getOrDefault(false)
         if (signed && oldToken.isNotEmpty()) registerPushToken(oldToken)
         return signed
+    }
+
+    // null means not an anonymous session, or the link call itself failed and
+    // the caller falls through to a plain sign-in; boolean once google answered
+    private suspend fun anonLinkResult(current: Pair<String, String>, idToken: String): Boolean? {
+        val (at, _) = current
+        val me = call("/auth/v1/user", "GET", at)
+        val anon = me.code in 200..299 &&
+            runCatching { JSONObject(me.body).optBoolean("is_anonymous", false) }.getOrDefault(false)
+        if (!anon) return null
+        return linkGoogle(at, idToken)
+    }
+
+    private suspend fun linkGoogle(at: String, idToken: String): Boolean? {
+        val linkBody = JSONObject().put("provider", "google").put("id_token", idToken)
+            .put("link_identity", true).toString()
+        val lr = call("/auth/v1/token?grant_type=id_token", "POST", at, linkBody)
+        if (lr.code !in 200..299) {
+            AppLog.d("community link ${lr.code} ${lr.body.take(160)}")
+            return null
+        }
+        val p = prefs ?: return false
+        return runCatching { saveSession(p, JSONObject(lr.body)) != null }.getOrDefault(false)
     }
 
     fun signOut() {
@@ -370,18 +383,7 @@ internal object Social {
         val profiles = profileBits(raw.map { it.second }.distinct())
         val mineKey = avatarKey()
         val votes = commentStats(kind, id, at)
-        val items = raw.map { (c, uid) ->
-            val v = votes[c.id]
-            c.copy(
-                author = profiles.names[uid]?.takeIf { it.isNotBlank() } ?: c.author,
-                handle = profiles.handles[uid],
-                avatar = if (c.mine) mineKey ?: profiles.avatars[uid] else profiles.avatars[uid],
-                likes = v?.likes ?: 0,
-                reaction = v?.mine ?: 0,
-                developer = uid in profiles.developers,
-                reactions = v?.reactions ?: c.reactions,
-            )
-        }
+        val items = commentItems(raw, profiles, mineKey, votes)
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         // a fresh fetch knows the real total, so the cached count refreshed here
         // instead of staying stale on player and clips until restart
@@ -390,11 +392,63 @@ internal object Social {
         return Page(items, total)
     }
 
+    private fun commentItems(
+        raw: List<Pair<Comment, String>>,
+        profiles: ProfileBits,
+        mineKey: String?,
+        votes: Map<Long, Stats>,
+    ): List<Comment> = raw.map { (c, uid) ->
+        val v = votes[c.id]
+        c.copy(
+            author = profiles.names[uid]?.takeIf { it.isNotBlank() } ?: c.author,
+            handle = profiles.handles[uid],
+            avatar = if (c.mine) mineKey ?: profiles.avatars[uid] else profiles.avatars[uid],
+            likes = v?.likes ?: 0,
+            reaction = v?.mine ?: 0,
+            developer = uid in profiles.developers,
+            reactions = v?.reactions ?: c.reactions,
+        )
+    }
+
     private val realtimeClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .pingInterval(20, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS)
             .build()
+    }
+
+    private fun rtChanged(text: String, knownIds: () -> Set<Long>): Boolean {
+        val o = runCatching { JSONObject(text) }.getOrNull() ?: return false
+        return when (o.optString("event")) {
+            "postgres_changes" -> {
+                val data = o.optJSONObject("payload")?.optJSONObject("data")
+                val table: String = data?.optString("table") ?: ""
+                when {
+                    table.isEmpty() || table == "comments" -> true
+                    table == "comment_likes" -> {
+                        val record = data?.optJSONObject("record") ?: data?.optJSONObject("old_record")
+                        val cid = record?.optLong("comment_id", 0L) ?: 0L
+                        cid in knownIds()
+                    }
+                    else -> false
+                }
+            }
+            "phx_reply" -> {
+                if (!o.optString("topic").startsWith("realtime:")) {
+                    false
+                } else {
+                    val payload = o.optJSONObject("payload")
+                    val status = payload?.optString("status").orEmpty()
+                    if (status == "ok") {
+                        true
+                    } else {
+                        AppLog.d("rt join $status ${payload?.optJSONObject("response")?.optString("error").orEmpty().take(80)}")
+                        false
+                    }
+                }
+            }
+            else -> false
+        }
     }
 
     suspend fun watchComments(kind: String, id: Int, knownIds: () -> Set<Long>, onChange: () -> Unit) {
@@ -436,30 +490,7 @@ internal object Social {
                 }
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
-                    val o = runCatching { JSONObject(text) }.getOrNull() ?: return
-                    when (o.optString("event")) {
-                        "postgres_changes" -> {
-                            val data = o.optJSONObject("payload")?.optJSONObject("data")
-                            val table: String = data?.optString("table") ?: ""
-                            if (table.isEmpty() || table == "comments") {
-                                changed.trySend(Unit)
-                            } else if (table == "comment_likes") {
-                                val record = data?.optJSONObject("record") ?: data?.optJSONObject("old_record")
-                                val cid = record?.optLong("comment_id", 0L) ?: 0L
-                                if (cid in knownIds()) changed.trySend(Unit)
-                            }
-                        }
-                        "phx_reply" -> {
-                            if (!o.optString("topic").startsWith("realtime:")) return
-                            val payload = o.optJSONObject("payload")
-                            val status = payload?.optString("status").orEmpty()
-                            if (status == "ok") {
-                                changed.trySend(Unit)
-                            } else {
-                                AppLog.d("rt join $status ${payload?.optJSONObject("response")?.optString("error").orEmpty().take(80)}")
-                            }
-                        }
-                    }
+                    if (rtChanged(text, knownIds)) changed.trySend(Unit)
                 }
 
                 override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -626,21 +657,25 @@ internal object Social {
             "/rest/v1/comments", "POST", at, payload.toString(),
             mapOf("Prefer" to "return=minimal"),
         )
-        if (r.code in 200..299) {
-            val key = "$kind:$id"
-            commentsCache[key]?.let { n ->
-                commentsCache[key] = n + 1
-                statsCache[key]?.let { statsCache[key] = it.copy(comments = n + 1) }
-            }
+        if (r.code in 200..299) bumpCommentCount(kind, id)
+        return postError(r)
+    }
+
+    private fun bumpCommentCount(kind: String, id: Int) {
+        val key = "$kind:$id"
+        commentsCache[key]?.let { n ->
+            commentsCache[key] = n + 1
+            statsCache[key]?.let { statsCache[key] = it.copy(comments = n + 1) }
         }
-        return when {
-            r.code in 200..299 -> null
-            r.body.contains("rate limit") || r.body.contains("wait before posting") || r.body.contains("slow down") -> R.string.social_rate_limited
-            r.body.contains("invalid reply") -> R.string.social_reply_gone
-            r.body.contains("invalid title") -> R.string.social_invalid_title
-            r.body.contains("comment must be") -> R.string.social_bad_body
-            else -> R.string.social_post_failed
-        }
+    }
+
+    private fun postError(r: Resp): Int? = when {
+        r.code in 200..299 -> null
+        r.body.contains("rate limit") || r.body.contains("wait before posting") || r.body.contains("slow down") -> R.string.social_rate_limited
+        r.body.contains("invalid reply") -> R.string.social_reply_gone
+        r.body.contains("invalid title") -> R.string.social_invalid_title
+        r.body.contains("comment must be") -> R.string.social_bad_body
+        else -> R.string.social_post_failed
     }
 
     suspend fun updateComment(id: Long, text: String): Int? {
