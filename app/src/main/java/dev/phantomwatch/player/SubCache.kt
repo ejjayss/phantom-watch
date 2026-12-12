@@ -7,6 +7,9 @@ import dev.phantomwatch.core.Http
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.subs.Subtitles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -91,5 +94,5 @@ internal suspend fun List<Sub>.cached(
 ): List<Sub> {
     if (isEmpty()) return this
     val h = mediaHeaders(url, headers, referer)
-    return map { SubCache.local(ctx, it, h) }
+    return coroutineScope { map { sub -> async(Dispatchers.IO) { SubCache.local(ctx, sub, h) } }.awaitAll() }
 }
