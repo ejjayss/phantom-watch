@@ -80,8 +80,7 @@
     "vidora": {
       "enabled": true,
       "mbox": "https://stream.hls.lol/mbox",
-      "referer": "https://vidora.ac/",
-      "subs": "https://rest.opensubtitles.org/search/imdbid-"
+      "referer": "https://vidora.ac/"
     },
     "hianime": {
       "enabled": true,

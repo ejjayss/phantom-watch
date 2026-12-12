@@ -404,40 +404,7 @@ test('allanime answers empty when the crypto chunk cannot be read', async () => 
   assert.ok(asked.some((u) => u.startsWith('https://mkissa.to')));
 });
 
-test('vidora scopes subtitles to the requested episode', async () => {
-  doneCalls.length = 0;
-  const urls = [];
-  await withHttp(
-    (id, json) => {
-      const u = JSON.parse(json).url;
-      urls.push(u);
-      let body = '{}';
-      if (u.includes('/mbox')) body = JSON.stringify({ tracks: [{ quality: '1080p', lang: 'Original', mode: 'original', url: 'https://cdn.example/v1080.mp4' }] });
-      else if (new URL(u).hostname === 'rest.opensubtitles.org') {
-        body = JSON.stringify([
-          { SubLanguageID: 'eng', SubSeason: '1', SubEpisode: '9', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-wrong/file/1' },
-          { SubLanguageID: 'eng', SubSeason: '2', SubEpisode: '5', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-right/file/2' },
-        ]);
-      }
-      window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
-    },
-    async () => {
-      window.__pwRun('vo2', 'vidora', JSON.stringify({
-        kind: 'tv', tmdbId: '1690098', season: '2', episode: '5', title: 'Test', imdb: 'tt42576213',
-        cfg: {
-          mbox: 'https://stream.hls.lol/mbox',
-          referer: 'https://vidora.ac/',
-        },
-      }));
-      await new Promise((r) => setTimeout(r, 20));
-    }
-  );
-  const res = JSON.parse(doneCalls[0].out);
-  assert.ok(urls.some((u) => u.includes('/season-2/episode-5')));
-  assert.deepEqual(res.subs.map((s) => s.url), ['https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-right/file/2']);
-});
-
-test('vidora reads mbox mp4 tracks and binds opensubtitles', async () => {
+test('vidora reads mbox mp4 tracks without leg subs', async () => {
   doneCalls.length = 0;
   await withHttp(
     (id, json) => {
@@ -449,9 +416,6 @@ test('vidora reads mbox mp4 tracks and binds opensubtitles', async () => {
         { quality: '1080p', lang: 'English', mode: 'dub', codec: 'h264', url: 'https://cdn.example/en1080.mp4' },
         { quality: '1080p', lang: 'Spanish (LatAm)', mode: 'dub', codec: 'h264', url: 'https://cdn.example/es1080.mp4' },
       ] });
-      else if (new URL(u).hostname === 'rest.opensubtitles.org') {
-        body = JSON.stringify([{ SubLanguageID: 'eng', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-abc/filead/123.gz' }]);
-      }
       window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
     },
     async () => {
@@ -466,8 +430,8 @@ test('vidora reads mbox mp4 tracks and binds opensubtitles', async () => {
   assert.deepEqual(res.formats.map((f) => f.label), ['vidora-1080p', 'vidora-720p', 'vidora-1080p']);
   assert.deepEqual(res.formats.map((f) => f.height), [1080, 720, 1080]);
   assert.equal(res.formats[2].dub, 'English');
-  assert.equal(res.formats[0].enSubs, true);
-  assert.deepEqual(res.subs.map((s) => s.url), ['https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-abc/file/123']);
+  assert.equal(res.formats[0].enSubs, false);
+  assert.deepEqual(res.subs, []);
 });
 
 test('hianime resolves a movie to its own entry, not the series', async () => {
