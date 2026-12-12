@@ -1,3 +1,5 @@
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
 val compileSdkVersion = project.findProperty("compileSdk")?.toString()?.toIntOrNull() ?: 37
 
 plugins {
@@ -5,6 +7,7 @@ plugins {
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.compose)
     alias(libs.plugins.kotlin.compose)
+    jacoco
 }
 
 kotlin {
@@ -51,4 +54,22 @@ kotlin {
 compose.resources {
     publicResClass = true
     packageOfResClass = "dev.phantomwatch.res"
+}
+
+// KMP library has no unit coverage toggle, so jacoco instruments the host
+// test task directly and this report feeds sonar alongside the app one
+tasks.register<JacocoReport>("jacocoHostTestReport") {
+    dependsOn("testAndroidHostTest")
+    reports {
+        xml.required.set(true)
+        html.required.set(false)
+        csv.required.set(false)
+    }
+    executionData.setFrom(fileTree(layout.buildDirectory) { include("jacoco/testAndroidHostTest.exec") })
+    sourceDirectories.setFrom(files("src/commonMain/kotlin", "src/androidMain/kotlin"))
+    classDirectories.setFrom(
+        fileTree("build/classes/kotlin/android/main") {
+            exclude("**/R.class", "**/R\$*.class", "**/BuildConfig.class")
+        },
+    )
 }

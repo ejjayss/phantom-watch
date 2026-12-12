@@ -19,3 +19,19 @@ sonar {
         property("sonar.coverage.exclusions", "**/*Test*.java,**/*Test*.kt,**/test/**,**/androidTest/**")
     }
 }
+
+subprojects {
+    apply(plugin = "org.sonarqube")
+    val reportPath = when (name) {
+        "app" -> layout.buildDirectory.file("reports/coverage/test/debug/report.xml").get().asFile.absolutePath
+        "shared" -> layout.buildDirectory.file("reports/jacoco/jacocoHostTestReport/jacocoHostTestReport.xml").get().asFile.absolutePath
+        else -> null
+    }
+    if (reportPath != null) {
+        extensions.configure<org.sonarqube.gradle.SonarExtension> {
+            properties {
+                property("sonar.coverage.jacoco.xmlReportPaths", reportPath)
+            }
+        }
+    }
+}
