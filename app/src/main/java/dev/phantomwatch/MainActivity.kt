@@ -16,10 +16,12 @@ import dev.phantomwatch.agent.PlayRequest
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Push
 import dev.phantomwatch.core.PushOpen
+import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.UpdateNotice
 import dev.phantomwatch.player.PhantomDownload
 import dev.phantomwatch.player.Pip
+import dev.phantomwatch.provider.JsProviders
 import dev.phantomwatch.player.Playback
 import dev.phantomwatch.ui.PhantomTypography
 
@@ -97,6 +99,10 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         PhantomDownload.resume(this)
         Push.refreshRegistration()
+        Thread {
+            RemoteConfig.refresh(this)
+            JsProviders.resetScriptIfStale()
+        }.start()
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

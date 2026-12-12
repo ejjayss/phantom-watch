@@ -34,6 +34,9 @@ class PhantomApp : Application() {
         TrailerBridge.init(this)
         Social.init(this)
         // the signed config carries the provider legs, so a stale one means dead sources
-        Thread { RemoteConfig.refresh(this) }.start()
+        Thread {
+            RemoteConfig.refresh(this)
+            JsProviders.resetScriptIfStale()
+        }.start()
     }
 }

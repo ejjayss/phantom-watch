@@ -1,6 +1,7 @@
 // contract: __pwRun(id, leg, argsJson); window.pw = { http, done, fail, log }
 // resolve(ctx) -> { formats: [{url,isHls,label,height,english,referer,headers?,enSubs}], subs: [{label,url,src}] }
 // a leg that cannot serve the title returns { formats: [], subs: [], skipped: true }
+// OTA script swaps in on resume, the host rebuilds this realm when it changes
 (function () {
 
   var pending = new Map();
