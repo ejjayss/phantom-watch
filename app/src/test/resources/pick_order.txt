@@ -14,13 +14,13 @@ u-unknown|rock-Atlas|0|false|false|false
 order
 u-1080-both
 u-1080-en
+u-fake-2160-auto
 u-720-both
 u-real-800
 u-2160
 u-1080
 u-720
 u-1080-nonen
-u-fake-2160-auto
 u-1080-auto
 u-unknown
 u-480

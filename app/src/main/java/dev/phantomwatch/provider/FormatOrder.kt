@@ -7,7 +7,7 @@ internal object FormatOrder {
         compareByDescending<VideoFormat> { if (it.height < 0) 0 else 1 }
             .thenByDescending { if (it.dub == null) 1 else 0 }
             .thenByDescending { if (it.height > 0) 1 else 0 }
-            .thenByDescending { if (it.enSubs && it.height >= 1080 && !it.label.endsWith("-auto")) 1 else 0 }
+            .thenByDescending { if (it.enSubs && it.height >= 1080) 1 else 0 }
             .thenByDescending { if (it.label.endsWith("-auto")) 0 else 1 }
             .thenByDescending { if (it.enSubs) 1 else 0 }
             .thenByDescending { if (it.enSubs && it.enAudio) 1 else 0 }

@@ -316,13 +316,15 @@ object Providers {
     fun dubsOf(formats: List<VideoFormat>, base: VideoFormat, baseSubs: List<Sub>, baseName: String = "Sub"): List<Dub> {
         val dubs = formats.mapNotNull { f -> f.dub?.let { "$it · ${providerName(f)}" to f } }
             .sortedByDescending { if (it.second.label.endsWith("-auto")) 1 else 0 }
-            .distinctBy { it.first }
+            // one row per language: the menu shows only the language, so
+            // per-provider copies would render as identical duplicates
+            .distinctBy { it.second.dub }
             .map { (label, f) -> Dub(label, f.url, f.isHls, f.referer, f.headers, f.subs, f.enSubs) }
         if (dubs.isEmpty()) return emptyList()
         // dub only cut already listed, base entry is same url another name
         if (base.dub != null) return dubs
         val back = Dub("$baseName · ${providerName(base)}", base.url, base.isHls, base.referer, base.headers, baseSubs, base.enSubs, base = true)
-        return listOf(back) + dubs
+        return listOf(back) + dubs.filterNot { it.label.substringBefore(" ·") == baseName }
     }
 
     // sub belongs to the leg that served it, another leg's file is timed to another cut

@@ -9,7 +9,7 @@
     return { formats: [], subs: [], skipped: true };
   }
 
-  // pick order: real height, sub over dub, known height, 1080p with en subs on fixed rung,
+  // pick order: real height, sub over dub, known height, 1080p or higher with en subs,
   // fixed rung over auto, en subs, subs with verified english audio, english, height
   // auto height is ladder ceiling not what it serves, 0 height once won and sat dead
   // 268p auto while its own 1080p rung served 804
@@ -20,7 +20,7 @@
       h < 0 ? 0 : 1,
       f.dub ? 0 : 1,
       h > 0 ? 1 : 0,
-      (f.enSubs && h >= 1080 && !auto) ? 1 : 0,
+      (f.enSubs && h >= 1080) ? 1 : 0,
       auto ? 0 : 1,
       f.enSubs ? 1 : 0,
       (f.enSubs && f.enAudio) ? 1 : 0,
