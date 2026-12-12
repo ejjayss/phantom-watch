@@ -3,6 +3,9 @@
 -- function (notify-push) claims and sends them; pg_cron re-posts anything
 -- left unsent so a dropped webhook never loses a notification.
 
+create extension if not exists pg_cron;
+create extension if not exists pg_net;
+
 alter table public.profiles
   add column if not exists handle text,
   add column if not exists notify_replies boolean not null default true,
@@ -120,12 +123,14 @@ begin
   end if;
 
   for h in select distinct m[1] from regexp_matches(new.body, '@([A-Za-z0-9_]+)', 'g') as m loop
-    if h = actor_handle then
-      continue;
-    end if;
-    select user_id into recip from public.profiles where display_name = h limit 1;
+    select user_id into recip from public.profiles where handle = h limit 1;
     if recip is null then
-      select user_id into recip from public.profiles where handle = h limit 1;
+      select user_id into recip from public.profiles where display_name = h limit 1;
+      if recip is not null and exists (
+        select 1 from public.profiles where display_name = h and user_id <> recip
+      ) then
+        recip := null;
+      end if;
     end if;
     if recip is null or recip = new.user_id or recip = any (notified) then
       continue;
@@ -193,6 +198,9 @@ begin
     );
   end loop;
 end $$;
+
+revoke all on function public.notify_sweep() from public, anon, authenticated;
+revoke all on function public.notify_dispatch() from public, anon, authenticated;
 
 do $$
 begin

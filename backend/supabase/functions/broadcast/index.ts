@@ -190,11 +190,12 @@ Deno.serve(async (req: Request) => {
     );
     if (!send.ok) {
       const errText = await send.text().catch(() => "");
-      return json(502, { error: "fcm", detail: errText.slice(0, 200), announcement_id: announcementId });
+      console.error("broadcast fcm", errText.slice(0, 200));
+      return json(502, { error: "fcm", announcement_id: announcementId });
     }
     return json(200, { ok: true, announcement_id: announcementId });
   } catch (e) {
     console.error("broadcast", e);
-    return json(500, { error: String(e).slice(0, 200) });
+    return json(500, { error: "internal" });
   }
 });
