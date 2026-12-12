@@ -140,7 +140,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-// long enough to swallow double tap burst, short enough single tap feels direct
 private const val SEEK_SETTLE_MS = 250L
 // 30s lead so instant tap on pill still hits warm cache
 private const val PREFETCH_LEAD_MS = 30_000L
@@ -161,6 +160,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
             activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
+    val streamSeen = ResolvingOrientationGuard(token, activity)
     val meta = remember(title, media, season, episode) {
         MediaMetadata.Builder()
             .setTitle(title)
@@ -828,7 +828,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
         else if (fullscreen) toggleFullscreen()
         else onBack()
     }
-    DisposableEffect(stream.url) {
+    DisposableEffect(stream.url) { streamSeen.value = true
         onDispose {
             if (PlayerUi.token == token) {
                 activity?.requestedOrientation = baseOrientation

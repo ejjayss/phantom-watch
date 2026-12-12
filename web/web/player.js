@@ -568,7 +568,7 @@
       var end = subTime((span[1] || '').trim().split(/\s+/)[0]);
       if (start < 0 || end <= start) continue;
       var body = lines.slice(at + 1).join('\n').replace(/<[^>]*>/g, '')
-        .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+        .replace(/&nbsp;|&lt;|&gt;|&amp;/g, function (m) { return m === '&nbsp;' ? ' ' : m === '&lt;' ? '<' : m === '&gt;' ? '>' : '&'; });
       if (body.trim()) out.push({ s: start, e: end, t: body });
     }
     return out.sort(function (a, b) { return a.s - b.s; });

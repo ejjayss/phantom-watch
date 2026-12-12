@@ -75,7 +75,7 @@ object Providers {
         else -> 12L
     }
 
-    private suspend fun collectLegs(names: List<String>, ch: Channel<LegResult>, t0: Long): List<LegResult> {
+    private suspend fun collectLegs(names: List<String>, ch: Channel<LegResult>): List<LegResult> {
         val completed = mutableListOf<LegResult>()
         var hasTopTier = false
         var topTierAt = 0L
@@ -86,7 +86,7 @@ object Providers {
             val timeoutMs = if (hasTopTier) {
                 if (animePending) {
                     // hianime dub scrape lands late, give it the longer budget
-                    val remaining = 6_500L - (System.currentTimeMillis() - t0)
+                    val remaining = (topTierAt + 6_500L) - System.currentTimeMillis()
                     remaining.coerceAtLeast(0L)
                 } else {
                     val elapsed = System.currentTimeMillis() - topTierAt
@@ -116,6 +116,7 @@ object Providers {
                     val t0 = System.currentTimeMillis()
                     val imdb = async { Tmdb.imdbOf(tmdbId, kind, RemoteConfig.tmdbKey()) }
                     val order = listOf("hianime", "allanime", "paradise", "rock", "vix", "zee", "vap", "vidlink")
+                    val imdbLegs = setOf("vap", "vidora")
                     val names = order + RemoteConfig.providerNames().filter { it !in order }
                     val ch = Channel<LegResult>(Channel.UNLIMITED)
                     val jobs = names.map { name ->
@@ -125,7 +126,7 @@ object Providers {
                                 ch.send(LegResult(name, emptyList(), emptyList(), true, 0))
                                 return@launch
                             }
-                            val imdbArg = if (name == "vap") imdb.await() else null
+                            val imdbArg = if (name in imdbLegs) imdb.await() else null
                             val args = jsArgs(name, tmdbId, kind, season, episode, title, imdbArg)
                             val js = JsProviders.resolve(name, args, legBudget(name))
                             if (js == null) AppLog.d("leg $name no js result")
@@ -145,7 +146,7 @@ object Providers {
                             )
                         }
                     }
-                    val results = collectLegs(names, ch, t0).also { jobs.forEach { j -> j.cancel() } }
+                    val results = collectLegs(names, ch).also { jobs.forEach { j -> j.cancel() } }
                     AppLog.d(
                         "direct legs " + results.joinToString(" ") { "${it.name}=${it.formats.size}" } +
                             " @${System.currentTimeMillis() - t0}ms",

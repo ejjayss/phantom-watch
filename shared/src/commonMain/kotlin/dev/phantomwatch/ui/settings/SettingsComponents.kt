@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -59,7 +62,6 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.res.*
 import dev.phantomwatch.ui.Badge
@@ -81,44 +83,91 @@ internal fun SettingsSectionLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun SettingsAvatar(picture: String?, size: Dp) {
+internal fun SettingsAvatar(
+    size: Dp,
+    anonymous: Boolean = false,
+    avatar: ImageBitmap? = null,
+    onEdit: (() -> Unit)? = null,
+) {
     Box(
-        Modifier.size(size)
-            .clip(CircleShape)
-            .background(SettingsTile)
-            .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+        Modifier.size(size).clickable(
+            enabled = onEdit != null,
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = { onEdit?.invoke() },
+        ),
         contentAlignment = Alignment.Center,
     ) {
-        if (picture != null) {
-            AsyncImage(
-                model = picture,
+        if (avatar != null) {
+            Image(
+                avatar, contentDescription = null, contentScale = ContentScale.Fit,
+                modifier = Modifier.size(size),
+            )
+        } else if (anonymous) {
+            Image(
+                painter = painterResource(Res.drawable.anonymous_avatar),
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(size),
             )
         } else {
-            Image(
-                painter = painterResource(Res.drawable.guest_avatar),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
-            )
+            Box(
+                Modifier.size(size)
+                    .clip(CircleShape)
+                    .background(SettingsTile)
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(Res.drawable.guest_avatar),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
         }
     }
 }
 
 @Composable
-internal fun SettingsAccountHeader(name: String, subtitle: String?, picture: String?) {
+internal fun SettingsAccountHeader(
+    name: String,
+    subtitle: String?,
+    anonymous: Boolean = false,
+    avatar: ImageBitmap? = null,
+    onEditAvatar: (() -> Unit)? = null,
+) {
+    val nameClick = if (onEditAvatar != null) Modifier.clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = { onEditAvatar?.invoke() },
+    ) else Modifier
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SettingsAvatar(picture, 76.dp)
+        SettingsAvatar(76.dp, anonymous, avatar, onEditAvatar)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(
-                name,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = SettingsText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = SettingsText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).then(nameClick),
+                )
+                onEditAvatar?.let { edit ->
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_pen),
+                        contentDescription = stringResource(Res.string.you_edit_avatar),
+                        tint = SettingsText2,
+                        modifier = Modifier.size(16.dp).clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = edit,
+                        ),
+                    )
+                }
+            }
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -138,17 +187,42 @@ internal fun SettingsProfile(
     name: String,
     subtitle: String? = null,
     compact: Boolean = false,
-    picture: String? = null,
+    anonymous: Boolean = false,
+    avatar: ImageBitmap? = null,
+    onEditAvatar: (() -> Unit)? = null,
 ) {
-    val avatar = if (compact) 44.dp else 96.dp
+    val avatarSize = if (compact) 44.dp else 96.dp
+    val nameClick = if (onEditAvatar != null) Modifier.clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        onClick = { onEditAvatar?.invoke() },
+    ) else Modifier
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        SettingsAvatar(picture, avatar)
+        SettingsAvatar(avatarSize, anonymous, avatar, onEditAvatar)
         Spacer(Modifier.height(if (compact) 8.dp else 16.dp))
-        Text(
-            name,
-            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-            color = SettingsText,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                name,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                color = SettingsText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = nameClick,
+            )
+            onEditAvatar?.let { edit ->
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    painter = painterResource(Res.drawable.ic_pen),
+                    contentDescription = stringResource(Res.string.you_edit_avatar),
+                    tint = SettingsText2,
+                    modifier = Modifier.size(16.dp).clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = edit,
+                    ),
+                )
+            }
+        }
         if (subtitle != null) {
             Spacer(Modifier.height(3.dp))
             Text(
@@ -484,27 +558,6 @@ internal fun BadgeDot() {
 }
 
 @Composable
-internal fun SettingsDangerRow(icon: DrawableResource, title: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = SettingsError,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(16.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, color = SettingsError)
-    }
-}
-
-@Composable
 internal fun SettingsChevron(modifier: Modifier = Modifier) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Icon(
@@ -513,6 +566,37 @@ internal fun SettingsChevron(modifier: Modifier = Modifier) {
         tint = SettingsText3,
         modifier = modifier.size(18.dp).scale(scaleX = if (rtl) -1f else 1f, scaleY = 1f),
     )
+}
+
+@Composable
+internal fun SignInButton(busy: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clip(CircleShape)
+            .background(SettingsSurface)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (busy) {
+            CircularProgressIndicator(color = SettingsAccent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+        } else {
+            Image(
+                painterResource(Res.drawable.ic_google_g),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                stringResource(Res.string.you_sign_in_google),
+                color = SettingsText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
 }
 
 @Composable

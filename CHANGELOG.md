@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- social: title reactions replace likes, comment count sits beside player icon.
+- social: one avatar across the profile and the comments, and a pick made offline is
+  pushed on the next launch instead of being dropped by the server copy.
+- social: the comments sheet has a count header, a like count per comment and your
+  avatar in the composer.
 - player: a hung stream gives up instead of spinning. 15s with no first frame drops
   the resume offset, and a host that stops answering is banned for five minutes.
 - player: a stalled segment retries its socket every 10s and streams through okhttp,
@@ -22,6 +27,13 @@
   locked; the activity handles rotation.
 - player: swipe brightness survives an episode change and clears when leaving the
   player. Pill controls and the player title are larger.
+- player: 4k hdr no longer dims the theme and subtitles. surfaceflinger was taking the
+  video's headroom out of every sdr layer (18.55 nits of white, dimmingRatio
+  0.130132), so `player/Headroom.kt` holds the player window at headroom 1 while it
+  is open, and the video surface too unless the panel reports hdr types and playback
+  is fullscreen.
+- clips: a 4k vp9 trailer that loses the race for a decoder instance drops to 1080p
+  and retries once, so the tile plays instead of holding a poster.
 - subs: a rung with no captions gets none. Subs never cross legs, and a dub keeps its
   own cut's file.
 - subs: an embedded English track skips the OpenSubtitles fetch, and an undetermined
@@ -47,6 +59,8 @@
 - detail: air dates read relative to now, falling back to the raw ISO on bad input.
 - library: animated phantom on the empty state.
 - settings: Google-style sign-in pill and a guest avatar.
+- settings: the profile screen edits the full name, the picked avatar is stored on the
+  account and logout moved off the settings list.
 - community: authors can delete their own comments and only moderators hide them.
   The three-report auto flag is gone.
 - update: a GitHub release installs in app, with the signer and version pinned. The

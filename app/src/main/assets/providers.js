@@ -136,6 +136,20 @@
     });
   }
 
+  // sandbox only: the host runs this isolated, never in this realm
+  function execRemote(code) {
+    return new Promise(function (resolve) {
+      if (!pw || typeof pw.exec !== 'function') { resolve(null); return; }
+      var id = 'x' + (++seq);
+      var timer = setTimeout(function () { pending.delete(id); resolve(null); }, 10000);
+      pending.set(id, {
+        resolve: function (v) { clearTimeout(timer); resolve(v); },
+        reject: function () { clearTimeout(timer); resolve(null); },
+      });
+      try { pw.exec(id, String(code)); } catch (e) { clearTimeout(timer); pending.delete(id); resolve(null); }
+    });
+  }
+
   function absUrl(rel, base) {
     try { return new URL(rel, base).toString(); } catch (e) { return rel; }
   }
@@ -286,7 +300,8 @@
     if (ctx.imdb) return String(ctx.imdb).replace(/^tt/, '');
     if (!ctx.tmdbKey) return '';
     var base = ctx.tmdbBase || 'https://api.themoviedb.org/3';
-    var body = await get(base + '/' + (ctx.kind === 'movie' ? 'movie' : 'tv') + '/' + ctx.tmdbId + '?api_key=' + encodeURIComponent(ctx.tmdbKey), '', 8);
+    var path = (ctx.kind === 'movie' ? 'movie' : 'tv') + '/' + ctx.tmdbId + (ctx.kind === 'movie' ? '' : '/external_ids');
+    var body = await get(base + '/' + path + '?api_key=' + encodeURIComponent(ctx.tmdbKey), '', 8);
     try { return ((JSON.parse(body).imdb_id || '').match(/\d+/) || [''])[0]; } catch (e) { return ''; }
   }
 
@@ -590,15 +605,14 @@
     var title = '', fullTitle = '', isAnim = false;
     try {
       var o = JSON.parse(meta);
-      fullTitle = o.name || o.title || '';
-      title = fullTitle.split(':')[0].trim();
+      fullTitle = o.name || o.title || ''; title = ctx.kind === 'movie' ? fullTitle : fullTitle.split(':')[0].trim();
       var genres = o.genres || [];
       for (var gi = 0; gi < genres.length; gi++) if (genres[gi].id === 16) { isAnim = true; break; }
     } catch (e) {}
     if (!isAnim) return skipped();
     if (!title) return empty();
     var gql = JSON.stringify({
-      query: 'query($s:String){Page(page:1,perPage:5){media(search:$s,type:ANIME,sort:[POPULARITY_DESC]){idMal episodes title{romaji english native} synonyms relations{edges{relationType node{idMal episodes}}}}}}',
+      query: 'query($s:String){Page(page:1,perPage:5){media(search:$s,type:ANIME,sort:[POPULARITY_DESC]){idMal format episodes title{romaji english native} synonyms relations{edges{relationType node{idMal episodes}}}}}}',
       variables: { s: title },
     });
     var resp = await postJson('https://graphql.anilist.co', 'https://anilist.co/', gql, 8);
@@ -607,6 +621,7 @@
     for (var mi = 0; mi < list.length; mi++) {
       var it = list[mi];
       if (!it || !it.idMal) continue;
+      if (ctx.kind === 'movie' && it.format === 'TV') continue;
       var cands = [it.title && it.title.romaji, it.title && it.title.english, it.title && it.title.native]
         .concat(it.synonyms || []).filter(Boolean).map(normTitle);
       if (cands.indexOf(want) >= 0 || cands.indexOf(wantFull) >= 0) { M = it; break; }
@@ -821,8 +836,12 @@
     return { formats: formats, subs: subs };
   }
 
-  function unpackJs(packed) {
-    return eval('(' + packed.replace(/^eval\(/, '').replace(/\)\s*$/, '') + ')');
+  async function unpackJs(packed) {
+    var inner = String(packed).trim().replace(/^eval\(/, '');
+    if (inner.endsWith(';')) inner = inner.slice(0, -1).trimEnd();
+    if (inner.endsWith(')')) inner = inner.slice(0, -1);
+    var r = await execRemote('(' + inner + ')');
+    return r && typeof r.result === 'string' ? r.result : null;
   }
 
   function daySlug(iso) {
@@ -977,7 +996,8 @@
     if (at < 0) return empty();
     var end = player.indexOf('</script>', at);
     var src = '';
-    try { src = unpackJs(player.slice(at, end < 0 ? undefined : end).trim()); } catch (e) { return empty(); }
+    src = await unpackJs(player.slice(at, end < 0 ? undefined : end).trim());
+    if (src === null) return empty();
     var fm = /"file":"([^"]+)"/.exec(src);
     if (!fm) return empty();
     var bs = String.fromCharCode(92);
@@ -1259,9 +1279,9 @@
     var end = aaBlock(text, text.indexOf('{', m.index));
     return end === -1 ? null : text.slice(m.index, end);
   }
-  // mask is a table of decoded strings next to the config literal, eval the
-  // table and its init then read the values back out
-  function aaFragmentCfg(chunk) {
+  // mask is a table of decoded strings next to the config literal, run the
+  // table and its init in the sandbox then read the values back out
+  async function aaFragmentCfg(chunk) {
     var re = /\bsaltMul\s*:/g, m;
     while ((m = re.exec(chunk)) !== null) {
       var at = chunk.lastIndexOf('const ', m.index);
@@ -1319,7 +1339,9 @@
       var code = table + '\n' + init + '\n' + keep.join('\n') +
         '\nreturn { buildId: (' + build.expression + '), maskParts: (' + parts.expression + '), params: (' + params.expression + ') };';
       var out;
-      try { out = new Function(code)(); } catch (e) { continue; }
+      var ran = await execRemote('JSON.stringify((function(){' + code + '})())');
+      if (!ran || typeof ran.result !== 'string') continue;
+      try { out = JSON.parse(ran.result); } catch (e) { continue; }
       if (!out || !out.buildId || !out.maskParts || out.maskParts.length < 4) continue;
       var p = out.params || {};
       if (!isFinite(Number(p.saltMul)) || !isFinite(Number(p.saltAdd))) continue;
@@ -1358,7 +1380,7 @@
         var text = bodies[j];
         if (!text || !/client-crypto|x-aa-boot|aaReq|partB/.test(text)) continue;
         var cfg = null;
-        try { cfg = aaFragmentCfg(text); } catch (e) {}
+        try { cfg = await aaFragmentCfg(text); } catch (e) {}
         if (!cfg) continue;
         aaCache.cfg = cfg;
         aaCache.cfgAt = Date.now();
@@ -1513,10 +1535,10 @@
     var kind = ctx.kind === 'movie' ? 'movie' : 'tv';
     var meta = await get(base + '/' + kind + '/' + ctx.tmdbId + '?api_key=' + ctx.tmdbKey, 'https://www.themoviedb.org/', 10);
     if (meta === null) return empty();
-    var title = '', anim = false;
+    var title = '', fullTitle = '', anim = false;
     try {
       var o = JSON.parse(meta);
-      title = (o.name || o.title || '').split(':')[0].trim();
+      fullTitle = o.name || o.title || ''; title = ctx.kind === 'movie' ? fullTitle : fullTitle.split(':')[0].trim();
       var genres = o.genres || [];
       for (var gi = 0; gi < genres.length; gi++) if (genres[gi].id === 16) { anim = true; break; }
     } catch (e) {}
@@ -1569,9 +1591,11 @@
     // vidora has no own caption api, its player pulls opensubtitles by imdb id
     var imdb = await imdbDigits(ctx), subs = [];
     if (imdb) {
-      var search = await get((cfg.subs || 'https://rest.opensubtitles.org/search/imdbid-') + imdb, referer, 10);
+      var subUrl = (cfg.subs || 'https://rest.opensubtitles.org/search/imdbid-') + imdb + (ctx.season && ctx.episode ? '/season-' + ctx.season + '/episode-' + ctx.episode : '');
+      var search = await get(subUrl, referer, 10);
       if (search !== null) try { JSON.parse(search).forEach(function (s) {
         if (!/^eng$/i.test(s.SubLanguageID || '')) return;
+        if (ctx.season && ctx.episode && s.SubSeason && s.SubEpisode && (String(s.SubSeason) !== String(ctx.season) || String(s.SubEpisode) !== String(ctx.episode))) return;
         var m = /\/vrf-([^/]+)\/file\/(\d+)/.exec(s.SubDownloadLink || ''); if (!m) return;
         var u = 'https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-' + m[1] + '/file/' + m[2];
         if (!subs.some(function (x) { return x.url === u; })) subs.push({ label: 'English', url: u, src: 'vidora', direct: true });
@@ -1591,7 +1615,7 @@
   try {
     pw.log('subtle=' + !!(window.crypto && window.crypto.subtle) + ' secure=' + window.isSecureContext);
   } catch (e) {}
-  window.__pwBridge = { httpDone: bridgeDone, httpFail: bridgeFail, voeDone: bridgeDone };
+  window.__pwBridge = { httpDone: bridgeDone, httpFail: bridgeFail, voeDone: bridgeDone, execDone: bridgeDone };
   window.__pwRank = pwRank;
   window.__pwSkip = pwSkip;
   window.__pwPipeline = pwPipeline;
