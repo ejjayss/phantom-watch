@@ -125,6 +125,15 @@ class PlayerMediaTest {
     }
 
     @Test
+    fun formatFlagTrustsSdhStyleLabels() {
+        val lightSubs = listOf(Sub("US - AMZN", "https://cdn/en.vtt", "light"), Sub("SDH", "https://cdn/sdh.vtt", "light"))
+        assertFalse(hasReliableEnSubs(lightSubs))
+        assertTrue(reliableSubs(true, lightSubs))
+        assertFalse(reliableSubs(false, lightSubs))
+        assertFalse(reliableSubs(true, emptyList()))
+    }
+
+    @Test
     fun loadControlConfiguresBufferDurations() {
         val lc = loadControl(90_000)
         // -10s double tap must land inside retained window or it fetches from CDN again

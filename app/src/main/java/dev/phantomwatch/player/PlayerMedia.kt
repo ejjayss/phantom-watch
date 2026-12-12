@@ -101,6 +101,10 @@ internal fun hasEnglishSubs(subs: List<Sub>): Boolean = subs.any { looksEnglish(
 internal fun hasReliableEnSubs(subs: List<Sub>): Boolean =
     subs.any { looksEnglish(it.label) && it.src != "love" }
 
+// the format en subs flag is the leg manifest call, labels alone miss sdh style names
+internal fun reliableSubs(enSubs: Boolean, subs: List<Sub>): Boolean =
+    (enSubs && subs.isNotEmpty()) || hasReliableEnSubs(subs)
+
 internal fun <B : TrackSelectionParameters.Builder> B.textTrack(disabled: Boolean): B =
     apply { setTrackTypeDisabled(C.TRACK_TYPE_TEXT, disabled) }
 
