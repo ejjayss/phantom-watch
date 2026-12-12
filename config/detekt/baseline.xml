@@ -16,7 +16,7 @@
     <ID>CyclomaticComplexMethod:AppRoot.kt$@Composable internal fun AppRoot()</ID>
     <ID>CyclomaticComplexMethod:ClipsScreen.kt$@Composable fun ClipsScreen( titles: List&lt;Title&gt;, onOpen: (Title) -&gt; Unit, paused: Boolean = false, modifier: Modifier = Modifier, onCommentsOpenChange: (Boolean) -&gt; Unit = {}, )</ID>
     <ID>CyclomaticComplexMethod:ClipsScreen.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun ClipPage( clip: Clip, stage: ClipStage, paused: Boolean, tabClear: Dp, commentsOpen: Boolean, sheetDrag: SheetDragBridge, onOpen: (Title) -&gt; Unit, onComments: (Title) -&gt; Unit, onDismissComments: () -&gt; Unit, targetCommentId: Long = 0L, )</ID>
-    <ID>CyclomaticComplexMethod:CommentsSheet.kt$@Composable internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:CommentsSheet.kt$@Composable internal fun CommentsSheet( media: Title, scrim: Boolean = true, hostDriven: Boolean = false, topInset: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -&gt; Unit, )</ID>
     <ID>CyclomaticComplexMethod:DeepgramLive.kt$DeepgramLive.Companion$internal fun languageOf(tag: String?): String</ID>
     <ID>CyclomaticComplexMethod:DetailAmbient.kt$@Composable internal fun DetailAmbient( surface: TextureView?, fallback: Color, audio: TrailerAudio, card: Rect, modifier: Modifier = Modifier, )</ID>
     <ID>CyclomaticComplexMethod:LiveSubs.kt$LiveSubs$private fun overlay()</ID>
@@ -53,7 +53,7 @@
     <ID>LongMethod:AppRoot.kt$@Composable internal fun AppRoot()</ID>
     <ID>LongMethod:ClipsScreen.kt$@Composable fun ClipsScreen( titles: List&lt;Title&gt;, onOpen: (Title) -&gt; Unit, paused: Boolean = false, modifier: Modifier = Modifier, onCommentsOpenChange: (Boolean) -&gt; Unit = {}, )</ID>
     <ID>LongMethod:ClipsScreen.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun ClipPage( clip: Clip, stage: ClipStage, paused: Boolean, tabClear: Dp, commentsOpen: Boolean, sheetDrag: SheetDragBridge, onOpen: (Title) -&gt; Unit, onComments: (Title) -&gt; Unit, onDismissComments: () -&gt; Unit, targetCommentId: Long = 0L, )</ID>
-    <ID>LongMethod:CommentsSheet.kt$@Composable internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -&gt; Unit)</ID>
+    <ID>LongMethod:CommentsSheet.kt$@Composable internal fun CommentsSheet( media: Title, scrim: Boolean = true, hostDriven: Boolean = false, topInset: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongMethod:DetailAmbient.kt$@Composable internal fun DetailAmbient( surface: TextureView?, fallback: Color, audio: TrailerAudio, card: Rect, modifier: Modifier = Modifier, )</ID>
     <ID>LongMethod:MkvSubs.kt$MkvSubs$fun extract(path: String): List&lt;Track&gt;</ID>
     <ID>LongMethod:MkvSubs.kt$MkvSubs$private fun readBlock( f: java.io.RandomAccessFile, pos: Long, end: Long, clusterTc: Long, scale: Long, dur: Long, codecs: Map&lt;Long, String&gt;, bufs: MutableMap&lt;Long, MutableList&lt;Raw&gt;&gt;, )</ID>
@@ -79,6 +79,7 @@
     <ID>LongMethod:UpdateInstallActivity.kt$@Composable private fun UpdateProgress(progress: Float, ready: Boolean, installing: Boolean, selfUpdate: Boolean, onInstall: () -&gt; Unit)</ID>
     <ID>LongParameterList:ClipsScreen.kt$( clip: Clip, stage: ClipStage, paused: Boolean, frame: ClipFrame, progress: Boolean, controls: Boolean, shift: () -&gt; Dp, scale: () -&gt; Float, )</ID>
     <ID>LongParameterList:ClipsScreen.kt$( clip: Clip, stage: ClipStage, paused: Boolean, tabClear: Dp, commentsOpen: Boolean, sheetDrag: SheetDragBridge, onOpen: (Title) -&gt; Unit, onComments: (Title) -&gt; Unit, onDismissComments: () -&gt; Unit, targetCommentId: Long = 0L, )</ID>
+    <ID>LongParameterList:CommentsSheet.kt$( media: Title, scrim: Boolean = true, hostDriven: Boolean = false, topInset: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -&gt; Unit, )</ID>
     <ID>LongParameterList:Downloads.kt$Downloads$( ctx: Context, id: String, season: String, episode: String, positionMs: Long, durationMs: Long, )</ID>
     <ID>LongParameterList:Downloads.kt$Downloads$( ctx: Context, id: String, title: String, poster: String?, season: Int, episode: Int, uri: String, )</ID>
     <ID>LongParameterList:LiveSubs.kt$LiveSubs$( context: Context, player: ExoPlayer, stream: Stream, scope: CoroutineScope, season: String, episode: String, )</ID>
@@ -122,7 +123,7 @@
     <ID>MaxLineLength:ProvidersTest.kt$ProvidersTest$"""{"url":"https://a/d.m3u8","label":"hianime-dub-auto","dub":"English","subs":[{"label":"English","url":"$shared","src":"hianime"}]}"""</ID>
     <ID>MaxLineLength:ProvidersTest.kt$ProvidersTest$"""{"url":"https://a/x.m3u8","isHls":true,"label":"vix-auto","height":1080,"english":true,"referer":"https://vixsrc.to/","enSubs":true,"enAudio":false}"""</ID>
     <ID>MaxLineLength:SourcesScreen.kt$title = if (season.isNotEmpty() &amp;&amp; episode.isNotEmpty()) stringResource(R.string.title_season_episode, title.title, season, episode) else title.title</ID>
-    <ID>NestedBlockDepth:CommentsSheet.kt$@Composable internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -&gt; Unit)</ID>
+    <ID>NestedBlockDepth:CommentsSheet.kt$@Composable internal fun CommentsSheet( media: Title, scrim: Boolean = true, hostDriven: Boolean = false, topInset: Boolean = false, targetCommentId: Long = 0L, onDismiss: () -&gt; Unit, )</ID>
     <ID>NestedBlockDepth:LiveSubs.kt$LiveSubs$private suspend fun stream()</ID>
     <ID>NestedBlockDepth:MkvSubs.kt$MkvSubs$fun extract(path: String): List&lt;Track&gt;</ID>
     <ID>NestedBlockDepth:MkvSubs.kt$MkvSubs$private fun readBlock( f: java.io.RandomAccessFile, pos: Long, end: Long, clusterTc: Long, scale: Long, dur: Long, codecs: Map&lt;Long, String&gt;, bufs: MutableMap&lt;Long, MutableList&lt;Raw&gt;&gt;, )</ID>
