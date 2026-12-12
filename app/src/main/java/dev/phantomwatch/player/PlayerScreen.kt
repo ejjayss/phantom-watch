@@ -538,7 +538,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
                             AppLog.d("player relink none")
                             return@launch
                         }
-                        live = fresh.copy(dubs = live.dubs)
+                        live = fresh.copy(subs = fresh.subs.cached(context, fresh.url, fresh.headers, fresh.referer), dubs = live.dubs)
                         AppLog.d("player relink hls=${fresh.isHls} enSubs=${fresh.enSubs} subs=${fresh.subs.size} at ${errPos / 1000}s")
                         attach(errPos)
                     }
