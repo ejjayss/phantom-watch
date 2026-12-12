@@ -70,8 +70,11 @@ object PushArt {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0) return@runCatching null
+        // cap longest side and total pixels, not just both-sides-large: a thin
+        // 60000x1000 image would otherwise decode at full size (~240 MB)
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
+        while (sample < 1024 && (bounds.outWidth / sample > maxDim * 4 || bounds.outHeight / sample > maxDim * 4 ||
+                (bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > 4_000_000L)) {
             sample *= 2
         }
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }

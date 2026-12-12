@@ -383,6 +383,10 @@ internal object Social {
             )
         }
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
+        // a fresh fetch knows the real total, so the cached count refreshed here
+        // instead of staying stale on player and clips until restart
+        commentsCache["$kind:$id"] = total
+        statsCache["$kind:$id"]?.let { statsCache["$kind:$id"] = it.copy(comments = total) }
         return Page(items, total)
     }
 

@@ -49,7 +49,7 @@ data class SettingsData(
     val openCategory: String? = null,
     val phantomInstalled: Boolean = false,
     val unreadNotifications: Int = 0,
-    val onOpenNotifications: () -> Unit = {},
+    val onOpenNotifications: (() -> Unit)? = null,
     val developerTools: Boolean = false,
     val onOpenCategory: (String) -> Unit = {},
     val onValue: (String, Int) -> Unit,
