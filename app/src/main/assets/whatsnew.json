@@ -1,0 +1,15 @@
+{
+  "entries": [
+    {
+      "version": "Dec 10, 2026",
+      "title": "Comments and reactions, fully implemented",
+      "highlight": true,
+      "body": "The social side of the app is finally complete.",
+      "bullets": [
+        "Comment anywhere, with photos and reactions",
+        "Profiles, avatars and names across the whole app",
+        "Clips now carry the full comments and reactions experience"
+      ]
+    }
+  ]
+}

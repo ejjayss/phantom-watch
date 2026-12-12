@@ -35,6 +35,7 @@ object Providers {
         val subs: List<Sub>,
         val skipped: Boolean,
         val ms: Long,
+        val kind: String = "ok",
     )
 
     private fun jsArg(
@@ -75,7 +76,7 @@ object Providers {
         else -> 12L
     }
 
-    private suspend fun collectLegs(names: List<String>, ch: Channel<LegResult>, t0: Long): List<LegResult> {
+    private suspend fun collectLegs(names: List<String>, ch: Channel<LegResult>): List<LegResult> {
         val completed = mutableListOf<LegResult>()
         var hasTopTier = false
         var topTierAt = 0L
@@ -86,7 +87,7 @@ object Providers {
             val timeoutMs = if (hasTopTier) {
                 if (animePending) {
                     // hianime dub scrape lands late, give it the longer budget
-                    val remaining = 6_500L - (System.currentTimeMillis() - t0)
+                    val remaining = (topTierAt + 6_500L) - System.currentTimeMillis()
                     remaining.coerceAtLeast(0L)
                 } else {
                     val elapsed = System.currentTimeMillis() - topTierAt
@@ -104,7 +105,7 @@ object Providers {
         }
         val completedNames = completed.map { it.name }.toSet()
         return completed + names.filter { it !in completedNames }.map {
-            LegResult(it, emptyList(), emptyList(), true, 0)
+            LegResult(it, emptyList(), emptyList(), true, 0, kind = "dead")
         }
     }
 
@@ -116,22 +117,24 @@ object Providers {
                     val t0 = System.currentTimeMillis()
                     val imdb = async { Tmdb.imdbOf(tmdbId, kind, RemoteConfig.tmdbKey()) }
                     val order = listOf("hianime", "allanime", "paradise", "rock", "vix", "zee", "vap", "vidlink")
+                    val imdbLegs = setOf("vap", "vidora")
                     val names = order + RemoteConfig.providerNames().filter { it !in order }
                     val ch = Channel<LegResult>(Channel.UNLIMITED)
                     val jobs = names.map { name ->
                         launch {
                             val tLeg = System.currentTimeMillis()
                             if (!RemoteConfig.isEnabled(name)) {
-                                ch.send(LegResult(name, emptyList(), emptyList(), true, 0))
+                                ch.send(LegResult(name, emptyList(), emptyList(), true, 0, kind = "skipped"))
                                 return@launch
                             }
-                            val imdbArg = if (name == "vap") imdb.await() else null
+                            val imdbArg = if (name in imdbLegs) imdb.await() else null
                             val args = jsArgs(name, tmdbId, kind, season, episode, title, imdbArg)
                             val js = JsProviders.resolve(name, args, legBudget(name))
                             if (js == null) AppLog.d("leg $name no js result")
-                            // dead bridge is not a provider outage so keep it out of leg stats
-                            val skipped = js == null || js.optBoolean("skipped")
+                            // dead bridge is not a provider outage, kind keeps it out of leg stats
                             val formats = formatsOf(js)
+                            val kind = legKind(js, formats)
+                            val skipped = kind == "dead" || kind == "skipped"
                             // head of order carries 1080p subs dubs, its hosts survive a hang
                             if (name == order.first()) formats.forEach { DeadHosts.keepHost(it.url) }
                             ch.send(
@@ -141,13 +144,14 @@ object Providers {
                                     subsOf(js),
                                     skipped,
                                     System.currentTimeMillis() - tLeg,
+                                    kind = kind,
                                 ),
                             )
                         }
                     }
-                    val results = collectLegs(names, ch, t0).also { jobs.forEach { j -> j.cancel() } }
+                    val results = collectLegs(names, ch).also { jobs.forEach { j -> j.cancel() } }
                     AppLog.d(
-                        "direct legs " + results.joinToString(" ") { "${it.name}=${it.formats.size}" } +
+                        "direct legs " + results.joinToString(" ") { "${it.name}=${it.formats.size}/${it.kind}" } +
                             " @${System.currentTimeMillis() - t0}ms",
                     )
                     val byName = results.associateBy { it.name }
@@ -195,6 +199,13 @@ object Providers {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun legKind(js: JSONObject?, formats: List<VideoFormat>): String = when {
+        js == null -> "dead"
+        js.optBoolean("skipped") -> "skipped"
+        formats.isEmpty() -> "empty"
+        else -> "ok"
     }
 
     private fun report(
@@ -315,13 +326,15 @@ object Providers {
     fun dubsOf(formats: List<VideoFormat>, base: VideoFormat, baseSubs: List<Sub>, baseName: String = "Sub"): List<Dub> {
         val dubs = formats.mapNotNull { f -> f.dub?.let { "$it · ${providerName(f)}" to f } }
             .sortedByDescending { if (it.second.label.endsWith("-auto")) 1 else 0 }
-            .distinctBy { it.first }
+            // one row per language: the menu shows only the language, so
+            // per-provider copies would render as identical duplicates
+            .distinctBy { it.second.dub }
             .map { (label, f) -> Dub(label, f.url, f.isHls, f.referer, f.headers, f.subs, f.enSubs) }
         if (dubs.isEmpty()) return emptyList()
         // dub only cut already listed, base entry is same url another name
         if (base.dub != null) return dubs
         val back = Dub("$baseName · ${providerName(base)}", base.url, base.isHls, base.referer, base.headers, baseSubs, base.enSubs, base = true)
-        return listOf(back) + dubs
+        return listOf(back) + dubs.filterNot { it.label.substringBefore(" ·") == baseName }
     }
 
     // sub belongs to the leg that served it, another leg's file is timed to another cut

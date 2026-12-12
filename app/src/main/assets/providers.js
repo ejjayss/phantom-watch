@@ -1,18 +1,22 @@
 // contract: __pwRun(id, leg, argsJson); window.pw = { http, done, fail, log }
 // resolve(ctx) -> { formats: [{url,isHls,label,height,english,referer,headers?,enSubs}], subs: [{label,url,src}] }
 // a leg that cannot serve the title returns { formats: [], subs: [], skipped: true }
+// OTA script swaps in on resume, the host rebuilds this realm when it changes
 (function () {
+
   var pending = new Map();
   var seq = 0;
 
+  /** @returns {LegResult} */
   function skipped() {
     return { formats: [], subs: [], skipped: true };
   }
 
-  // pick order: real height, sub over dub, known height, 1080p with en subs on fixed rung,
+  // pick order: real height, sub over dub, known height, 1080p or higher with en subs,
   // fixed rung over auto, en subs, subs with verified english audio, english, height
   // auto height is ladder ceiling not what it serves, 0 height once won and sat dead
   // 268p auto while its own 1080p rung served 804
+  /** @param {Format} f @returns {number[]} */
   function rankOf(f) {
     var h = typeof f.height === 'number' ? f.height : 0;
     var auto = /-auto$/.test(f.label || '');
@@ -20,7 +24,7 @@
       h < 0 ? 0 : 1,
       f.dub ? 0 : 1,
       h > 0 ? 1 : 0,
-      (f.enSubs && h >= 1080 && !auto) ? 1 : 0,
+      (f.enSubs && h >= 1080) ? 1 : 0,
       auto ? 0 : 1,
       f.enSubs ? 1 : 0,
       (f.enSubs && f.enAudio) ? 1 : 0,
@@ -29,6 +33,7 @@
     ];
   }
 
+  /** @param {Format[]} formats @returns {Format[]} */
   function pwRank(formats) {
     return (formats || []).slice().sort(function (a, b) {
       var x = rankOf(a);
@@ -41,6 +46,7 @@
   }
 
   // webview and node evaluate this file, ordering and sub binding stay one implementation
+  /** @param {any[]} list @param {Function} key @returns {any[]} */
   function pwUnique(list, key) {
     var seen = {}, out = [];
     for (var i = 0; i < (list || []).length; i++) {
@@ -52,10 +58,12 @@
     return out;
   }
 
+  /** @param {string} url @returns {string} */
   function pwHost(url) {
     try { return new URL(url).host; } catch (e) { return ''; }
   }
 
+  /** @param {Format[]} formats @param {string[]} blocked @returns {Format[]} */
   function pwSink(formats, blocked) {
     var b = {};
     (blocked || []).forEach(function (h) { if (h) b[h] = 1; });
@@ -64,12 +72,14 @@
     return ok.concat(bad);
   }
 
+  /** @param {Format} f @returns {boolean} */
   function pwTopTier(f) {
     var h = typeof f.height === 'number' ? f.height : 0;
     return h >= 1080 && (f.enSubs || f.enAudio || !!f.dub) && !/-auto$/.test(f.label || '');
   }
 
   // sub never crosses legs, rock cut has no captions from any leg
+  /** @param {Format} f @param {Sub[]} subs @returns {Sub[]} */
   function pwSubsFor(f, subs) {
     if (!f || /^rock-/.test(f.label || '')) return [];
     return (subs || []).filter(function (s) {
@@ -77,6 +87,7 @@
     });
   }
 
+  /** @param {any} input @returns {PipelineOut} */
   function pwPipeline(input) {
     input = input || {};
     var dead = {}, subs = input.subs || [];
@@ -94,7 +105,30 @@
     };
   }
 
+  /** @param {any} r @returns {LegResult} */
+  function normalized(r) {
+    if (!r || typeof r !== 'object') throw new Error('bad leg result');
+    var formats = [];
+    (Array.isArray(r.formats) ? r.formats : []).forEach(function (f) {
+      if (!f || typeof f.url !== 'string' || !f.url) return;
+      if (typeof f.height !== 'number') f.height = 0;
+      if (typeof f.label !== 'string') f.label = '';
+      formats.push(f);
+    });
+    var subs = [];
+    (Array.isArray(r.subs) ? r.subs : []).forEach(function (s) {
+      if (!s || typeof s.url !== 'string' || !s.url) return;
+      if (typeof s.label !== 'string' || !s.label) s.label = 'Unknown';
+      subs.push(s);
+    });
+    /** @type {LegResult} */
+    var out = { formats: formats, subs: subs };
+    if (r.skipped) out.skipped = true;
+    return out;
+  }
+
   // legs that cant serve this title at all, app and probe.js share this
+  /** @param {any} name @param {any} ctx @returns {boolean} */
   function pwSkip(name, ctx) {
     ctx = ctx || {};
     if (name === 'vap') return !ctx.imdb;
@@ -104,29 +138,39 @@
     return false;
   }
 
+  /** @param {{url: string, method?: string, referer?: string, timeout?: number, headers?: Object<string, string>, body?: any, contentType?: string}} req @returns {Promise<any>} */
   function http(req) {
     return new Promise(function (resolve, reject) {
       var id = 'h' + (++seq);
-      pending.set(id, { resolve: resolve, reject: reject });
+      // the bridge enforces req.timeout itself, this only bounds a hung bridge
+      var timer = setTimeout(function () {
+        if (pending.delete(id)) reject(new Error('timeout'));
+      }, (((req && req.timeout) || 10) * 1000) + 2000);
+      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
       pw.http(id, JSON.stringify(req || {}));
     });
   }
 
+  /** @param {string} id @param {string} json */
   function bridgeDone(id, json) {
     var p = pending.get(id);
     if (!p) return;
     pending.delete(id);
+    if (p.timer) clearTimeout(p.timer);
     try { p.resolve(JSON.parse(json)); } catch (e) { p.reject(e); }
   }
 
+  /** @param {string} id @param {string} msg */
   function bridgeFail(id, msg) {
     var p = pending.get(id);
     if (!p) return;
     pending.delete(id);
+    if (p.timer) clearTimeout(p.timer);
     p.reject(new Error(msg || 'bridge'));
   }
 
   // native extractor, no pw.voe in node/probe so caller skips
+  /** @param {string} code @returns {Promise<any>} */
   function voe(code) {
     return new Promise(function (resolve) {
       if (!pw || typeof pw.voe !== 'function') { resolve(null); return; }
@@ -136,10 +180,27 @@
     });
   }
 
+  // sandbox only: the host runs this isolated, never in this realm
+  /** @param {string} code @returns {Promise<any>} */
+  function execRemote(code) {
+    return new Promise(function (resolve) {
+      if (!pw || typeof pw.exec !== 'function') { resolve(null); return; }
+      var id = 'x' + (++seq);
+      var timer = setTimeout(function () { pending.delete(id); resolve(null); }, 10000);
+      pending.set(id, {
+        resolve: function (v) { clearTimeout(timer); resolve(v); },
+        reject: function () { clearTimeout(timer); resolve(null); },
+      });
+      try { pw.exec(id, String(code)); } catch (e) { clearTimeout(timer); pending.delete(id); resolve(null); }
+    });
+  }
+
+  /** @param {string} rel @param {string} base @returns {string} */
   function absUrl(rel, base) {
     try { return new URL(rel, base).toString(); } catch (e) { return rel; }
   }
 
+  /** @param {string} text @param {string} base @returns {Format[]} */
   function masterVariants(text, base) {
     var out = [];
     var height = -1;
@@ -157,14 +218,17 @@
     return out.sort(function (a, b) { return b.height - a.height; });
   }
 
+  /** @param {string} url @param {boolean} isHls @param {string} label @param {number} height @returns {Format} */
   function fmt(url, isHls, label, height) {
     return { url: url, isHls: isHls, label: label, height: height, english: true, referer: '', enSubs: false, enAudio: false };
   }
 
+  /** @param {string} t @returns {string} */
   function normTitle(t) {
     return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
   }
 
+  /** @param {string} url @param {string} referer @param {number} [timeout] @param {any} [headers] @returns {Promise<string|null>} */
   async function get(url, referer, timeout, headers) {
     var r = await http({ url: url, referer: referer || '', timeout: timeout || 10, headers: headers });
     return r && r.code === 200 ? r.body : null;
@@ -276,17 +340,12 @@
     return new TextDecoder().decode(pt);
   }
 
-  async function moscowDecrypt(token, keyHex) {
-    var raw = hexBytes(String(token || '').replace(/^ms_/, ''));
-    var key = await crypto.subtle.importKey('raw', hexBytes(keyHex), { name: 'AES-GCM' }, false, ['decrypt']);
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12), tagLength: 128 }, key, raw.slice(12)));
-  }
-
   async function imdbDigits(ctx) {
     if (ctx.imdb) return String(ctx.imdb).replace(/^tt/, '');
     if (!ctx.tmdbKey) return '';
     var base = ctx.tmdbBase || 'https://api.themoviedb.org/3';
-    var body = await get(base + '/' + (ctx.kind === 'movie' ? 'movie' : 'tv') + '/' + ctx.tmdbId + '?api_key=' + encodeURIComponent(ctx.tmdbKey), '', 8);
+    var path = (ctx.kind === 'movie' ? 'movie' : 'tv') + '/' + ctx.tmdbId + (ctx.kind === 'movie' ? '' : '/external_ids');
+    var body = await get(base + '/' + path + '?api_key=' + encodeURIComponent(ctx.tmdbKey), '', 8);
     try { return ((JSON.parse(body).imdb_id || '').match(/\d+/) || [''])[0]; } catch (e) { return ''; }
   }
 
@@ -360,11 +419,13 @@
     return { formats: [], subs: [] };
   }
 
+  /** @param {string} url @param {string} referer @param {number} timeout @returns {Promise<string|null>} */
   async function raw(url, referer, timeout) {
     var r = await http({ url: url, referer: referer || '', timeout: timeout || 8 });
     return r && !r.error ? r.body : null;
   }
 
+  /** @param {string} url @param {string} referer @param {any} body @param {number} timeout @returns {Promise<any>} */
   async function postJson(url, referer, body, timeout) {
     var r = await http({ url: url, referer: referer, method: 'POST', body: body, timeout: timeout || 10 });
     if (!r || r.error || r.code !== 200) return null;
@@ -467,7 +528,7 @@
     try { base = new URL(pageUrl[1]); } catch (e) { return empty(); }
     var q = base.search ? base.search.slice(1) + '&' : '';
     var master = base.protocol + '//' + base.host + base.pathname + '.m3u8?' + q +
-      'token=' + token[1] + '&expires=' + expires[1] + '&h=1';
+      'token=' + token[1] + '&expires=' + expires[1];
     var manifest = await raw(master, referer, 8);
     if (manifest === null) return empty();
     var rungs = masterVariants(manifest, master).map(function (v) {
@@ -590,15 +651,14 @@
     var title = '', fullTitle = '', isAnim = false;
     try {
       var o = JSON.parse(meta);
-      fullTitle = o.name || o.title || '';
-      title = fullTitle.split(':')[0].trim();
+      fullTitle = o.name || o.title || ''; title = ctx.kind === 'movie' ? fullTitle : fullTitle.split(':')[0].trim();
       var genres = o.genres || [];
       for (var gi = 0; gi < genres.length; gi++) if (genres[gi].id === 16) { isAnim = true; break; }
     } catch (e) {}
     if (!isAnim) return skipped();
     if (!title) return empty();
     var gql = JSON.stringify({
-      query: 'query($s:String){Page(page:1,perPage:5){media(search:$s,type:ANIME,sort:[POPULARITY_DESC]){idMal episodes title{romaji english native} synonyms relations{edges{relationType node{idMal episodes}}}}}}',
+      query: 'query($s:String){Page(page:1,perPage:5){media(search:$s,type:ANIME,sort:[POPULARITY_DESC]){idMal format episodes title{romaji english native} synonyms relations{edges{relationType node{idMal episodes}}}}}}',
       variables: { s: title },
     });
     var resp = await postJson('https://graphql.anilist.co', 'https://anilist.co/', gql, 8);
@@ -607,6 +667,7 @@
     for (var mi = 0; mi < list.length; mi++) {
       var it = list[mi];
       if (!it || !it.idMal) continue;
+      if (ctx.kind === 'movie' && it.format === 'TV') continue;
       var cands = [it.title && it.title.romaji, it.title && it.title.english, it.title && it.title.native]
         .concat(it.synonyms || []).filter(Boolean).map(normTitle);
       if (cands.indexOf(want) >= 0 || cands.indexOf(wantFull) >= 0) { M = it; break; }
@@ -821,8 +882,12 @@
     return { formats: formats, subs: subs };
   }
 
-  function unpackJs(packed) {
-    return eval('(' + packed.replace(/^eval\(/, '').replace(/\)\s*$/, '') + ')');
+  async function unpackJs(packed) {
+    var inner = String(packed).trim().replace(/^eval\(/, '');
+    if (inner.endsWith(';')) inner = inner.slice(0, -1).trimEnd();
+    if (inner.endsWith(')')) inner = inner.slice(0, -1);
+    var r = await execRemote('(' + inner + ')');
+    return r && typeof r.result === 'string' ? r.result : null;
   }
 
   function daySlug(iso) {
@@ -977,7 +1042,8 @@
     if (at < 0) return empty();
     var end = player.indexOf('</script>', at);
     var src = '';
-    try { src = unpackJs(player.slice(at, end < 0 ? undefined : end).trim()); } catch (e) { return empty(); }
+    src = await unpackJs(player.slice(at, end < 0 ? undefined : end).trim());
+    if (src === null) return empty();
     var fm = /"file":"([^"]+)"/.exec(src);
     if (!fm) return empty();
     var bs = String.fromCharCode(92);
@@ -1031,8 +1097,8 @@
     var d = st.acc % 61;
     var i = st.S[d] >>> 0;
     var s = (i ^ Math.imul(2654435769, n + 1)) >>> 0;
-    // d is always < S.length (61) so chunk r is always -1 and l is n|s
-    var l = (st.acc | s) >>> 0;
+    // sparse S slots flip the xor term, player parity matters here
+    var r = d in st.S ? -1 : 0, l = (((st.acc ^ s) >>> 0) | ((st.acc & s & r) >>> 0)) >>> 0;
     var lv = (streamRot((l + st.acc) >>> 0, 31 & d) ^ streamRot(st.acc, 31 & Math.imul(d, 7))) >>> 0;
     var nv = streamMix((lv + 2654435769) >>> 0);
     st.S[d] = nv >>> 0;
@@ -1178,7 +1244,7 @@
   // a boot token, both only exist at run time so they are read out of the
   // shipped bundle once per site build
   var aaHost = 'https://mkissa.to', aaApi = 'https://api.mkissa.net', aaLane = 'k7';
-  var aaEpochMs = 604800000, aaGraceMs = 86400000, aaReqMs = 300000;
+  var aaEpochMs = 315360000000, aaGraceMs = 86400000, aaReqMs = 300000;
   var aaCookie = '';
   var aaCache = { cfg: null, key: null, epoch: 0, build: '', at: 0, cfgAt: 0 };
   // the resolver only answers this exact operation, its hash is part of the
@@ -1259,9 +1325,9 @@
     var end = aaBlock(text, text.indexOf('{', m.index));
     return end === -1 ? null : text.slice(m.index, end);
   }
-  // mask is a table of decoded strings next to the config literal, eval the
-  // table and its init then read the values back out
-  function aaFragmentCfg(chunk) {
+  // mask is a table of decoded strings next to the config literal, run the
+  // table and its init in the sandbox then read the values back out
+  async function aaFragmentCfg(chunk) {
     var re = /\bsaltMul\s*:/g, m;
     while ((m = re.exec(chunk)) !== null) {
       var at = chunk.lastIndexOf('const ', m.index);
@@ -1277,11 +1343,13 @@
       if (ci < 0) continue;
       var pi = -1;
       for (i = ci - 1; i >= 0; i--) if (decls[i].expression.trim().charAt(0) === '[') { pi = i; break; }
-      // mask array and build id share one declaration, decls[0] is the id and
-      // the mask sits after it
-      var build = decls[0], parts = decls[pi];
-      var params = decls[ci];
-      if (!build || !parts || !params) continue;
+      var parts = decls[pi], params = decls[ci];
+      if (!parts || !params) continue;
+      // build id is the x-build-id header value, the params statement head is a ttl now
+      var build = null, hm = /["']x-build-id["']\s*:\s*([A-Za-z_$][\w$]*)/.exec(chunk);
+      if (hm) { var dm = new RegExp('const\\s+(?:[^;]{0,300}?,\\s*)?' + hm[1] + '\\s*=\\s*([^,;]+)').exec(chunk); if (dm) build = { expression: dm[1] }; }
+      if (!build) build = decls[0];
+      if (!build) continue;
       var expr = build.expression + ';' + parts.expression + ';' + params.expression;
       var names = {}, callRe = /\b([A-Za-z_$][\w$]*)\s*\(/g, cm;
       while ((cm = callRe.exec(expr)) !== null) names[cm[1]] = 1;
@@ -1316,10 +1384,29 @@
       if (initStart < 0) continue;
       var init = chunk.slice(initStart, chunk.indexOf(';', initEnd) + 1);
       var keep = helpers.filter(function (x) { return x.indexOf('function ' + tableName) !== 0; });
-      var code = table + '\n' + init + '\n' + keep.join('\n') +
+      // helpers may read consts from neighbouring statements, pull those decls in
+      var helperNames = {}, prelude = [], seenDecl = {};
+      helpers.forEach(function (x) { var hn = /^function\s+([A-Za-z_$][\w$]*)\s*\(/.exec(x.trim()); if (hn) helperNames[hn[1]] = 1; });
+      var buildFn = /\b([A-Za-z_$][\w$]*)\s*\(/.exec(build.expression);
+      var buildSrc = buildFn ? aaFn(chunk, buildFn[1]) : null;
+      if (buildSrc) {
+        var declared = {}, dm2 = /(?:var|let|const)\s+([A-Za-z_$][\w$]*)/g, mm2, fnRe = /function[^(]*\(([^)]*)\)/g, fm2, refRe2 = /\b([A-Za-z_$][\w$]*)\b/g, rm2;
+        while ((mm2 = dm2.exec(buildSrc)) !== null) declared[mm2[1]] = 1;
+        while ((fm2 = fnRe.exec(buildSrc)) !== null) fm2[1].split(',').forEach(function (x) { declared[x.trim()] = 1; });
+        while ((rm2 = refRe2.exec(buildSrc)) !== null) {
+          var nm = rm2[1];
+          if (nm.length < 2 || seenDecl[nm] || helperNames[nm] || declared[nm]) continue;
+          seenDecl[nm] = 1;
+          var cm2 = new RegExp('const\\s+(?:[^;]{0,300}?,\\s*)?' + nm + '\\s*=').exec(chunk);
+          if (cm2) { var cEnd = aaEnd(chunk, cm2.index); if (cEnd > cm2.index) prelude.push(chunk.slice(cm2.index, cEnd + 1)); }
+        }
+      }
+      var code = prelude.join('\n') + '\n' + table + '\n' + init + '\n' + keep.join('\n') +
         '\nreturn { buildId: (' + build.expression + '), maskParts: (' + parts.expression + '), params: (' + params.expression + ') };';
       var out;
-      try { out = new Function(code)(); } catch (e) { continue; }
+      var ran = await execRemote('JSON.stringify((function(){' + code + '})())');
+      if (!ran || typeof ran.result !== 'string') continue;
+      try { out = JSON.parse(ran.result); } catch (e) { continue; }
       if (!out || !out.buildId || !out.maskParts || out.maskParts.length < 4) continue;
       var p = out.params || {};
       if (!isFinite(Number(p.saltMul)) || !isFinite(Number(p.saltAdd))) continue;
@@ -1358,7 +1445,7 @@
         var text = bodies[j];
         if (!text || !/client-crypto|x-aa-boot|aaReq|partB/.test(text)) continue;
         var cfg = null;
-        try { cfg = aaFragmentCfg(text); } catch (e) {}
+        try { cfg = await aaFragmentCfg(text); } catch (e) {}
         if (!cfg) continue;
         aaCache.cfg = cfg;
         aaCache.cfgAt = Date.now();
@@ -1513,10 +1600,10 @@
     var kind = ctx.kind === 'movie' ? 'movie' : 'tv';
     var meta = await get(base + '/' + kind + '/' + ctx.tmdbId + '?api_key=' + ctx.tmdbKey, 'https://www.themoviedb.org/', 10);
     if (meta === null) return empty();
-    var title = '', anim = false;
+    var title = '', fullTitle = '', anim = false;
     try {
       var o = JSON.parse(meta);
-      title = (o.name || o.title || '').split(':')[0].trim();
+      fullTitle = o.name || o.title || ''; title = ctx.kind === 'movie' ? fullTitle : fullTitle.split(':')[0].trim();
       var genres = o.genres || [];
       for (var gi = 0; gi < genres.length; gi++) if (genres[gi].id === 16) { anim = true; break; }
     } catch (e) {}
@@ -1548,40 +1635,26 @@
     return formats.length ? { formats: formats, subs: [] } : empty();
   }
   async function vidora(ctx) {
-    var cfg = ctx.cfg || {}, api = cfg.api || 'https://stream.hls.lol/moscow';
+    var cfg = ctx.cfg || {};
     var referer = cfg.referer || 'https://vidora.ac/';
-    var q = ctx.kind === 'movie' ? 'tmdbId=' + ctx.tmdbId + '&type=movie'
-      : 'tmdbId=' + ctx.tmdbId + '&type=tv&season=' + ctx.season + '&episode=' + ctx.episode;
-    var body = await get(api + '?' + q, referer, 10);
+    var mq = ctx.kind === 'movie' ? 'tmdbId=' + ctx.tmdbId + '&type=movie'
+      : 'tmdbId=' + ctx.tmdbId + '&type=tv&seasonId=' + ctx.season + '&episodeId=' + ctx.episode;
+    var body = await get((cfg.mbox || 'https://stream.hls.lol/mbox') + '?' + mq, referer, 10);
     if (body === null) return empty();
-    var obj; try { obj = JSON.parse(body); } catch (e) { return empty(); }
-    var token = obj && obj.sources && obj.sources.Moscow && obj.sources.Moscow.url;
-    if (!token) return empty();
-    var master; try { master = await moscowDecrypt(token, cfg.key); } catch (e) { return empty(); }
-    if (master.indexOf('http') !== 0) return empty();
-    var manifest = await get(master, referer, 10);
-    if (manifest === null || manifest.indexOf('#EXTM3U') < 0) return empty();
-    var rungs = masterVariants(manifest, master).map(function (v) {
-      var f = fmt(v.url, true, 'vidora-' + v.label, v.height); f.referer = referer; return f;
+    var tracks = [];
+    try { tracks = (JSON.parse(body) || {}).tracks || []; } catch (e) { return empty(); }
+    var mk = function (t) { var f = fmt(t.url, false, 'vidora-' + (t.quality || 'auto'), parseInt(t.quality, 10) || 0); f.referer = referer; return f; };
+    var orig = tracks.filter(function (t) { return t.url && t.mode !== 'dub' && t.mode !== 'sub'; });
+    var out = (orig.length ? orig : tracks.filter(function (t) { return t.url; })).map(mk);
+    if (orig.length) tracks.forEach(function (t) {
+      if (t.url && t.mode === 'dub' && /^english$/i.test(t.lang || '')) { var f = mk(t); f.dub = 'English'; out.push(f); }
     });
-    if (!rungs.length) return empty();
-    var auto = fmt(master, true, 'vidora-auto', maxHeight(rungs)); auto.referer = referer;
-    // vidora has no own caption api, its player pulls opensubtitles by imdb id
-    var imdb = await imdbDigits(ctx), subs = [];
-    if (imdb) {
-      var search = await get((cfg.subs || 'https://rest.opensubtitles.org/search/imdbid-') + imdb, referer, 10);
-      if (search !== null) try { JSON.parse(search).forEach(function (s) {
-        if (!/^eng$/i.test(s.SubLanguageID || '')) return;
-        var m = /\/vrf-([^/]+)\/file\/(\d+)/.exec(s.SubDownloadLink || ''); if (!m) return;
-        var u = 'https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-' + m[1] + '/file/' + m[2];
-        if (!subs.some(function (x) { return x.url === u; })) subs.push({ label: 'English', url: u, src: 'vidora', direct: true });
-      }); } catch (e) {}
-    }
-    var out = [auto].concat(rungs);
-    out.forEach(function (f) { f.enSubs = subs.length > 0; });
-    return { formats: out, subs: subs };
+    if (!out.length) return empty();
+    // no leg subs here, the player matches opensubtitles by file hash for sync
+    return { formats: out, subs: [] };
   }
 
+  /** @type {Object<string, LegFn>} */
   var legs = {
     love: love, rock: rock, vix: vix, zee: zee, light: light,
     paradise: paradise, vap: vap, vidlink: vidlink, hianime: hianime, pinoy: pinoy,
@@ -1591,12 +1664,14 @@
   try {
     pw.log('subtle=' + !!(window.crypto && window.crypto.subtle) + ' secure=' + window.isSecureContext);
   } catch (e) {}
-  window.__pwBridge = { httpDone: bridgeDone, httpFail: bridgeFail, voeDone: bridgeDone };
+  window.__pwBridge = { httpDone: bridgeDone, httpFail: bridgeFail, voeDone: bridgeDone, execDone: bridgeDone };
   window.__pwRank = pwRank;
   window.__pwSkip = pwSkip;
   window.__pwPipeline = pwPipeline;
   window.__pwTopTier = pwTopTier;
   window.__pwSubsFor = pwSubsFor;
+  window.__pwHttp = http;
+  window.__pwNormalize = normalized;
   window.__pwSort = function (id, formatsJson) {
     var list;
     try { list = JSON.parse(formatsJson); } catch (e) { pw.fail(id, 'sort args'); return; }
@@ -1611,7 +1686,7 @@
     var fn = legs[name];
     if (!fn) { pw.fail(id, 'unknown leg ' + name); return; }
     Promise.resolve().then(function () { return fn(args); })
-      .then(function (r) { pw.done(id, JSON.stringify(r)); })
+      .then(function (r) { pw.done(id, JSON.stringify(normalized(r))); })
       .catch(function (e) { pw.fail(id, String(e && e.message || e)); });
   };
 })();

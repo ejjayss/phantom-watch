@@ -7,6 +7,11 @@ on:
       - scripts/probe.js
       - scripts/sign_config.py
       - checks/config_rules.py
+      - checks/providers-globals.d.ts
+      - tsconfig.json
+      - tests/providers.test.mjs
+      - providers-src/**
+      - scripts/build_providers.mjs
       - .github/workflows/config-check.yml
   pull_request:
     paths:
@@ -15,6 +20,11 @@ on:
       - scripts/probe.js
       - scripts/sign_config.py
       - checks/config_rules.py
+      - checks/providers-globals.d.ts
+      - tsconfig.json
+      - tests/providers.test.mjs
+      - providers-src/**
+      - scripts/build_providers.mjs
       - .github/workflows/config-check.yml
   workflow_dispatch:
 permissions:
@@ -31,6 +41,14 @@ jobs:
         run: |
           node --check app/src/main/assets/providers.js
           node --check scripts/probe.js
+      - name: Providers bundle fresh
+        run: node scripts/build_providers.mjs --check
+      - name: JS types
+        run: |
+          npm install -g typescript@7.0.2
+          tsc -p tsconfig.json
+      - name: Provider suite
+        run: node --test tests/providers.test.mjs
       - name: Config schema
         run: python3 checks/config_rules.py app/src/main/assets/providers.json app/src/main/assets/providers.js
       - name: Python syntax

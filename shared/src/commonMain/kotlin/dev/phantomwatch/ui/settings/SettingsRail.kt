@@ -28,9 +28,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.phantomwatch.data.Account
 import dev.phantomwatch.res.*
 import org.jetbrains.compose.resources.DrawableResource
@@ -45,6 +47,9 @@ internal fun SettingsRail(
     version: String,
     width: Dp,
     account: Account?,
+    handle: String? = null,
+    avatar: ImageBitmap? = null,
+    onEditAvatar: (() -> Unit)? = null,
     onSelect: (Int) -> Unit,
 ) {
     Column(
@@ -56,11 +61,14 @@ internal fun SettingsRail(
             .selectableGroup(),
     ) {
         SettingsProfile(
-            name = account?.let { it.name.ifBlank { it.email.substringBefore('@') } }
-                ?: stringResource(Res.string.you_profile_guest),
+            name = account?.name?.takeIf { it.isNotBlank() }
+                ?: handle
+                ?: stringResource(Res.string.you_profile_anonymous),
             subtitle = account?.email ?: version,
             compact = true,
-            picture = account?.picture,
+            avatar = avatar,
+            anonymous = account == null,
+            onEditAvatar = onEditAvatar,
         )
         Spacer(Modifier.height(24.dp))
         categories.forEachIndexed { index, category ->

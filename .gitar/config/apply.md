@@ -1,0 +1,1 @@
+Never auto-apply code review findings in this repository. Review findings are suggestions only; apply a fix only when the owner explicitly asks in a PR comment. CI failure fixes are not limited by these criteria.

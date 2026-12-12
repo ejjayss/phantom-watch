@@ -1,8 +1,6 @@
 package dev.phantomwatch.ui.settings
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,18 +16,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,11 +39,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.res.*
+import dev.phantomwatch.ui.Badge
+import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
+import dev.phantomwatch.ui.WorkSans
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-private val PlaybackIds = setOf("playback", "subtitles", "library")
+private val PlaybackIds = setOf("playback", "subtitles")
 
 @Composable
 internal fun SettingsRoot(
@@ -55,14 +60,38 @@ internal fun SettingsRoot(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = SettingsContentMax).fillMaxWidth()) {
-            Text(
-                stringResource(Res.string.you_title_settings),
-                color = SettingsText,
-                fontSize = 28.sp,
-                fontFamily = Lilita,
-                fontWeight = FontWeight.Normal,
-                modifier = Modifier.padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(Res.string.you_title_settings),
+                    color = SettingsText,
+                    fontSize = 28.sp,
+                    fontFamily = Lilita,
+                    fontWeight = FontWeight.Normal,
+                    modifier = Modifier.weight(1f),
+                )
+                data.onOpenNotifications?.let { openNotifications ->
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape).clickable { openNotifications() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_cat_notifications),
+                            contentDescription = stringResource(Res.string.you_section_notifications),
+                            tint = SettingsText,
+                            modifier = Modifier.size(24.dp),
+                        )
+                        if (data.unreadNotifications > 0) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 8.dp)
+                                    .size(8.dp).background(Badge, CircleShape),
+                            )
+                        }
+                    }
+                }
+            }
             LazyColumn(
                 Modifier.weight(1f),
                 contentPadding = PaddingValues(top = 12.dp, bottom = SettingsNavClearance),
@@ -71,10 +100,13 @@ internal fun SettingsRoot(
                     val account = data.account
                     Column(Modifier.padding(horizontal = gutter)) {
                         SettingsAccountHeader(
-                            name = account?.let { it.name.ifBlank { it.email.substringBefore('@') } }
-                                ?: stringResource(Res.string.you_profile_guest),
+                            name = account?.name?.takeIf { it.isNotBlank() }
+                                ?: data.handle
+                                ?: stringResource(Res.string.you_profile_anonymous),
                             subtitle = account?.email ?: stringResource(Res.string.you_profile_note),
-                            picture = account?.picture,
+                            avatar = data.avatar,
+                            anonymous = account == null,
+                            onEditAvatar = data.onEditAvatar,
                         )
                         if (data.googleReady && account == null) {
                             Spacer(Modifier.height(16.dp))
@@ -95,19 +127,10 @@ internal fun SettingsRoot(
                 }
                 item("app") {
                     SettingsSectionLabel(
-                        stringResource(Res.string.you_section_app),
+                        stringResource(Res.string.you_section_general),
                         Modifier.padding(start = gutter, end = gutter, top = 24.dp, bottom = 8.dp),
                     )
                     CategoryList(app, categories, gutter, data.onOpenCategory, onOpen)
-                }
-                if (data.googleReady && data.account != null) {
-                    item("signout") {
-                        Column(Modifier.padding(start = gutter, end = gutter, top = 24.dp)) {
-                            SettingsDangerRow(Res.drawable.ic_row_logout, stringResource(Res.string.you_sign_out)) {
-                                data.onSignOut()
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -166,36 +189,5 @@ private fun CategoryRow(category: SettingCategory, gutter: Dp, onClick: () -> Un
             )
         }
         SettingsChevron()
-    }
-}
-
-@Composable
-private fun SignInButton(busy: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .clip(CircleShape)
-            .background(SettingsSurface)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (busy) {
-            CircularProgressIndicator(color = SettingsAccent, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
-        } else {
-            Image(
-                painterResource(Res.drawable.ic_google_g),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                stringResource(Res.string.you_sign_in_google),
-                color = SettingsText,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
     }
 }

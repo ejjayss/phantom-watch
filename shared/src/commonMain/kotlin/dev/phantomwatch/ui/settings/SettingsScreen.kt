@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import dev.phantomwatch.data.Account
 import dev.phantomwatch.ui.PlatformBackHandler
@@ -38,6 +39,8 @@ data class SettingsData(
     val settings: Map<String, Int>,
     val updateVersion: String? = null,
     val account: Account? = null,
+    val handle: String? = null,
+    val avatar: ImageBitmap? = null,
     val accountBusy: Boolean = false,
     val accountError: String? = null,
     val googleReady: Boolean = false,
@@ -45,24 +48,32 @@ data class SettingsData(
     val badgeUpdate: Boolean = false,
     val openCategory: String? = null,
     val phantomInstalled: Boolean = false,
+    val unreadNotifications: Int = 0,
+    val onOpenNotifications: (() -> Unit)? = null,
+    val developerTools: Boolean = false,
     val onOpenCategory: (String) -> Unit = {},
     val onValue: (String, Int) -> Unit,
     val onAction: (SettingsAction) -> Unit,
     val onSignIn: () -> Unit = {},
-    val onSignOut: () -> Unit = {},
+    val onEditAvatar: (() -> Unit)? = null,
 )
 
 @Composable
 fun SettingsScreen(data: SettingsData) {
     SettingsTheme {
         val pane = settingsPane(screenWidthDp())
-        val categories = remember(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled) {
-            settingsCatalog(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled)
+        val categories = remember(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled, data.developerTools) {
+            settingsCatalog(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled, data.developerTools)
         }
         val state = rememberSaveable(saver = SettingsStateSaver) {
             defaultSettings(categories).apply { putAll(data.settings) }
         }
-        var open by rememberSaveable { mutableIntStateOf(if (isTwoPane(pane)) 0 else OverviewIndex) }
+        var open by rememberSaveable {
+            mutableIntStateOf(
+                data.openCategory?.let { id -> categories.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
+                    ?: if (isTwoPane(pane)) 0 else OverviewIndex
+            )
+        }
         LaunchedEffect(data.settings) {
             data.settings.forEach { (key, value) -> state[key] = value }
         }
@@ -91,6 +102,9 @@ fun SettingsScreen(data: SettingsData) {
                             version = data.version,
                             width = settingsRailWidth(pane),
                             account = data.account,
+                            handle = data.handle,
+                            avatar = data.avatar,
+                            onEditAvatar = data.onEditAvatar,
                             onSelect = { index ->
                                 categories.getOrNull(index)?.let { data.onOpenCategory(it.id) }
                                 open = index

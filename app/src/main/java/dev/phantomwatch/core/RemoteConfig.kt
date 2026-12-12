@@ -26,6 +26,9 @@ object RemoteConfig {
 
     private var prefs: android.content.SharedPreferences? = null
 
+    @Volatile
+    private var lastFetchMs = 0L
+
     fun load(ctx: Context) {
         val app = ctx.applicationContext
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -49,6 +52,10 @@ object RemoteConfig {
 
     fun refresh(ctx: Context) {
         if (BuildConfig.CFG_URL.isBlank()) return
+        // resume calls this often, one fetch a minute is plenty for OTA
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastFetchMs < 60_000L) return
+        lastFetchMs = now
         try {
             val call = Http.client.newCall(Request.Builder().url(BuildConfig.CFG_URL.trim()).build())
             call.timeout().deadline(4, TimeUnit.SECONDS)

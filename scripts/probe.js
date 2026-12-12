@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { AsyncLocalStorage } = require('node:async_hooks');
+const vm = require('node:vm');
 
 const ROOT = path.join(__dirname, '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/src/main/assets/providers.json'), 'utf8'));
@@ -15,6 +16,8 @@ const TVS = [['127532', '1', '1'], ['62715', '1', '1']];
 const LEGS = Object.keys(cfg.legs || {});
 const KEY = tmdbKey();
 const als = new AsyncLocalStorage();
+const { SANDBOX_GLOBALS } = require('../backend/server/pw/bridge');
+
 
 function localProp(name) {
   try {
@@ -116,6 +119,21 @@ globalThis.pw = {
       });
   },
   log() {},
+  exec(id, code) {
+    let res;
+    try {
+      const ctx = vm.createContext(Object.create(null));
+      vm.runInContext(SANDBOX_GLOBALS, ctx, { timeout: 1000 });
+      const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
+      // convert inside the timed context: String() on a returned object runs
+      // its toString, which must stay under the same timeout
+      ctx.__pwResult = result;
+      res = { result: vm.runInContext('String(globalThis.__pwResult ?? "")', ctx, { timeout: 1000 }) };
+    } catch (e) {
+      res = { error: (e && e.name) || 'ERR' };
+    }
+    window.__pwBridge.execDone(id, JSON.stringify(res));
+  },
   done(id, out) {
     const p = pending.get(id);
     if (!p) return;
@@ -270,7 +288,7 @@ async function run(leg, job, info) {
     tmdbBase: (cfg.services && cfg.services.tmdb && cfg.services.tmdb.base) || 'https://api.themoviedb.org/3',
     cfg: cfg.legs[leg],
   };
-  if (leg === 'vap') args.imdb = info.imdb;
+  if (leg === 'vap' || leg === 'vidora') args.imdb = info.imdb;
   const { r, trace, err } = await runLeg(leg, args);
   const ms = Date.now() - t0;
   if (err) return { provider: leg, ok: false, formats: 0, max: null, enSubs: false, ms, err: 'js ' + err + note(trace) };

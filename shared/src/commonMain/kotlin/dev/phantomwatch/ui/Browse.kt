@@ -108,6 +108,7 @@ import dev.phantomwatch.core.Log
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.lazy.LazyListScope
@@ -139,6 +140,8 @@ fun HomeScreen(
     searchGhost: @Composable (Dp, Int) -> Unit = { _, _ -> },
     detailPane: @Composable (Title?, () -> Unit, (Title, String, String) -> Unit, Boolean) -> Unit = { _, _, _, _ -> },
     youScreen: @Composable () -> Unit = {},
+    unreadCount: Int = 0,
+    onOpenNotifications: (() -> Unit)? = null,
     clipsScreen: @Composable (onOpen: (Title) -> Unit) -> Unit = {},
     readFeed: () -> String? = { null },
     writeFeed: (String) -> Unit = {},
@@ -153,11 +156,14 @@ fun HomeScreen(
     var selected by remember(browse.openTitle) { mutableStateOf(browse.openTitle) }
     val recents = remember { mutableStateListOf<Title>() }
     var feedLoading by remember { mutableStateOf(false) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    var loadSeq by remember { mutableStateOf(0) }
 
     fun loadBrowse() {
-        if (feedLoading) return
+        loadJob?.cancel()
+        val seq = ++loadSeq
         feedLoading = true
-        scope.launch {
+        val job = scope.launch {
             // failed refresh must not replace feed user is looking at
             browse.loading = true
             try {
@@ -190,12 +196,15 @@ fun HomeScreen(
             } catch (_: Exception) {
                 browse.failed = browse.trending.isEmpty() && browse.rails.all { it.items.isEmpty() }
             } finally {
-                feedLoading = false
-                browse.loading = false
-                browse.loaded = true
-                browse.loadedAt = nowMs()
+                if (seq == loadSeq) {
+                    feedLoading = false
+                    browse.loading = false
+                    browse.loaded = true
+                    browse.loadedAt = nowMs()
+                }
             }
         }
+        loadJob = job
     }
 
     LaunchedEffect(Unit) {
@@ -208,6 +217,15 @@ fun HomeScreen(
         browse.hydrated = true
         SplashGate.ready = true
         if (nowMs() - browse.loadedAt > 6 * 60 * 60 * 1000L) loadBrowse()
+    }
+
+    // a rail kept from the old country would hold its posters under the new name
+    LaunchedEffect(country.code) {
+        val moved = browse.feedCountry.isNotEmpty() && browse.feedCountry != country.code
+        browse.feedCountry = country.code
+        if (!moved) return@LaunchedEffect
+        browse.rails = emptyList()
+        loadBrowse()
     }
 
     fun loadMoreRail(railKey: String) {
@@ -435,7 +453,7 @@ fun HomeScreen(
                                 onGridEnd = gridEnd,
                                 onRetry = retryBrowse,
                             )
-                            BrowseHeader(scrolled = scrolled, onSearch = { browse.nav.push(Route.Search) })
+                            BrowseHeader(scrolled = scrolled, onSearch = { browse.nav.push(Route.Search) }, onNotifications = onOpenNotifications, unread = unreadCount)
                         }
                     }
                 }
@@ -462,49 +480,6 @@ fun HomeScreen(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit) {
-    val solid by animateFloatAsState(if (scrolled) 1f else 0f, tween(320), label = "header-solid")
-    Box(
-        Modifier.fillMaxWidth()
-            .background(
-                Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.26f), Color.Transparent)),
-            )
-            .drawBehind {
-                if (solid > 0f) {
-                    drawRect(
-                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.4f * solid), Color.Transparent)),
-                        topLeft = Offset(0f, size.height),
-                        size = Size(size.width, 12.dp.toPx()),
-                    )
-                }
-            },
-    ) {
-        Box(Modifier.matchParentSize().background(Bg.copy(alpha = 0.97f * solid)))
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp).padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val screenW = screenWidthDp()
-            Image(
-                painter = painterResource(Res.drawable.phantom_logo),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(if (isExpanded(screenW)) 24.dp else 22.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(Res.string.browse_brand), color = Color.White, fontSize = if (isExpanded(screenW)) 24.sp else 20.sp, fontFamily = Lilita, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onSearch),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.tab_search), tint = Slate200, modifier = Modifier.size(21.dp))
-            }
-        }
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f * solid)))
     }
 }
 
@@ -726,7 +701,8 @@ private fun RailSection(
         }
         val cells: LazyListScope.() -> Unit = {
             val shown = if (ranked) rail.items.take(10) else rail.items
-            itemsIndexed(shown, key = { _, it -> "${it.kind}-${it.id}" }, contentType = { _, _ -> "poster" }) { i, item ->
+            // same show can chart twice by season, rank keeps key unique
+            itemsIndexed(shown, key = { i, it -> if (ranked) "${it.kind}-${it.id}-${rail.ranks.getOrNull(i) ?: i}" else "${it.kind}-${it.id}" }, contentType = { _, _ -> "poster" }) { i, item ->
                 if (ranked) {
                     TopTenCard(rail.ranks.getOrNull(i) ?: i + 1, item, railW, railH, onOpen)
                 } else {

@@ -100,7 +100,7 @@ internal class SubsController(
                     return@launch
                 }
                 // love subs drift on some encodes, only trust non love sources
-                if (hasReliableEnSubs(s.subs)) {
+                if (reliableSubs(s.enSubs, s.subs)) {
                     AppLog.d("os skipped, stream subs")
                     return@launch
                 }

@@ -2,6 +2,7 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -11,6 +12,22 @@ const doneCalls = [];
 globalThis.pw = {
   http() {},
   log() {},
+  exec(id, code) {
+    let res;
+    try {
+      const ctx = vm.createContext(Object.assign(Object.create(null), {
+        atob: globalThis.atob,
+        btoa: globalThis.btoa,
+        TextEncoder: globalThis.TextEncoder,
+        TextDecoder: globalThis.TextDecoder,
+      }));
+      const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
+      res = { result: typeof result === 'string' ? result : String(result ?? '') };
+    } catch (e) {
+      res = { error: (e && e.name) || 'ERR' };
+    }
+    window.__pwBridge.execDone(id, JSON.stringify(res));
+  },
   done(id, out) {
     doneCalls.push({ id, out });
   },
@@ -264,7 +281,7 @@ test('net79 maps streams to formats and keeps only English subs', async () => {
 
 const STREAM_SEED = 'testseed.forTestingOnly-1234567890';
 const STREAM_CIPHER =
-  'RM_PAcNcuA1ny_kEioYTlW-qBgRrJHj3bRu9oiw4PQmmyB5BAEFgKNE7vQ5YAwHAuB8WGd63Jz_guN6a-pnn23ihSvoXxgFyGF9-uSlqSTushLpuqMBmki0Bn83eH-KrMILIyL6ybO85SfTJn0rucvdztMvP2yKGiFcwnCTMVRIJ24d_P8Zl1uJKXGGFopsVhL1uwsNtjngcv_afmESj-_Vcki5-DTqSRcDcBjQy-MATpIWt2C7cOcm6udGnum1z0sZN7jMdN5vfm2LpMHQ3h7chBgqgXvApiw4maozO0bp3ZPTDCqEHHDGE9hWoPEeZa_KLXA';
+  '7jD6xRME49QVXtBvLRMCz-1Fe2jzCT-erLBtYvLbt5JZzi3F94HRXn9StAww6AO2ZgQe6mK2hkESWqOIkJUdqfsqBuEZS15ZFKPQXCLKT6hWy4PuJ0Vqe9tgL7tvJzpEAYKABNWYW-cxFf7Xy7gSwzqKO64HNOm_uo_T04ScftcrIgtyc4_bO2CfPtnwWVk4O7-dW2KJUKgTsGOSXaX9gAyL-RHeSYsFWGFIacCD2lzZ20CiwGzMJ3zs4e7kz5UYKwSfNlpbrGbB4OrbDJFLAxzS6nX8guLHAWwhHWAq6Kd8FE9joiQUQtcwPKj71D_ZDgVK6Q';
 
 test('videasy decrypts its sources payload via /seed', async () => {
   doneCalls.length = 0;
@@ -387,36 +404,193 @@ test('allanime answers empty when the crypto chunk cannot be read', async () => 
   assert.ok(asked.some((u) => u.startsWith('https://mkissa.to')));
 });
 
-test('vidora decrypts the moscow token and binds opensubtitles', async () => {
+test('vidora reads mbox mp4 tracks without leg subs', async () => {
   doneCalls.length = 0;
-  const token = 'ms_1ac493955cd0657b1ca86df6c2b6df7bf3e90b966d2e580c727b16e067438a6bbb12f705a8eb3364ac60032f2c022cf617295844bb51f970650e2eacb857bce721008b4b0a03d73a621a53447a3b5d67c277d9a45a5cee9b74caf5ab6714c733593a58356b2eab237f2e832725763c3154dece74c2794dde8e5dc2f1d0bbc6466a56728b59';
-  const master = 'https://stream.hls.lol/nesterov/master.m3u8?i=0&k=1a481364520692f13f31&s=6d6c21d43fd881d0e29f46bde769c4b3';
-  const playlist = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=640x360\n360.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=1280x720\n720.m3u8\n';
   await withHttp(
     (id, json) => {
       const u = JSON.parse(json).url;
       let body = '{}';
-      if (u.includes('/moscow')) body = JSON.stringify({ sources: { Moscow: { url: token } } });
-      else if (u === master) body = playlist;
-      else if (u.includes('rest.opensubtitles.org')) {
-        body = JSON.stringify([{ SubLanguageID: 'eng', SubDownloadLink: 'https://dl.opensubtitles.org/en/download/src-api/vrf-abc/file/123' }]);
-      }
+      if (u.includes('/mbox')) body = JSON.stringify({ server: 'Lyra', subtitles: [], tracks: [
+        { quality: '1080p', lang: 'Original', mode: 'original', codec: 'hevc', url: 'https://cdn.example/v1080.mp4' },
+        { quality: '720p', lang: 'Original', mode: 'original', codec: 'hevc', url: 'https://cdn.example/v720.mp4' },
+        { quality: '1080p', lang: 'English', mode: 'dub', codec: 'h264', url: 'https://cdn.example/en1080.mp4' },
+        { quality: '1080p', lang: 'Spanish (LatAm)', mode: 'dub', codec: 'h264', url: 'https://cdn.example/es1080.mp4' },
+      ] });
       window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
     },
     async () => {
-      window.__pwRun('vo1', 'vidora', JSON.stringify({
+      window.__pwRun('vo3', 'vidora', JSON.stringify({
         kind: 'movie', tmdbId: '1690098', title: 'Test', imdb: 'tt42576213',
-        cfg: {
-          api: 'https://stream.hls.lol/moscow',
-          key: '55060a042823f51a94c296894a58a0db15f3baef807155140983083fa799ef47',
-        },
+        cfg: { mbox: 'https://stream.hls.lol/mbox', referer: 'https://vidora.ac/' },
       }));
       await new Promise((r) => setTimeout(r, 20));
     }
   );
   const res = JSON.parse(doneCalls[0].out);
-  assert.deepEqual(res.formats.map((f) => f.label), ['vidora-auto', 'vidora-720p', 'vidora-360p']);
-  assert.deepEqual(res.formats.map((f) => f.height), [720, 720, 360]);
-  assert.equal(res.formats[0].enSubs, true);
-  assert.deepEqual(res.subs.map((s) => s.url), ['https://dl.opensubtitles.org/en/download/subencoding-utf8/src-api/vrf-abc/file/123']);
+  assert.deepEqual(res.formats.map((f) => f.label), ['vidora-1080p', 'vidora-720p', 'vidora-1080p']);
+  assert.deepEqual(res.formats.map((f) => f.height), [1080, 720, 1080]);
+  assert.equal(res.formats[2].dub, 'English');
+  assert.equal(res.formats[0].enSubs, false);
+  assert.deepEqual(res.subs, []);
+});
+
+test('hianime resolves a movie to its own entry, not the series', async () => {
+  doneCalls.length = 0;
+  const asked = [];
+  await withHttp(
+    (id, json) => {
+      const req = JSON.parse(json);
+      asked.push(req.url);
+      let code = 200;
+      let body = '';
+      if (req.url.includes('/movie/503314')) {
+        body = JSON.stringify({ title: 'Dragon Ball Super: Broly', genres: [{ id: 16, name: 'Animation' }] });
+      } else if (req.url.includes('graphql.anilist.co')) {
+        const search = JSON.parse(req.body).variables.s;
+        const media = search === 'Dragon Ball Super: Broly'
+          ? [
+              { idMal: 30694, format: 'TV', episodes: 131, title: { romaji: 'Dragon Ball Super', english: 'Dragon Ball Super' } },
+              { idMal: 36946, format: 'MOVIE', episodes: 1, title: { romaji: 'Dragon Ball Super: Broly', english: 'Dragon Ball Super: Broly' } },
+            ]
+          : [{ idMal: 30694, format: 'TV', episodes: 131, title: { romaji: 'Dragon Ball Super', english: 'Dragon Ball Super' } }];
+        body = JSON.stringify({ data: { Page: { media } } });
+      }
+      window.__pwBridge.httpDone(id, JSON.stringify({ code, body }));
+    },
+    async () => {
+      window.__pwRun('h5', 'hianime', JSON.stringify({
+        kind: 'movie', tmdbId: '503314', tmdbKey: 'k', tmdbBase: 'https://api.themoviedb.org/3',
+      }));
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  );
+  assert.ok(asked.some((u) => u.includes('/stream/mal/36946/1/')));
+  assert.ok(!asked.some((u) => u.includes('/stream/mal/30694/')));
+});
+
+test('hianime never maps a movie to a TV entry', async () => {
+  doneCalls.length = 0;
+  const asked = [];
+  await withHttp(
+    (id, json) => {
+      const req = JSON.parse(json);
+      asked.push(req.url);
+      let body = '';
+      if (req.url.includes('/movie/503314')) {
+        body = JSON.stringify({ title: 'Dragon Ball Super: Broly', genres: [{ id: 16, name: 'Animation' }] });
+      } else if (req.url.includes('graphql.anilist.co')) {
+        body = JSON.stringify({
+          data: {
+            Page: {
+              media: [{ idMal: 36946, format: 'TV', episodes: 131, title: { romaji: 'Dragon Ball Super: Broly', english: 'Dragon Ball Super: Broly' } }],
+            },
+          },
+        });
+      }
+      window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
+    },
+    async () => {
+      window.__pwRun('h6', 'hianime', JSON.stringify({
+        kind: 'movie', tmdbId: '503314', tmdbKey: 'k', tmdbBase: 'https://api.themoviedb.org/3',
+      }));
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  );
+  assert.deepEqual(JSON.parse(doneCalls[0].out).formats, []);
+  assert.ok(!asked.some((u) => u.includes('/stream/mal/')));
+});
+
+test('pinoy unpacks the player packer through the sandbox exec', async () => {
+  doneCalls.length = 0;
+  const PACKED = String.raw`eval(function(p,a,c,k,e,d){e=function(c){return(c<a?'':e(parseInt(c/a)))+((c=c%a)>35?String.fromCharCode(c+29):c.toString(36))};if(!''.replace(/^/,String)){while(c--)d[e(c)]=k[c]||e(c);p=p.replace(/\w+/g,function(a){return d[a]||a});return p}return p}('0 1={"2":"3://4.5/6.7"};',62,8,'var|p|file|https|cdn|example|movie|mp4'.split('|'),0,{}))`;
+  await withHttp(
+    (id, json) => {
+      const req = JSON.parse(json);
+      let body = '';
+      if (req.url.includes('/tv/999/season/1/episode/2')) {
+        body = JSON.stringify({ air_date: '2026-01-05' });
+      } else if (req.url.includes('/search.php')) {
+        body = '<a href="/watch/test-show-january-5-2026.html">x</a>';
+      } else if (req.url.includes('/watch/test-show-january-5-2026')) {
+        body = '<a href="https://player.example.com/watch.php?v=abc123">play</a>';
+      } else if (req.url.includes('player.example.com/watch.php')) {
+        body = '<script>' + PACKED + '</script>';
+      }
+      window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
+    },
+    async () => {
+      window.__pwRun('p9', 'pinoy', JSON.stringify({
+        kind: 'tv', tmdbId: '999', season: '1', episode: '2', title: 'Test Show', tmdbKey: 'k',
+        tmdbBase: 'https://api.themoviedb.org/3',
+        cfg: { tv: 'https://www.teleserye.su' },
+      }));
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  );
+  const res = JSON.parse(doneCalls[0].out);
+  assert.equal(res.formats.length, 1);
+  assert.equal(res.formats[0].url, 'https://cdn.example/movie.mp4');
+  assert.equal(res.formats[0].label, 'pinoy-auto');
+});
+
+test('http rejects after its timeout when the bridge never answers', async () => {
+  const prevHttp = globalThis.pw.http;
+  globalThis.pw.http = () => {};
+  try {
+    await assert.rejects(window.__pwHttp({ url: 'https://x.invalid/', timeout: 1 }), /timeout/);
+  } finally {
+    globalThis.pw.http = prevHttp;
+  }
+});
+
+test('leg results are normalized at the choke point', () => {
+  const out = window.__pwNormalize({
+    formats: [
+      { url: 'https://a/x.m3u8', label: 'x-1080p', height: 1080 },
+      { url: '', label: 'bad', height: 720 },
+      { url: 'https://a/y.m3u8', height: '720' },
+      null,
+    ],
+    subs: [
+      { label: 'English', url: 'https://s/e.vtt' },
+      { url: '', label: 'x' },
+      { url: 'https://s/u.vtt' },
+    ],
+    skipped: true,
+  });
+  assert.deepEqual(out.formats.map((f) => f.url), ['https://a/x.m3u8', 'https://a/y.m3u8']);
+  assert.equal(out.formats[1].height, 0);
+  assert.equal(out.formats[1].label, '');
+  assert.deepEqual(out.subs.map((s) => s.url), ['https://s/e.vtt', 'https://s/u.vtt']);
+  assert.equal(out.subs[1].label, 'Unknown');
+  assert.equal(out.skipped, true);
+  assert.throws(() => window.__pwNormalize(null));
+});
+
+test('every configured leg is registered', async () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'app/src/main/assets/providers.json'), 'utf8'));
+  const prevHttp = globalThis.pw.http;
+  globalThis.pw.http = (id) => {
+    window.__pwBridge.httpDone(id, JSON.stringify({ error: 'ERR' }));
+  };
+  try {
+    for (const name of Object.keys(cfg.legs)) {
+      doneCalls.length = 0;
+      window.__pwRun('smoke-' + name, name, JSON.stringify({
+        tmdbId: '1', kind: 'movie', season: '1', episode: '1', title: 'Test',
+        tmdbKey: 'testkey', tmdbBase: 'https://api.themoviedb.org/3',
+        cfg: cfg.legs[name] || {},
+      }));
+      const deadline = Date.now() + 10000;
+      while (!doneCalls.length && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert.equal(doneCalls.length, 1, name + ' should answer');
+      const out = JSON.parse(doneCalls[0].out);
+      assert.ok(Array.isArray(out.formats), name + ' formats array');
+      assert.ok(Array.isArray(out.subs), name + ' subs array');
+    }
+  } finally {
+    globalThis.pw.http = prevHttp;
+  }
 });
