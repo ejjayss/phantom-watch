@@ -14,15 +14,27 @@ internal suspend fun Social.registerPushToken(token: String) {
         syncHandle()
         return
     }
-    val body = JSONObject()
-        .put("token", token)
-        .put("user_id", uid)
-        .put("platform", "android")
-        .toString()
-    val r = call(
-        "/rest/v1/device_tokens", "POST", at, body,
+    suspend fun postToken() = call(
+        "/rest/v1/device_tokens", "POST", at,
+        JSONObject()
+            .put("token", token)
+            .put("user_id", uid)
+            .put("platform", "android")
+            .toString(),
         mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
     )
+    var r = postToken()
+    if (r.code !in 200..299) {
+        val prevUid = p.getString("push_uid", null)
+        if (!prevUid.isNullOrEmpty() && prevUid != uid) {
+            // stranded by an earlier account switch: claim the row on the server, then retry
+            call(
+                "/rest/v1/rpc/claim_push_token", "POST", at,
+                JSONObject().put("p_token", token).toString(),
+            )
+            r = postToken()
+        }
+    }
     if (r.code in 200..299) {
         p.edit()?.putString("push_token", token)?.putString("push_uid", uid)?.apply()
         syncHandle()
