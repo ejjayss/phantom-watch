@@ -125,12 +125,6 @@ fun settingsCatalog(
         title = Res.string.you_section_subtitles,
         blurb = Res.string.you_section_subtitles_blurb,
         items = listOf(
-            SettingItem.Toggle(
-                SettingsKeys.SUBS_ON,
-                Res.string.you_subs_on,
-                Res.drawable.ic_row_cc,
-                Res.string.you_subs_on_note,
-            ),
             SettingItem.Choice(
                 SettingsKeys.SUBS_STYLE,
                 Res.string.you_subs_style,
@@ -141,6 +135,12 @@ fun settingsCatalog(
                 ),
                 default = 1,
                 preview = true,
+            ),
+            SettingItem.Toggle(
+                SettingsKeys.SUBS_ON,
+                Res.string.you_subs_on,
+                Res.drawable.ic_row_cc,
+                Res.string.you_subs_on_note,
             ),
             SettingItem.Choice(
                 SettingsKeys.SUBS_SIZE,
