@@ -8,6 +8,60 @@ const UA = process.env.PW_UA ||
 
 const BUDGET = { paradise: 32000, hianime: 30000 };
 
+// defined inside the context so no host object ever crosses the boundary
+const SANDBOX_GLOBALS = `
+globalThis.atob = function (s) {
+  var t = String(s).replace(/[^A-Za-z0-9+/=]/g, '');
+  var pad = t.length % 4;
+  if (pad) t += '===='.slice(pad);
+  var out = '';
+  for (var i = 0; i < t.length; i += 4) {
+    var n = 0;
+    for (var j = 0; j < 4; j++) {
+      var c = t.charAt(i + j);
+      var v = c === '=' ? 0 : 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.indexOf(c);
+      n = (n << 6) | v;
+    }
+    out += String.fromCharCode((n >> 16) & 255);
+    if (t.charAt(i + 2) !== '=') out += String.fromCharCode((n >> 8) & 255);
+    if (t.charAt(i + 3) !== '=') out += String.fromCharCode(n & 255);
+  }
+  return out;
+};
+globalThis.btoa = function (s) {
+  var alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  var out = '';
+  for (var i = 0; i < s.length; i += 3) {
+    var a = s.charCodeAt(i) & 255;
+    var b = i + 1 < s.length ? s.charCodeAt(i + 1) & 255 : 0;
+    var c = i + 2 < s.length ? s.charCodeAt(i + 2) & 255 : 0;
+    out += alpha.charAt(a >> 2);
+    out += alpha.charAt(((a & 3) << 4) | (b >> 4));
+    out += i + 1 < s.length ? alpha.charAt(((b & 15) << 2) | (c >> 6)) : '=';
+    out += i + 2 < s.length ? alpha.charAt(c & 63) : '=';
+  }
+  return out;
+};
+globalThis.TextEncoder = function () {};
+globalThis.TextEncoder.prototype.encode = function (str) {
+  var bin = encodeURIComponent(String(str)).replace(/%([0-9A-Fa-f]{2})/g, function (_, h) {
+    return String.fromCharCode(parseInt(h, 16));
+  });
+  var out = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i) & 255;
+  return out;
+};
+globalThis.TextDecoder = function () {};
+globalThis.TextDecoder.prototype.decode = function (input) {
+  var bytes = input instanceof Uint8Array ? input : new Uint8Array(input || []);
+  var bin = '';
+  for (var i = 0; i < bytes.length; i += 32768) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  }
+  try { return decodeURIComponent(escape(bin)); } catch (e) { return bin; }
+};
+`;
+
 function init(src) {
   const pending = new Map();
   let seq = 0;
@@ -43,12 +97,8 @@ function init(src) {
     exec(id, code) {
       let res;
       try {
-        const ctx = vm.createContext(Object.assign(Object.create(null), {
-          atob: globalThis.atob,
-          btoa: globalThis.btoa,
-          TextEncoder: globalThis.TextEncoder,
-          TextDecoder: globalThis.TextDecoder,
-        }));
+        const ctx = vm.createContext(Object.create(null));
+        vm.runInContext(SANDBOX_GLOBALS, ctx, { timeout: 1000 });
         const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
         res = { result: typeof result === 'string' ? result : String(result ?? '') };
       } catch (e) {
@@ -99,4 +149,4 @@ function init(src) {
   };
 }
 
-module.exports = { init, UA };
+module.exports = { init, UA, SANDBOX_GLOBALS };

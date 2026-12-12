@@ -11,6 +11,9 @@ create policy notifications_update on public.notifications for update to authent
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+revoke update on public.notifications from public, anon, authenticated;
+grant update (read_at) on public.notifications to authenticated;
+
 create or replace function public.comment_notify() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
@@ -59,12 +62,14 @@ begin
   end if;
 
   for h in select distinct m[1] from regexp_matches(new.body, '@([A-Za-z0-9_]+)', 'g') as m loop
-    if h = actor_handle then
-      continue;
-    end if;
-    select user_id into recip from public.profiles where display_name = h limit 1;
+    select user_id into recip from public.profiles where handle = h limit 1;
     if recip is null then
-      select user_id into recip from public.profiles where handle = h limit 1;
+      select user_id into recip from public.profiles where display_name = h limit 1;
+      if recip is not null and exists (
+        select 1 from public.profiles where display_name = h and user_id <> recip
+      ) then
+        recip := null;
+      end if;
     end if;
     if recip is null or recip = new.user_id or recip = any (notified) then
       continue;

@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.core.app.NotificationCompat.Action
 import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
@@ -23,6 +24,7 @@ import dev.phantomwatch.R
 import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.social.Social
+import dev.phantomwatch.social.registerPushToken
 import dev.phantomwatch.ui.Cyan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,8 +35,13 @@ import kotlinx.coroutines.withContext
 object Push {
     const val CHANNEL = "releases"
     const val CHANNEL_COMMENTS = "comments"
+    const val CHANNEL_ANNOUNCE = "announcements"
     const val TOPIC = "releases"
+    const val TOPIC_ANNOUNCE = "announcements"
     private const val ID = 7
+    private const val TAG_RELEASE = "release"
+    private const val TAG_COMMENT = "comment"
+    private const val TAG_ANNOUNCE = "announce"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // the comments sheet currently on screen; pushes for it are redundant
@@ -80,7 +87,17 @@ object Push {
                 description = context.getString(R.string.push_channel_comments_note)
             },
         )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ANNOUNCE,
+                context.getString(R.string.push_channel_announcements),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.push_channel_announcements_note)
+            },
+        )
         refreshRegistration()
+        runCatching { FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_ANNOUNCE) }
         if (Settings.on(context, SettingsKeys.NOTIFY_RELEASES, true)) {
             runCatching { FirebaseMessaging.getInstance().subscribeToTopic(TOPIC) }
                 .onSuccess { task -> task.addOnCompleteListener { AppLog.d("push topic ${it.isSuccessful}") } }
@@ -117,6 +134,7 @@ object Push {
 
     fun show(context: Context, title: String, body: String) {
         val open = Intent(context, MainActivity::class.java)
+            .setData(Uri.parse("pw://release"))
             .putExtra(PushOpen.EXTRA, PushOpen.ABOUT)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(
@@ -142,7 +160,7 @@ object Push {
             .addAction(0, context.getString(R.string.push_open), tap)
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(ID, note) }
+        runCatching { NotificationManagerCompat.from(context).notify(TAG_RELEASE, ID, note) }
     }
 
     private fun counts(context: Context) =
@@ -155,7 +173,7 @@ object Push {
 
     fun dismissThread(context: Context, rootId: Long) {
         if (rootId <= 0L) return
-        runCatching { NotificationManagerCompat.from(context).cancel(rootId.toInt()) }
+        runCatching { NotificationManagerCompat.from(context).cancel(TAG_COMMENT, rootId.toInt()) }
         clearCount(context, rootId)
     }
 
@@ -204,6 +222,7 @@ object Push {
         if (rootId > 0L) prefs.edit().putInt("c$rootId", count).apply()
 
         val open = Intent(context, MainActivity::class.java)
+            .setData(Uri.parse("pw://comment/$rootId"))
             .putExtra(PushOpen.EXTRA, PushOpen.COMMENT)
             .putExtra(PushOpen.KIND, mediaKind)
             .putExtra(PushOpen.TMDB, tmdb)
@@ -216,6 +235,7 @@ object Push {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val replyIntent = Intent(context, ReplyReceiver::class.java)
+            .setData(Uri.parse("pw://reply/$commentId"))
             .putExtra(ReplyReceiver.EXTRA_KIND, mediaKind)
             .putExtra(ReplyReceiver.EXTRA_TMDB, tmdb)
             .putExtra(ReplyReceiver.EXTRA_COMMENT, commentId)
@@ -257,7 +277,55 @@ object Push {
         } else {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
         }
-        runCatching { NotificationManagerCompat.from(context).notify(nid, builder.build()) }
+        runCatching { NotificationManagerCompat.from(context).notify(TAG_COMMENT, nid, builder.build()) }
+    }
+
+    fun handleAnnouncement(context: Context, data: Map<String, String>) {
+        val ctx = context.applicationContext
+        if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
+        scope.launch {
+            val imageUrl = data["image_url"].orEmpty()
+            val photo = if (imageUrl.isNotEmpty()) {
+                runCatching { PushArt.remoteBitmap(imageUrl, 1024) }.getOrNull()
+            } else {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                val title = data["title"].orEmpty().ifBlank {
+                    ctx.getString(R.string.push_announcement_title)
+                }
+                val body = data["body"].orEmpty()
+                val nid = data["announcement_id"]?.toIntOrNull() ?: 8001
+                val open = Intent(ctx, MainActivity::class.java)
+                    .setData(Uri.parse("pw://announce/$nid"))
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                val tap = PendingIntent.getActivity(
+                    ctx,
+                    nid,
+                    open,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val builder = NotificationCompat.Builder(ctx, CHANNEL_ANNOUNCE)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setColor(Cyan.toArgb())
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                if (photo != null) {
+                    builder.setLargeIcon(photo)
+                    builder.setStyle(
+                        NotificationCompat.BigPictureStyle()
+                            .bigPicture(photo)
+                            .setBigContentTitle(title)
+                            .setSummaryText(body),
+                    )
+                } else if (body.isNotEmpty()) {
+                    builder.setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
+                }
+                runCatching { NotificationManagerCompat.from(ctx).notify(TAG_ANNOUNCE, nid, builder.build()) }
+            }
+        }
     }
 
     fun showFailed(
@@ -279,7 +347,7 @@ object Push {
             .setColor(Cyan.toArgb())
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(nid, note) }
+        runCatching { NotificationManagerCompat.from(context).notify(TAG_COMMENT, nid, note) }
     }
 }
 
@@ -334,6 +402,10 @@ class PushService : FirebaseMessagingService() {
         AppLog.d("push msg kind=${data["kind"].orEmpty()} tmdb=${data["tmdb_id"].orEmpty()}")
         if (data["kind"] == "reply" || data["kind"] == "mention") {
             Push.handleComment(this, data)
+            return
+        }
+        if (data["kind"] == "announcement") {
+            Push.handleAnnouncement(this, data)
             return
         }
         val title = data["title"].orEmpty().ifBlank {

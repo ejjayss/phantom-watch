@@ -21,8 +21,10 @@ import org.json.JSONObject
 internal object PhantomDownload {
     private const val PHANTOM = "com.phantom.app"
     private const val ACTION = "com.phantom.app.action.DOWNLOAD_JOB"
-    private const val INSTALL_URL = "https://github.com/ejjays/phantom-dl/releases/latest"
-    private const val DOWNLOADER_API = "https://api.github.com/repos/ejjays/phantom-dl/releases/latest"
+    // private const val INSTALL_URL = "https://github.com/ejjays/phantom-dl/releases/latest"
+    private const val INSTALL_URL = "https://github.com/ejjayss/phantom/releases/latest"
+    // private const val DOWNLOADER_API = "https://api.github.com/repos/ejjays/phantom-dl/releases/latest"
+    private const val DOWNLOADER_API = "https://api.github.com/repos/ejjayss/phantom/releases/latest"
     private const val SAVE_SUBDIR = "PhantomWatch"
     private const val UA =
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Safari/537.36"

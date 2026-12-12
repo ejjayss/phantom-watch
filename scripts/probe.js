@@ -16,6 +16,8 @@ const TVS = [['127532', '1', '1'], ['62715', '1', '1']];
 const LEGS = Object.keys(cfg.legs || {});
 const KEY = tmdbKey();
 const als = new AsyncLocalStorage();
+const { SANDBOX_GLOBALS } = require('../backend/server/pw/bridge');
+
 
 function localProp(name) {
   try {
@@ -120,12 +122,8 @@ globalThis.pw = {
   exec(id, code) {
     let res;
     try {
-      const ctx = vm.createContext(Object.assign(Object.create(null), {
-        atob: globalThis.atob,
-        btoa: globalThis.btoa,
-        TextEncoder: globalThis.TextEncoder,
-        TextDecoder: globalThis.TextDecoder,
-      }));
+      const ctx = vm.createContext(Object.create(null));
+      vm.runInContext(SANDBOX_GLOBALS, ctx, { timeout: 1000 });
       const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
       res = { result: typeof result === 'string' ? result : String(result ?? '') };
     } catch (e) {

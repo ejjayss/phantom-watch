@@ -101,6 +101,7 @@ interface NotificationRow {
   root_id: number;
   sent_at: string | null;
   attempts: number;
+  delivered_tokens: string[] | null;
 }
 
 Deno.serve(async (req: Request) => {
@@ -154,10 +155,12 @@ Deno.serve(async (req: Request) => {
     )) as NotificationRow[];
     if (!claimed.length) return json(200, { skipped: "claimed" });
 
-    const tokens = (await rest(
+    const allTokens = (await rest(
       `device_tokens?user_id=eq.${n.user_id}&select=token`,
     )) as { token: string }[];
-    if (!tokens.length) {
+    const sentTokens = new Set(n.delivered_tokens ?? []);
+    const tokens = allTokens.filter(({ token }) => !sentTokens.has(token));
+    if (!allTokens.length) {
       await rest(`notifications?id=eq.${id}`, {
         method: "PATCH",
         body: JSON.stringify({
@@ -176,6 +179,8 @@ Deno.serve(async (req: Request) => {
     let delivered = 0;
     let invalid = 0;
     let lastErr = "";
+    const okTokens: string[] = [];
+    const failedTokens: string[] = [];
     for (const { token } of tokens) {
       const res = await fetch(
         `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`,
@@ -210,6 +215,7 @@ Deno.serve(async (req: Request) => {
       );
       if (res.ok) {
         delivered++;
+        okTokens.push(token);
         continue;
       }
       const errText = await res.text().catch(() => "");
@@ -226,36 +232,34 @@ Deno.serve(async (req: Request) => {
         await rest(`device_tokens?token=eq.${encodeURIComponent(token)}`, {
           method: "DELETE",
         }).catch(() => null);
+      } else {
+        failedTokens.push(token);
       }
     }
 
-    if (delivered > 0) {
+    const deliveredTokens = [...sentTokens, ...okTokens];
+    if (failedTokens.length === 0) {
       await rest(`notifications?id=eq.${id}`, {
         method: "PATCH",
         body: JSON.stringify({
           sent_at: new Date().toISOString(),
-          last_error: null,
+          delivered_tokens: deliveredTokens,
+          last_error: deliveredTokens.length ? null : "all-tokens-invalid",
         }),
       }).catch(() => null);
       return json(200, { delivered, invalid });
     }
-    if (invalid === tokens.length) {
-      await rest(`notifications?id=eq.${id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          sent_at: new Date().toISOString(),
-          last_error: "all-tokens-invalid",
-        }),
-      }).catch(() => null);
-      return json(200, { delivered: 0, invalid });
-    }
+    // successes stay recorded per device, so the sweep retries only failures
     await rest(`notifications?id=eq.${id}`, {
       method: "PATCH",
-      body: JSON.stringify({ last_error: lastErr }),
+      body: JSON.stringify({
+        delivered_tokens: deliveredTokens,
+        last_error: lastErr,
+      }),
     }).catch(() => null);
-    return json(502, { delivered: 0, error: lastErr });
+    return json(502, { delivered, failed: failedTokens.length, error: lastErr });
   } catch (e) {
     console.error("notify-push", e);
-    return json(500, { error: String(e).slice(0, 200) });
+    return json(500, { error: "internal" });
   }
 });

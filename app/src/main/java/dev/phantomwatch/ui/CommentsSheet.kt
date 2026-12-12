@@ -4,7 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -132,6 +135,7 @@ import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
 import dev.phantomwatch.core.Push
 import dev.phantomwatch.data.Title
+import dev.phantomwatch.social.MentionHandle
 import dev.phantomwatch.social.Social
 import java.text.NumberFormat
 import java.util.Locale
@@ -164,9 +168,15 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     val dragBridge = LocalSheetDragBridge.current
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { preloadReactions(ctx.applicationContext) }
-    DisposableEffect(media.kind, id) {
-        Push.setViewing(media.kind, id)
-        onDispose { Push.clearViewing(media.kind, id) }
+    val lifecycle = (ctx as? ComponentActivity)?.lifecycle
+    DisposableEffect(media.kind, id, lifecycle) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START) Push.setViewing(media.kind, id)
+            if (e == Lifecycle.Event.ON_STOP) Push.clearViewing(media.kind, id)
+        }
+        lifecycle?.addObserver(obs)
+        if (lifecycle == null || lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) Push.setViewing(media.kind, id)
+        onDispose { lifecycle?.removeObserver(obs); Push.clearViewing(media.kind, id) }
     }
     LaunchedEffect(Unit) {
         if (hostDriven) {
@@ -206,6 +216,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
     var tempSeq by remember { mutableStateOf(0) }
     var editingHasImage by remember { mutableStateOf(false) }
     var replyName by remember { mutableStateOf<String?>(null) }
+    var replyTag by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var actionError by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
@@ -300,8 +311,9 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         if (c.pending) return@startReply
         replyParent = c.id
         replyName = c.author
-        val tag = "@${c.author}"
-        if (!input.text.contains(tag)) {
+        val tag = (c.handle ?: c.author).takeIf { MentionHandle.matches(it) }?.let { "@$it" }
+        replyTag = tag
+        if (tag != null && !input.text.contains(tag)) {
             val text = if (input.text.isBlank()) "$tag " else "${input.text} $tag "
             input = TextFieldValue(text = text, selection = TextRange(text.length))
         }
@@ -311,7 +323,7 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         editingId = c.id
         editingHasImage = c.image != null
         replyParent = 0L
-        replyName = null
+        replyName = null; replyTag = null
         input = TextFieldValue(text = c.body, selection = TextRange(c.body.length))
         focus.requestFocus()
     }
@@ -391,11 +403,11 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 val err = when {
                     editId > 0 -> Social.updateComment(editId, body)
                     shot != null && path == null -> R.string.comments_photo_failed
-                    else -> Social.post(media.kind, id, body, replyParent, path)
+                    else -> Social.post(media.kind, id, body, draftParent, path)
                 }
                 sending = false
                 if (err == null) {
-                    val anchor = if (editId > 0) editId else replyParent
+                    val anchor = if (editId > 0) editId else draftParent
                     var rootId = anchor
                     if (rootId > 0) {
                         val byId = page?.items.orEmpty().associateBy { it.id }
@@ -409,11 +421,11 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                     }
                     editingId = 0L
                     editingHasImage = false
-                    input = TextFieldValue()
-                    photo = null
-                    replyParent = 0L
-                    replyName = null
-                    focusManager.clearFocus()
+                    if (replyParent == draftParent) {
+                        input = TextFieldValue(); photo = null
+                        replyParent = 0L; replyName = null; replyTag = null
+                        focusManager.clearFocus()
+                    }
                     page = Social.comments(media.kind, id)
                     val roots = page?.items?.filter { it.parent == 0L }.orEmpty()
                     val target = if (rootId > 0) roots.indexOfFirst { it.id == rootId } else 0
@@ -441,12 +453,12 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
         Unit
     }
     val cancelReply = {
-        replyName?.let {
-            val text = input.text.replaceFirst("@$it ", "").trimStart()
+        replyTag?.let {
+            val text = input.text.replaceFirst("$it ", "").trimStart()
             input = TextFieldValue(text = text, selection = TextRange(text.length))
         }
         replyParent = 0L
-        replyName = null
+        replyName = null; replyTag = null
         Unit
     }
     val cancelEdit = {

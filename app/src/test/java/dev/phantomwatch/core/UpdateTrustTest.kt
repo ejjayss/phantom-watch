@@ -8,8 +8,8 @@ class UpdateTrustTest {
     @Test
     fun acceptsOnlyReleaseApkUrls() {
         assertTrue(UpdateTrust.releaseEntry("https://github.com/ejjays/phantom-watch/releases/download/v1/app-release.apk"))
-        assertTrue(UpdateTrust.releaseEntry("https://github.com/phantomsuite/phantom-watch/releases/download/v1/app-release.apk"))
-        assertFalse(UpdateTrust.releaseEntry("https://github.com/phantomsuite/other/releases/download/v1/app-release.apk"))
+        assertTrue(UpdateTrust.releaseEntry("https://github.com/ejjayss/phantom-watch/releases/download/v1/app-release.apk"))
+        assertFalse(UpdateTrust.releaseEntry("https://github.com/ejjayss/other/releases/download/v1/app-release.apk"))
         assertFalse(UpdateTrust.releaseEntry("http://github.com/ejjays/phantom-watch/releases/download/v1/app-release.apk"))
         assertFalse(UpdateTrust.releaseEntry("https://github.com/other/repo/releases/download/v1/app-release.apk"))
         assertFalse(UpdateTrust.releaseEntry("https://github.com/ejjays/phantom-watch/releases/download/v1/notes.txt"))
@@ -20,9 +20,9 @@ class UpdateTrustTest {
 
     @Test
     fun acceptsPhantomDownloaderReleaseApkUrls() {
-        assertTrue(UpdateTrust.releaseEntry("https://github.com/ejjays/phantom-dl/releases/download/v1.2.23/app-release-v1.2.23.apk"))
-        assertFalse(UpdateTrust.releaseEntry("https://github.com/ejjays/phantom-dl/releases/download/v1.2.23/notes.txt"))
-        assertFalse(UpdateTrust.releaseEntry("https://github.com/ejjays/phantom-dl/releases/download/v1.2.23/app-release.apk?x=1"))
+        assertTrue(UpdateTrust.releaseEntry("https://github.com/ejjayss/phantom/releases/download/v1.2.23/app-release-v1.2.23.apk"))
+        assertFalse(UpdateTrust.releaseEntry("https://github.com/ejjayss/phantom/releases/download/v1.2.23/notes.txt"))
+        assertFalse(UpdateTrust.releaseEntry("https://github.com/ejjayss/phantom/releases/download/v1.2.23/app-release.apk?x=1"))
     }
 
     @Test
