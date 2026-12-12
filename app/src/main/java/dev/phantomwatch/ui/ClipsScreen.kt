@@ -86,6 +86,7 @@ import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.player.ThumbButton
 import dev.phantomwatch.player.TrailerBridge
 import dev.phantomwatch.social.Social
+import dev.phantomwatch.social.markNotificationReadForComment
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope

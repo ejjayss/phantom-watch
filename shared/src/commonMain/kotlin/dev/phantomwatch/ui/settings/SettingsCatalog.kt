@@ -53,7 +53,7 @@ sealed interface SettingItem {
     ) : SettingItem
 }
 
-enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom }
+enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom, Announcements }
 
 data class SettingCategory(
     val id: String,
@@ -71,6 +71,7 @@ fun settingsCatalog(
     badgeAbout: Boolean = false,
     badgeUpdate: Boolean = false,
     phantomInstalled: Boolean = false,
+    developer: Boolean = false,
 ): List<SettingCategory> = listOf(
     SettingCategory(
         id = "playback",
@@ -198,7 +199,19 @@ fun settingsCatalog(
         title = Res.string.you_section_notifications,
         blurb = Res.string.you_section_notifications_blurb,
         iconScale = 1.18f,
-        items = listOf(
+        items = buildList {
+            if (developer) {
+                add(
+                    SettingItem.Action(
+                        SettingsAction.Announcements,
+                        Res.string.dev_ann_section,
+                        Res.drawable.ic_row_announce,
+                        Res.string.dev_ann_section_note,
+                    ),
+                )
+            }
+            addAll(
+                listOf(
             SettingItem.Toggle(
                 SettingsKeys.NOTIFY_ALL,
                 Res.string.you_notify_all,
@@ -223,7 +236,9 @@ fun settingsCatalog(
                 Res.drawable.ic_row_tag,
                 Res.string.you_notify_releases_note,
             ),
-        ),
+                ),
+            )
+        },
     ),
     SettingCategory(
         id = "region",

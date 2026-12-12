@@ -39,6 +39,11 @@
 <string name="push_reply_title">New reply</string>
 <string name="push_mention_title">New mention</string>
 <string name="push_comment_body">Tap to open the conversation</string>
+<string name="push_channel_announcements">Announcements</string>
+<string name="push_channel_announcements_note">News and updates from Phantom Watch</string>
+<string name="push_announcement_title">Announcement</string>
+<string name="dev_toast_sent">Announcement sent</string>
+<string name="dev_toast_failed">Couldn\'t send announcement</string>
 <string name="push_reply_action">Reply</string>
 <string name="push_reply_failed">Couldn\'t send your reply</string>
 <string name="inbox_title">Notifications</string>

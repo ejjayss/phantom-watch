@@ -45,15 +45,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.R
+import dev.phantomwatch.social.InboxItem
 import dev.phantomwatch.social.Social
+import dev.phantomwatch.social.fetchNotifications
+import dev.phantomwatch.social.markAllNotificationsRead
+import dev.phantomwatch.social.markNotificationRead
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun InboxScreen(onClose: () -> Unit, onOpen: (Social.InboxItem) -> Unit) {
+internal fun InboxScreen(onClose: () -> Unit, onOpen: (InboxItem) -> Unit) {
     val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<Social.InboxItem>?>(null) }
+    var items by remember { mutableStateOf<List<InboxItem>?>(null) }
     val list = items
     val hasUnread = list?.any { !it.read } == true
 
@@ -133,7 +137,7 @@ internal fun InboxScreen(onClose: () -> Unit, onOpen: (Social.InboxItem) -> Unit
 }
 
 @Composable
-private fun InboxRow(item: Social.InboxItem, onOpen: () -> Unit) {
+private fun InboxRow(item: InboxItem, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable { onOpen() }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
