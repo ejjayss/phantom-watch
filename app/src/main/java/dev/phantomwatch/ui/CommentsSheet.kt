@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -577,6 +578,9 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 .onGloballyPositioned { sheetHPx = it.size.height.toFloat() }
                 .clip(RoundedCornerShape(topStart = CommentsSheetCorner, topEnd = CommentsSheetCorner))
                 .background(SheetBg)
+                // standalone sheet fills the height, so inset against the system
+                // bars; the host-driven sheet is positioned by its parent instead
+                .then(if (hostDriven) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .nestedScroll(sheetNested),
         ) {
@@ -734,24 +738,15 @@ internal fun CommentsSheet(media: Title, scrim: Boolean = true, hostDriven: Bool
                 )
             }
             reportTarget?.let { comment ->
-                AlertDialog(
-                    onDismissRequest = { reportTarget = null },
-                    title = { Text(stringResource(R.string.comments_report_title)) },
-                    text = { Text(stringResource(R.string.comments_report_body)) },
-                    confirmButton = {
-                        Column {
-                            Social.ReportReason.entries.forEach { reason ->
-                                TextButton(onClick = {
-                                    reportTarget = null
-                                    scope.launch {
-                                        val ok = Social.reportComment(comment.id, reason)
-                                        actionError = if (ok) R.string.comments_reported to true else R.string.comments_report_failed to false
-                                    }
-                                }) { Text(reason.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                            }
+                CommentReportDialog(
+                    onDismiss = { reportTarget = null },
+                    onReport = { reason ->
+                        reportTarget = null
+                        scope.launch {
+                            val ok = Social.reportComment(comment.id, reason)
+                            actionError = if (ok) R.string.comments_reported to true else R.string.comments_report_failed to false
                         }
                     },
-                    dismissButton = { TextButton(onClick = { reportTarget = null }) { Text(stringResource(R.string.common_cancel)) } },
                 )
             }
             actionError?.let { (message, ok) ->
