@@ -133,12 +133,7 @@ object Providers {
                             if (js == null) AppLog.d("leg $name no js result")
                             // dead bridge is not a provider outage, kind keeps it out of leg stats
                             val formats = formatsOf(js)
-                            val kind = when {
-                                js == null -> "dead"
-                                js.optBoolean("skipped") -> "skipped"
-                                formats.isEmpty() -> "empty"
-                                else -> "ok"
-                            }
+                            val kind = legKind(js, formats)
                             val skipped = kind == "dead" || kind == "skipped"
                             // head of order carries 1080p subs dubs, its hosts survive a hang
                             if (name == order.first()) formats.forEach { DeadHosts.keepHost(it.url) }
@@ -204,6 +199,13 @@ object Providers {
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun legKind(js: JSONObject?, formats: List<VideoFormat>): String = when {
+        js == null -> "dead"
+        js.optBoolean("skipped") -> "skipped"
+        formats.isEmpty() -> "empty"
+        else -> "ok"
     }
 
     private fun report(
