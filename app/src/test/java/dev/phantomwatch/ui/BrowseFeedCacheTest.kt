@@ -62,7 +62,7 @@ class BrowseFeedCacheTest {
     fun neverOverwritesAFeedThatIsAlreadyShowing() {
         val state = BrowseState()
         state.trending = listOf(dune)
-        state.restoreFeed("""{"v":4,"c":"PH","trending":[{"id":"2","kind":"tv","title":"other"}]}""", country)
+        state.restoreFeed("""{"v":5,"c":"PH","trending":[{"id":"2","kind":"tv","title":"other"}]}""", country)
         assertEquals(listOf(dune), state.trending)
     }
 
@@ -70,7 +70,7 @@ class BrowseFeedCacheTest {
     fun ignoresACacheFromAnotherCountry() {
         val state = BrowseState()
         state.restoreFeed(
-            """{"v":4,"c":"JP","trending":[{"id":"2","kind":"tv","title":"other"}]}""",
+            """{"v":5,"c":"JP","trending":[{"id":"2","kind":"tv","title":"other"}]}""",
             country,
         )
         assertTrue(state.trending.isEmpty())

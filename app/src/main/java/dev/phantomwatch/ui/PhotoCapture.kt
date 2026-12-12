@@ -12,23 +12,33 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import dev.phantomwatch.core.ioDispatcher
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val MaxSide = 1080
 
 @Composable
 internal fun rememberCameraShot(onShot: (ByteArray) -> Unit): () -> Unit {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val slot = remember { arrayOfNulls<File>(1) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val file = slot[0] ?: return@rememberLauncherForActivityResult
-        val jpeg = if (res.resultCode == Activity.RESULT_OK) shrink(file.readBytes()) else ByteArray(0)
-        file.delete()
-        if (jpeg.isNotEmpty()) onShot(jpeg)
+        val ok = res.resultCode == Activity.RESULT_OK
+        scope.launch {
+            val jpeg = if (ok) withContext(ioDispatcher) {
+                runCatching { shrink(file.readBytes()) }.getOrDefault(ByteArray(0))
+            } else ByteArray(0)
+            file.delete()
+            if (jpeg.isNotEmpty()) onShot(jpeg)
+        }
     }
     return {
         runCatching {
@@ -48,12 +58,17 @@ internal fun rememberCameraShot(onShot: (ByteArray) -> Unit): () -> Unit {
 @Composable
 internal fun rememberGalleryPick(onShot: (ByteArray) -> Unit): () -> Unit {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            val jpeg = runCatching {
-                ctx.contentResolver.openInputStream(uri)?.use { shrink(it.readBytes()) } ?: ByteArray(0)
-            }.getOrDefault(ByteArray(0))
-            if (jpeg.isNotEmpty()) onShot(jpeg)
+            scope.launch {
+                val jpeg = withContext(ioDispatcher) {
+                    runCatching {
+                        ctx.contentResolver.openInputStream(uri)?.use { shrink(it.readBytes()) } ?: ByteArray(0)
+                    }.getOrDefault(ByteArray(0))
+                }
+                if (jpeg.isNotEmpty()) onShot(jpeg)
+            }
         }
     }
     return {
