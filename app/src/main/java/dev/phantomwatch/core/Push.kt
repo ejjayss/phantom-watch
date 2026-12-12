@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.core.app.NotificationCompat.Action
 import androidx.core.app.RemoteInput
 import androidx.core.graphics.drawable.IconCompat
@@ -38,6 +39,9 @@ object Push {
     const val TOPIC = "releases"
     const val TOPIC_ANNOUNCE = "announcements"
     private const val ID = 7
+    private const val TAG_RELEASE = "release"
+    private const val TAG_COMMENT = "comment"
+    private const val TAG_ANNOUNCE = "announce"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // the comments sheet currently on screen; pushes for it are redundant
@@ -130,6 +134,7 @@ object Push {
 
     fun show(context: Context, title: String, body: String) {
         val open = Intent(context, MainActivity::class.java)
+            .setData(Uri.parse("pw://release"))
             .putExtra(PushOpen.EXTRA, PushOpen.ABOUT)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val tap = PendingIntent.getActivity(
@@ -155,7 +160,7 @@ object Push {
             .addAction(0, context.getString(R.string.push_open), tap)
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(ID, note) }
+        runCatching { NotificationManagerCompat.from(context).notify(TAG_RELEASE, ID, note) }
     }
 
     private fun counts(context: Context) =
@@ -168,7 +173,7 @@ object Push {
 
     fun dismissThread(context: Context, rootId: Long) {
         if (rootId <= 0L) return
-        runCatching { NotificationManagerCompat.from(context).cancel(rootId.toInt()) }
+        runCatching { NotificationManagerCompat.from(context).cancel(TAG_COMMENT, rootId.toInt()) }
         clearCount(context, rootId)
     }
 
@@ -217,6 +222,7 @@ object Push {
         if (rootId > 0L) prefs.edit().putInt("c$rootId", count).apply()
 
         val open = Intent(context, MainActivity::class.java)
+            .setData(Uri.parse("pw://comment/$rootId"))
             .putExtra(PushOpen.EXTRA, PushOpen.COMMENT)
             .putExtra(PushOpen.KIND, mediaKind)
             .putExtra(PushOpen.TMDB, tmdb)
@@ -229,6 +235,7 @@ object Push {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val replyIntent = Intent(context, ReplyReceiver::class.java)
+            .setData(Uri.parse("pw://reply/$commentId"))
             .putExtra(ReplyReceiver.EXTRA_KIND, mediaKind)
             .putExtra(ReplyReceiver.EXTRA_TMDB, tmdb)
             .putExtra(ReplyReceiver.EXTRA_COMMENT, commentId)
@@ -270,7 +277,7 @@ object Push {
         } else {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
         }
-        runCatching { NotificationManagerCompat.from(context).notify(nid, builder.build()) }
+        runCatching { NotificationManagerCompat.from(context).notify(TAG_COMMENT, nid, builder.build()) }
     }
 
     fun handleAnnouncement(context: Context, data: Map<String, String>) {
@@ -290,6 +297,7 @@ object Push {
                 val body = data["body"].orEmpty()
                 val nid = data["announcement_id"]?.toIntOrNull() ?: 8001
                 val open = Intent(ctx, MainActivity::class.java)
+                    .setData(Uri.parse("pw://announce/$nid"))
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 val tap = PendingIntent.getActivity(
                     ctx,
@@ -315,7 +323,7 @@ object Push {
                 } else if (body.isNotEmpty()) {
                     builder.setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
                 }
-                runCatching { NotificationManagerCompat.from(ctx).notify(nid, builder.build()) }
+                runCatching { NotificationManagerCompat.from(ctx).notify(TAG_ANNOUNCE, nid, builder.build()) }
             }
         }
     }
@@ -339,7 +347,7 @@ object Push {
             .setColor(Cyan.toArgb())
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(nid, note) }
+        runCatching { NotificationManagerCompat.from(context).notify(TAG_COMMENT, nid, note) }
     }
 }
 
