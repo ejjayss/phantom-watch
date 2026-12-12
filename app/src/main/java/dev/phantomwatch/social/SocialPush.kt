@@ -4,11 +4,16 @@ import dev.phantomwatch.core.AppLog
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal val MentionHandle = Regex("^[A-Za-z0-9_]{3,30}$")
+
 internal suspend fun Social.registerPushToken(token: String) {
     if (token.isBlank()) return
     val (at, uid) = session() ?: return
     val p = prefs ?: return
-    if (p.getString("push_token", null) == token && p.getString("push_uid", null) == uid) return
+    if (p.getString("push_token", null) == token && p.getString("push_uid", null) == uid) {
+        syncHandle()
+        return
+    }
     val body = JSONObject()
         .put("token", token)
         .put("user_id", uid)
@@ -24,11 +29,30 @@ internal suspend fun Social.registerPushToken(token: String) {
     }
 }
 
-// server side mention matching needs the handle users actually see
+// must run while the current session still owns the token row, otherwise
+// the update rule rejects the delete after the account switches
+internal suspend fun Social.deletePushRegistration(): String {
+    val p = prefs ?: return ""
+    val token = p.getString("push_token", null).orEmpty()
+    if (token.isNotEmpty()) {
+        session()?.let { (at, _) ->
+            call(
+                "/rest/v1/device_tokens?token=eq.${android.net.Uri.encode(token)}",
+                "DELETE", at,
+            )
+        }
+    }
+    p.edit()?.remove("push_token")?.remove("push_uid")?.apply()
+    return token
+}
+
+// server side mention matching needs a unique address: a valid display name
+// when there is one, else the pseudonym salted with the uid prefix
 internal suspend fun Social.syncHandle() {
     val (at, uid) = session() ?: return
-    val h = handle()?.trim().orEmpty()
-    if (h.isEmpty()) return
+    val name = prefs?.getString("display_name", null)?.trim().orEmpty()
+    val h = if (MentionHandle.matches(name)) name
+    else AnonNames.forId(uid) + "_" + uid.take(4)
     val body = JSONObject().put("user_id", uid).put("handle", h).toString()
     call(
         "/rest/v1/profiles", "POST", at, body,

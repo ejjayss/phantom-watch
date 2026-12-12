@@ -173,7 +173,9 @@ fun ClipsScreen(
     var clips by remember(titles) { mutableStateOf(seed) }
     var loading by remember(titles) { mutableStateOf(seed.isEmpty() && titles.isNotEmpty()) }
     var commentsFor by remember { mutableStateOf<Title?>(null) }
+    var pushTitle by remember { mutableStateOf<Title?>(null) }
     var commentTargetId by remember { mutableStateOf(0L) }
+    val pager = rememberPagerState(pageCount = { clips.size })
     val sheetDrag = remember { SheetDragBridge() }
     val density = LocalDensity.current
     val navBottom = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
@@ -193,6 +195,28 @@ fun ClipsScreen(
         loading = false
     }
 
+    LaunchedEffect(PushOpen.comment, clips, loading) {
+        val target = PushOpen.comment ?: return@LaunchedEffect
+        val idx = clips.indexOfFirst {
+            it.title.id == target.tmdbId.toString() && it.title.kind == target.kind
+        }
+        if (idx >= 0) {
+            PushOpen.comment = null
+            pager.scrollToPage(idx)
+            commentTargetId = target.commentId
+            pushTitle = null
+            commentsFor = clips[idx].title
+            withContext(ioDispatcher) { Social.markNotificationReadForComment(target.commentId) }
+        } else if (!loading) {
+            PushOpen.comment = null
+            pushTitle = Title(
+                id = target.tmdbId.toString(), kind = target.kind, title = "", poster = null,
+            )
+            commentTargetId = target.commentId
+            withContext(ioDispatcher) { Social.markNotificationReadForComment(target.commentId) }
+        }
+    }
+
     Box(modifier.fillMaxSize().background(Color.Black)) {
         when {
             loading -> CircularProgressIndicator(color = Cyan, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(32.dp))
@@ -201,20 +225,6 @@ fun ClipsScreen(
                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
             )
             else -> {
-                val pager = rememberPagerState(pageCount = { clips.size })
-                LaunchedEffect(PushOpen.comment, clips) {
-                    val target = PushOpen.comment ?: return@LaunchedEffect
-                    val idx = clips.indexOfFirst {
-                        it.title.id == target.tmdbId.toString() && it.title.kind == target.kind
-                    }
-                    PushOpen.comment = null
-                    if (idx >= 0) {
-                        pager.scrollToPage(idx)
-                        commentTargetId = target.commentId
-                        commentsFor = clips[idx].title
-                        withContext(ioDispatcher) { Social.markNotificationReadForComment(target.commentId) }
-                    }
-                }
                 val curKey = clips.getOrNull(pager.currentPage)?.key
                 val nextKey = clips.getOrNull(pager.currentPage + 1)?.key
                 LaunchedEffect(curKey, nextKey) {
@@ -244,6 +254,12 @@ fun ClipsScreen(
                     )
                 }
             }
+        }
+        pushTitle?.let { t ->
+            CommentsSheet(
+                t, scrim = true, hostDriven = false, targetCommentId = commentTargetId,
+                onDismiss = { pushTitle = null; commentTargetId = 0L },
+            )
         }
     }
 }

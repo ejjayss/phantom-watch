@@ -80,6 +80,7 @@ internal object Social {
         val reactions: List<Int> = emptyList(),
         val pending: Boolean = false,
         val localImage: ImageBitmap? = null,
+        val handle: String? = null,
     )
 
     enum class ReportReason(val wire: String) {
@@ -216,7 +217,9 @@ internal object Social {
     suspend fun signInWithGoogle(idToken: String): Boolean {
         val p = prefs ?: return false
         val current = session()
+        var oldToken = ""
         if (current != null) {
+            oldToken = deletePushRegistration()
             val (at, _) = current
             val me = call("/auth/v1/user", "GET", at)
             val anon = me.code in 200..299 &&
@@ -226,7 +229,9 @@ internal object Social {
                     .put("link_identity", true).toString()
                 val lr = call("/auth/v1/token?grant_type=id_token", "POST", at, linkBody)
                 if (lr.code in 200..299) {
-                    return runCatching { saveSession(p, JSONObject(lr.body)) != null }.getOrDefault(false)
+                    val linked = runCatching { saveSession(p, JSONObject(lr.body)) != null }.getOrDefault(false)
+                    if (linked && oldToken.isNotEmpty()) registerPushToken(oldToken)
+                    return linked
                 }
                 AppLog.d("community link ${lr.code} ${lr.body.take(160)}")
             }
@@ -239,7 +244,9 @@ internal object Social {
             AppLog.d("community google ${r.code} ${r.body.take(160)}")
             return false
         }
-        return runCatching { saveSession(p, JSONObject(r.body)) != null }.getOrDefault(false)
+        val signed = runCatching { saveSession(p, JSONObject(r.body)) != null }.getOrDefault(false)
+        if (signed && oldToken.isNotEmpty()) registerPushToken(oldToken)
+        return signed
     }
 
     fun signOut() {
@@ -367,6 +374,7 @@ internal object Social {
             val v = votes[c.id]
             c.copy(
                 author = profiles.names[uid]?.takeIf { it.isNotBlank() } ?: c.author,
+                handle = profiles.handles[uid],
                 avatar = if (c.mine) mineKey ?: profiles.avatars[uid] else profiles.avatars[uid],
                 likes = v?.likes ?: 0,
                 reaction = v?.mine ?: 0,
@@ -527,15 +535,16 @@ internal object Social {
         val avatars: Map<String, String> = emptyMap(),
         val developers: Set<String> = emptySet(),
         val names: Map<String, String> = emptyMap(),
+        val handles: Map<String, String> = emptyMap(),
     )
 
     private suspend fun profileBits(ids: List<String>): ProfileBits {
         if (ids.isEmpty()) return ProfileBits()
         val (at, _) = session() ?: return ProfileBits()
         val csv = ids.joinToString(",") { "\"$it\"" }
-        val full = call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key,role,display_name", "GET", at)
+        val full = call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key,role,display_name,handle", "GET", at)
         val withRole = if (full.code in 200..299) full
-        else call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key,role", "GET", at)
+        else call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key,role,handle", "GET", at)
         val r = if (withRole.code in 200..299) withRole
         else call("/rest/v1/profiles?user_id=in.($csv)&select=user_id,avatar_key", "GET", at)
         if (r.code !in 200..299) return ProfileBits()
@@ -546,6 +555,7 @@ internal object Social {
         val avatars = HashMap<String, String>()
         val developers = HashSet<String>()
         val names = HashMap<String, String>()
+        val handles = HashMap<String, String>()
         val a = JSONArray(body)
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
@@ -557,8 +567,11 @@ internal object Social {
             if (!o.isNull("display_name")) {
                 o.optString("display_name").trim().takeIf { it.isNotEmpty() }?.let { names[uid] = it }
             }
+            if (!o.isNull("handle")) {
+                o.optString("handle").trim().takeIf { it.isNotEmpty() }?.let { handles[uid] = it }
+            }
         }
-        ProfileBits(avatars, developers, names)
+        ProfileBits(avatars, developers, names, handles)
     }.getOrDefault(ProfileBits())
 
     fun imageUrl(path: String): String =
