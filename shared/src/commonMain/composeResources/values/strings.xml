@@ -138,6 +138,15 @@
 <string name="you_notify_all_note">Push alerts for replies and mentions</string>
 <string name="you_notify_releases">New releases</string>
 <string name="you_notify_releases_note">Get notified when a new version is out</string>
+<string name="dev_section_title">Developer</string>
+<string name="dev_ann_title_hint">Title</string>
+<string name="dev_ann_body_hint">Message</string>
+<string name="dev_ann_image_hint">Image URL (optional)</string>
+<string name="dev_ann_send">Send announcement</string>
+<string name="dev_ann_section">Announcements</string>
+<string name="dev_ann_section_note">Send a push to everyone</string>
+<string name="dev_ann_upload">Upload image</string>
+<string name="dev_ann_remove_image">Remove</string>
 <string name="you_section_support">Support</string>
 <string name="you_section_support_blurb">Privacy, usage and feedback</string>
 <string name="you_playback_autoplay">Autoplay next episode</string>

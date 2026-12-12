@@ -91,6 +91,12 @@ import dev.phantomwatch.player.SourcesScreen
 import dev.phantomwatch.ui.navLabel
 import dev.phantomwatch.social.GoogleAuth
 import dev.phantomwatch.social.Social
+import dev.phantomwatch.social.cachedDeveloper
+import dev.phantomwatch.social.loadNotifyPrefs
+import dev.phantomwatch.social.loadRole
+import dev.phantomwatch.social.saveNotifyPref
+import dev.phantomwatch.social.sendAnnouncement
+import dev.phantomwatch.social.unreadNotificationCount
 import dev.phantomwatch.provider.DeadHosts
 import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.data.SettingsKeys
@@ -104,6 +110,7 @@ import dev.phantomwatch.ui.DetailPane
 import dev.phantomwatch.ui.Geo
 import dev.phantomwatch.ui.countryChoiceCode
 import dev.phantomwatch.ui.HomeLiquidTabs
+import dev.phantomwatch.ui.settings.AnnouncementScreen
 import dev.phantomwatch.ui.settings.SettingsAction
 import dev.phantomwatch.ui.settings.SettingsData
 import dev.phantomwatch.ui.settings.ProfileScreen
@@ -191,6 +198,15 @@ internal fun AppRoot() {
     var whatsNew by remember { mutableStateOf<WhatsNewEntry?>(null) }
     var whatsNewList by remember { mutableStateOf(false) }
     var showInbox by remember { mutableStateOf(false) }
+    var showAnnounce by remember { mutableStateOf(false) }
+    var isDev by remember { mutableStateOf(Social.cachedDeveloper()) }
+    var devImageUrl by remember { mutableStateOf("") }
+    val pickDevImage = dev.phantomwatch.ui.rememberGalleryPick { bytes ->
+        scope.launch(Dispatchers.IO) {
+            val path = Social.uploadImage(bytes)
+            if (path != null) devImageUrl = Social.imageUrl(path)
+        }
+    }
     var unreadCount by remember { mutableStateOf(0) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
@@ -238,6 +254,13 @@ internal fun AppRoot() {
             youRev++
         }
         dev.phantomwatch.core.Push.refreshRegistration()
+    }
+    LaunchedEffect(Unit) {
+        val dev = withContext(Dispatchers.IO) { Social.loadRole() }
+        if (dev != isDev) {
+            isDev = dev
+            youRev++
+        }
     }
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) { WhatsNews.load(context) }
@@ -432,6 +455,8 @@ internal fun AppRoot() {
                                 phantomInstalled = phantomInstalled,
                                 unreadNotifications = unreadCount,
                                 onOpenNotifications = { showInbox = true },
+                                developerTools = BuildConfig.DEBUG && isDev,
+
                                 onOpenCategory = { id ->
                                     settingsCategory = null
                                     if (id == "about") updateStage = 2
@@ -454,6 +479,7 @@ internal fun AppRoot() {
                                 },
                                 onAction = { action ->
                                     when (action) {
+                                        SettingsAction.Announcements -> showAnnounce = true
                                         SettingsAction.ClearHistory -> {
                                             Resume.clear(context)
                                             browse.recent = emptyList()
@@ -586,6 +612,29 @@ internal fun AppRoot() {
                     PushOpen.comment = PushOpen.CommentTarget(item.mediaKind, item.tmdbId, item.commentId)
                     showInbox = false
                 },
+            )
+        }
+        AnimatedVisibility(
+            visible = showAnnounce,
+            enter = fadeIn(tween(280)),
+            exit = fadeOut(tween(280)),
+        ) {
+            AnnouncementScreen(
+                onBack = { showAnnounce = false },
+                onSend = { title, body, image ->
+                    scope.launch(Dispatchers.IO) {
+                        val ok = Social.sendAnnouncement(title, body, image)
+                        withContext(Dispatchers.Main) {
+                            toast(
+                                context,
+                                if (ok) R.string.dev_toast_sent else R.string.dev_toast_failed,
+                            )
+                        }
+                    }
+                },
+                imageUrl = devImageUrl,
+                onImageUrlChange = { devImageUrl = it },
+                onPickImage = { pickDevImage() },
             )
         }
         AnimatedVisibility(
@@ -728,7 +777,7 @@ private fun LogFab() {
 }
 
 // private const val RELEASE_URL = "https://github.com/ejjays/phantom-watch"
-private const val RELEASE_URL = "https://github.com/phantomsuite/phantom-watch"
+private const val RELEASE_URL = "https://github.com/ejjayss/phantom-watch"
 
 private fun liveSettings(ctx: android.content.Context): Map<String, Int> = mapOf(
     Settings.SUBS_ON to if (Settings.on(ctx, Settings.SUBS_ON, true)) 1 else 0,

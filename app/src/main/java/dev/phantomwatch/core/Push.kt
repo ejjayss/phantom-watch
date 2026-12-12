@@ -23,6 +23,7 @@ import dev.phantomwatch.R
 import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.social.Social
+import dev.phantomwatch.social.registerPushToken
 import dev.phantomwatch.ui.Cyan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +34,9 @@ import kotlinx.coroutines.withContext
 object Push {
     const val CHANNEL = "releases"
     const val CHANNEL_COMMENTS = "comments"
+    const val CHANNEL_ANNOUNCE = "announcements"
     const val TOPIC = "releases"
+    const val TOPIC_ANNOUNCE = "announcements"
     private const val ID = 7
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -80,7 +83,17 @@ object Push {
                 description = context.getString(R.string.push_channel_comments_note)
             },
         )
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ANNOUNCE,
+                context.getString(R.string.push_channel_announcements),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            ).apply {
+                description = context.getString(R.string.push_channel_announcements_note)
+            },
+        )
         refreshRegistration()
+        runCatching { FirebaseMessaging.getInstance().subscribeToTopic(TOPIC_ANNOUNCE) }
         if (Settings.on(context, SettingsKeys.NOTIFY_RELEASES, true)) {
             runCatching { FirebaseMessaging.getInstance().subscribeToTopic(TOPIC) }
                 .onSuccess { task -> task.addOnCompleteListener { AppLog.d("push topic ${it.isSuccessful}") } }
@@ -260,6 +273,53 @@ object Push {
         runCatching { NotificationManagerCompat.from(context).notify(nid, builder.build()) }
     }
 
+    fun handleAnnouncement(context: Context, data: Map<String, String>) {
+        val ctx = context.applicationContext
+        if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
+        scope.launch {
+            val imageUrl = data["image_url"].orEmpty()
+            val photo = if (imageUrl.isNotEmpty()) {
+                runCatching { PushArt.remoteBitmap(imageUrl, 1024) }.getOrNull()
+            } else {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                val title = data["title"].orEmpty().ifBlank {
+                    ctx.getString(R.string.push_announcement_title)
+                }
+                val body = data["body"].orEmpty()
+                val nid = data["announcement_id"]?.toIntOrNull() ?: 8001
+                val open = Intent(ctx, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                val tap = PendingIntent.getActivity(
+                    ctx,
+                    nid,
+                    open,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val builder = NotificationCompat.Builder(ctx, CHANNEL_ANNOUNCE)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setColor(Cyan.toArgb())
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                if (photo != null) {
+                    builder.setLargeIcon(photo)
+                    builder.setStyle(
+                        NotificationCompat.BigPictureStyle()
+                            .bigPicture(photo)
+                            .setBigContentTitle(title)
+                            .setSummaryText(body),
+                    )
+                } else if (body.isNotEmpty()) {
+                    builder.setStyle(NotificationCompat.BigTextStyle().bigText(body).setBigContentTitle(title))
+                }
+                runCatching { NotificationManagerCompat.from(ctx).notify(nid, builder.build()) }
+            }
+        }
+    }
+
     fun showFailed(
         context: Context,
         title: String,
@@ -334,6 +394,10 @@ class PushService : FirebaseMessagingService() {
         AppLog.d("push msg kind=${data["kind"].orEmpty()} tmdb=${data["tmdb_id"].orEmpty()}")
         if (data["kind"] == "reply" || data["kind"] == "mention") {
             Push.handleComment(this, data)
+            return
+        }
+        if (data["kind"] == "announcement") {
+            Push.handleAnnouncement(this, data)
             return
         }
         val title = data["title"].orEmpty().ifBlank {
