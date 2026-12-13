@@ -4,7 +4,7 @@ const TMDB = 'https://api.themoviedb.org/3';
 const UA = 'Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36';
 const TTL = 6 * 3600;
 // bump when row shape changes, edge cache outlives a deploy
-const V = 5;
+const V = 6;
 const JSON_H = { 'content-type': 'application/json' };
 
 export async function handleChart(url) {

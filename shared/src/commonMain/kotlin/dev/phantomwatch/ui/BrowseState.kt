@@ -143,7 +143,8 @@ internal fun railDefs(country: Country): List<RailDef> = listOfNotNull(
     RailDef("tv-popular", Res.string.rail_tv_popular, "tv/popular"),
     RailDef("tv-top", Res.string.rail_tv_top, "tv/top_rated"),
     RailDef("popular", Res.string.rail_popular, "movie/popular", ranked = true),
-    RailDef("anime", Res.string.rail_anime, "discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc"),
+    RailDef("family", Res.string.rail_family, "discover/movie?with_genres=10751&sort_by=popularity.desc"),
+    RailDef("anime", Res.string.rail_anime, "discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc&first_air_date.gte=2020-01-01"),
     RailDef("action", Res.string.rail_action, "discover/movie?with_genres=28&sort_by=popularity.desc"),
 )
 
@@ -173,7 +174,7 @@ internal suspend fun railOf(def: RailDef, key: String, country: Country): RailSt
         ?: return RailState(def.key, def.title, def.path, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
     return RailState(def.key, def.title, def.path, r.items, 1, r.totalPages, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
 }
-private const val FEED_CACHE_VERSION = 5
+private const val FEED_CACHE_VERSION = 6
 
 internal fun feedTitle(e: JSONObject): Title? {
     val id = e.optString("id")

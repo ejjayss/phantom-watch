@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.Lifecycle
@@ -211,26 +212,22 @@ internal fun CommentsSheet(
         seenClose = dragBridge.closeSignal
     }
     var page by remember { mutableStateOf(Social.cachedPage(media.kind, id)) }
-    var failed by remember { mutableStateOf(false) }
-    var attempt by remember { mutableStateOf(0) }
+    var failed by remember { mutableStateOf(false) }; var attempt by remember { mutableStateOf(0) }
     var input by remember { mutableStateOf(TextFieldValue()) }
     var replyParent by remember { mutableStateOf(0L) }
     var editingId by remember { mutableStateOf(0L) }
     var tempSeq by remember { mutableStateOf(0) }
     var editingHasImage by remember { mutableStateOf(false) }
-    var replyName by remember { mutableStateOf<String?>(null) }
-    var replyTag by remember { mutableStateOf<String?>(null) }
+    var replyName by remember { mutableStateOf<String?>(null) }; var replyTag by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var actionError by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
     var reportTarget by remember { mutableStateOf<Social.Comment?>(null) }
-    var deleteTarget by remember { mutableStateOf<Social.Comment?>(null) }
+    var deleteTarget by remember { mutableStateOf<Social.Comment?>(null) }; var showBadge by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf<ByteArray?>(null) }
     val photoShot = rememberCameraShot { photo = it }
     val photoPick = rememberGalleryPick { photo = it }
-    val photoPreview = remember(photo) {
-        photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
+    val photoPreview = remember(photo) { photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     var actionsTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var actionShown by remember { mutableStateOf(false) }
     var actionClosing by remember { mutableStateOf(false) }
@@ -657,7 +654,7 @@ internal fun CommentsSheet(
                             val kids = p.items.filter { it.parent != 0L }
                                 .groupBy { it.parent }
                                 .mapValues { (_, v) -> v.sortedBy { it.at } }
-                            val threadActions = ThreadActions(startReply, { if (!it.pending) actionsTarget = it }, castComment)
+                            val threadActions = ThreadActions(startReply, { if (!it.pending) actionsTarget = it }, castComment, onBadge = { showBadge = true })
                             items(roots, key = { it.id }) { root ->
                                 ThreadNode(
                                     comment = root,
@@ -699,6 +696,10 @@ internal fun CommentsSheet(
                     }
                 }
             }
+            if (showBadge) InfoDialog(
+                title = stringResource(R.string.comments_dev_badge_title), body = stringResource(R.string.comments_dev_badge_body),
+                confirm = stringResource(R.string.common_close), onConfirm = { showBadge = false }, icon = painterResource(R.drawable.ic_developer_badge), iconSize = 72.dp, iconTint = Cyan,
+            )
             deleteTarget?.let { comment ->
                 val hasReplies = page?.items?.any { it.parent == comment.id } == true
                 ConfirmDialog(
@@ -708,7 +709,6 @@ internal fun CommentsSheet(
                     ),
                     cancel = stringResource(R.string.common_cancel),
                     confirm = stringResource(R.string.common_delete),
-                    showLogo = false,
                     onCancel = { deleteTarget = null },
                     onConfirm = {
                         deleteTarget = null
@@ -733,7 +733,7 @@ internal fun CommentsSheet(
                                 shots.forEach { Social.deleteImage(it) }
                                 open = open - removedIds
                                 Social.comments(media.kind, id)?.let { page = it }
-                                actionError = R.string.comments_deleted to true
+                                Toast.makeText(ctx, R.string.comments_deleted, Toast.LENGTH_SHORT).show()
                             } else {
                                 if (snapshot != null) page = snapshot
                                 actionError = R.string.comments_delete_failed to false
@@ -904,7 +904,7 @@ private fun ActionRow(painter: Painter, label: String, onClick: () -> Unit) {
 internal data class ThreadActions(
     val reply: (Social.Comment) -> Unit,
     val actions: (Social.Comment) -> Unit,
-    val vote: (Social.Comment, Int) -> Unit,
+    val vote: (Social.Comment, Int) -> Unit, val onBadge: () -> Unit = {},
 )
 
 

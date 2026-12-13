@@ -1,5 +1,6 @@
 package dev.phantomwatch.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -498,7 +500,8 @@ private fun BoxScope.ClipActions(side: Dp, tabClear: Dp, title: Title, onComment
             }
             ClipCount(stats.comments)
         }
-        ClipAction(R.drawable.ic_reply, stringResource(R.string.common_share))
+        val ctx = LocalContext.current
+        ClipAction(R.drawable.ic_reply, stringResource(R.string.common_share)) { Toast.makeText(ctx, R.string.comments_coming_soon, Toast.LENGTH_SHORT).show() }
     }
 }
 
@@ -514,8 +517,8 @@ private fun ClipCount(value: Int) {
 }
 
 @Composable
-private fun ClipAction(icon: Int, label: String) {
-    Icon(painterResource(icon), contentDescription = label, tint = Color.White, modifier = Modifier.size(32.dp))
+private fun ClipAction(icon: Int, label: String, onClick: () -> Unit = {}) {
+    Icon(painterResource(icon), contentDescription = label, tint = Color.White, modifier = Modifier.size(32.dp).clickable(onClick = onClick))
 }
 
 @Composable

@@ -69,7 +69,7 @@
 <string name="exit_title">Confirm Exit?</string>
 <string name="exit_body">Come back soon.</string>
 <string name="exit_confirm">Exit</string>
-<string name="rail_popular">Top 10 Movies Today</string>
+<string name="rail_popular">Top 10 Movies</string>
 <string name="rail_top">Top Rated</string>
 <string name="rail_local">Top 10 Shows from %1$s</string>
 <string name="rail_chart">Top 10 in %1$s</string>
@@ -78,6 +78,7 @@
 <string name="rail_tv_top">Top Rated Series</string>
 <string name="rail_anime">Anime</string>
 <string name="rail_action">Action</string>
+<string name="rail_family">Family</string>
 <string name="player_no_streams">No direct streams found</string>
 <string name="player_resolve_failed">resolve failed</string>
 <string name="history_empty_title">Nothing watched yet.</string>
@@ -187,8 +188,8 @@
 <string name="country_id">Indonesia</string>
 <string name="country_sg">Singapore</string>
 <string name="country_my">Malaysia</string>
-<string name="you_clear_title">Clear your watch history?</string>
-<string name="you_clear_body">Your Continue watching and Recently watched will be emptied. This cannot be undone.</string>
+<string name="you_clear_title">Clear watch history</string>
+<string name="you_clear_body">This empties Continue watching and Recently watched. It cannot be undone.</string>
 <string name="you_clear_confirm">Clear</string>
 <string name="you_about_version">Version</string>
 <string name="you_about_whats_new">What’s new</string>

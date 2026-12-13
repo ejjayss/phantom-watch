@@ -96,7 +96,7 @@ internal fun ThreadNode(
             .onGloballyPositioned { nodeY = it.positionInRoot().y },
     ) {
         Column(Modifier.fillMaxWidth()) {
-            CommentRow(comment, depth, actions.reply, actions.actions, actions.vote)
+            CommentRow(comment, depth, actions.reply, actions.actions, actions.vote, actions.onBadge)
             if (kids.isNotEmpty()) {
                 val kidsContent: @Composable () -> Unit = {
                     Column {
@@ -246,6 +246,7 @@ internal fun CommentRow(
     onReply: (Social.Comment) -> Unit,
     onActions: (Social.Comment) -> Unit,
     onVote: (Social.Comment, Int) -> Unit,
+    onBadge: () -> Unit = {},
 ) {
     val metrics = metricsFor(depth)
     val isReply = depth > 0
@@ -276,7 +277,7 @@ internal fun CommentRow(
                             painter = painterResource(R.drawable.ic_developer_badge),
                             contentDescription = stringResource(R.string.comments_developer),
                             tint = Cyan,
-                            modifier = Modifier.padding(start = 4.dp).size(16.dp).align(Alignment.CenterVertically),
+                            modifier = Modifier.padding(start = 4.dp).size(16.dp).clickable { onBadge() }.align(Alignment.CenterVertically),
                         )
                     }
                     val ago = Social.ago(c.at)

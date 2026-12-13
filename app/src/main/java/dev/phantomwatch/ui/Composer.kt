@@ -1,5 +1,6 @@
 package dev.phantomwatch.ui
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
@@ -239,10 +240,11 @@ private fun ComposerTools(onCamera: () -> Unit, onGallery: () -> Unit) {
             contentDescription = stringResource(R.string.comments_photo),
             tint = BodyInk, modifier = Modifier.size(22.dp).clickable(onClick = onGallery),
         )
+        val ctx = LocalContext.current
         Icon(
             painter = painterResource(R.drawable.ic_gif),
             contentDescription = stringResource(R.string.comments_react),
-            tint = BodyInk, modifier = Modifier.size(24.dp),
+            tint = BodyInk, modifier = Modifier.size(24.dp).clickable { Toast.makeText(ctx, R.string.comments_coming_soon, Toast.LENGTH_SHORT).show() },
         )
     }
 }
