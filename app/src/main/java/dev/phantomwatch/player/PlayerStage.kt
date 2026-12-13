@@ -180,6 +180,7 @@ fun PlayerStage(
     preview: (@Composable (Modifier) -> Unit)? = null,
     onBack: () -> Unit,
     onToggleMute: () -> Unit = {},
+    onVolumeKey: (Int) -> Unit = {},
     onEpisodes: () -> Unit = {},
     canEpisodes: Boolean = false,
     onFullscreen: () -> Unit,
@@ -382,6 +383,10 @@ fun PlayerStage(
             .focusRequester(stageFocus)
             .focusTarget()
             .onPreviewKeyEvent { e ->
+                if (e.type == KeyEventType.KeyDown && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) {
+                    if (e.key == Key.VolumeMute) onToggleMute() else onVolumeKey(if (e.key == Key.VolumeUp) 1 else -1)
+                    return@onPreviewKeyEvent true
+                }
                 if (keys == null || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 onInteract()
                 when {

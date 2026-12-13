@@ -1,10 +1,13 @@
 package dev.phantomwatch.ui.settings
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.painter.Painter
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.res.Res
 import dev.phantomwatch.res.*
 import dev.phantomwatch.ui.countryChoiceCode
 import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.StringResource
 
 sealed interface SettingItem {
@@ -50,7 +53,7 @@ sealed interface SettingItem {
     ) : SettingItem
 }
 
-enum class SettingsAction { ClearHistory, Updates, Licences, Privacy, ReportProblem, GetPhantom }
+enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom, Announcements }
 
 data class SettingCategory(
     val id: String,
@@ -68,6 +71,7 @@ fun settingsCatalog(
     badgeAbout: Boolean = false,
     badgeUpdate: Boolean = false,
     phantomInstalled: Boolean = false,
+    developer: Boolean = false,
 ): List<SettingCategory> = listOf(
     SettingCategory(
         id = "playback",
@@ -184,10 +188,57 @@ fun settingsCatalog(
             SettingItem.Action(
                 SettingsAction.ClearHistory,
                 Res.string.you_library_clear,
-                Res.drawable.ic_row_trash,
+                Res.drawable.ic_trash,
                 destructive = true,
             ),
         ),
+    ),
+    SettingCategory(
+        id = "notifications",
+        icon = Res.drawable.ic_cat_notifications,
+        title = Res.string.you_section_notifications,
+        blurb = Res.string.you_section_notifications_blurb,
+        iconScale = 1.18f,
+        items = buildList {
+            if (developer) {
+                add(
+                    SettingItem.Action(
+                        SettingsAction.Announcements,
+                        Res.string.dev_ann_section,
+                        Res.drawable.ic_row_announce,
+                        Res.string.dev_ann_section_note,
+                    ),
+                )
+            }
+            addAll(
+                listOf(
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_ALL,
+                Res.string.you_notify_all,
+                Res.drawable.ic_cat_notifications,
+                Res.string.you_notify_all_note,
+            ),
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_REPLIES,
+                Res.string.you_notify_replies,
+                Res.drawable.ic_comment,
+                Res.string.you_notify_replies_note,
+            ),
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_MENTIONS,
+                Res.string.you_notify_mentions,
+                Res.drawable.ic_row_mention,
+                Res.string.you_notify_mentions_note,
+            ),
+            SettingItem.Toggle(
+                SettingsKeys.NOTIFY_RELEASES,
+                Res.string.you_notify_releases,
+                Res.drawable.ic_row_tag,
+                Res.string.you_notify_releases_note,
+            ),
+                ),
+            )
+        },
     ),
     SettingCategory(
         id = "region",
@@ -225,7 +276,7 @@ fun settingsCatalog(
             SettingItem.Toggle(
                 SettingsKeys.SHARE_USAGE,
                 Res.string.you_support_share,
-                Res.drawable.ic_row_globe,
+                Res.drawable.ic_row_analytics,
                 Res.string.you_support_share_note,
             ),
             SettingItem.Action(
@@ -265,12 +316,24 @@ fun settingsCatalog(
                 badge = badgeUpdate,
             ),
             SettingItem.Action(
+                SettingsAction.WhatsNew,
+                Res.string.you_about_whats_new,
+                Res.drawable.ic_whats_new,
+                Res.string.you_about_whats_new_note,
+            ),
+            SettingItem.Action(
                 SettingsAction.Licences,
                 Res.string.you_about_licences,
-                Res.drawable.ic_row_document,
+                Res.drawable.ic_source_code,
                 Res.string.you_about_licences_note,
             ),
         ),
         iconScale = 1.06f,
     ),
 )
+
+// the comments action sheet in the app module draws this same trash
+val trashIcon: DrawableResource get() = Res.drawable.ic_trash
+
+@Composable
+fun trashPainter(): Painter = painterResource(Res.drawable.ic_trash)

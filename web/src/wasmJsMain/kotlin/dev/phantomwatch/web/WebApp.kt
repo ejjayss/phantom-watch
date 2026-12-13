@@ -43,8 +43,10 @@ import dev.phantomwatch.ui.settings.SettingsData
 import dev.phantomwatch.ui.settings.SettingsScreen
 import kotlinx.browser.window
 
-private const val REPO = "https://github.com/ejjays/phantom-watch"
-private const val PHANTOM = "https://github.com/ejjays/phantom"
+// private const val REPO = "https://github.com/ejjays/phantom-watch"
+private const val REPO = "https://github.com/ejjayss/phantom-watch"
+// private const val PHANTOM = "https://github.com/ejjays/phantom"
+private const val PHANTOM = "https://github.com/ejjayss/phantom"
 
 // iPhone draws page under status bar and home indicator, inset lands on app content not #app
 // player positions stage from canvas bounds so moving canvas moves picture off chrome, zero on
@@ -138,11 +140,13 @@ fun WebApp() {
                                                 Resume.clear()
                                                 browse.recent = emptyList()
                                             }
+                                            SettingsAction.WhatsNew -> window.open("$REPO/releases", "_blank")
                                             SettingsAction.Updates -> window.open("$REPO/releases", "_blank")
                                             SettingsAction.Licences -> window.open("$REPO#licence", "_blank")
                                             SettingsAction.Privacy -> window.open("$REPO#privacy", "_blank")
                                             SettingsAction.ReportProblem -> window.open("$REPO/issues/new", "_blank")
                                             SettingsAction.GetPhantom -> window.open("$PHANTOM/releases/latest", "_blank")
+                                            SettingsAction.Announcements -> {}
                                         }
                                     },
                                 ),

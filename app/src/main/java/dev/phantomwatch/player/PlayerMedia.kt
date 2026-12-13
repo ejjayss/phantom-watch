@@ -101,6 +101,10 @@ internal fun hasEnglishSubs(subs: List<Sub>): Boolean = subs.any { looksEnglish(
 internal fun hasReliableEnSubs(subs: List<Sub>): Boolean =
     subs.any { looksEnglish(it.label) && it.src != "love" }
 
+// the format en subs flag is the leg manifest call, labels alone miss sdh style names
+internal fun reliableSubs(enSubs: Boolean, subs: List<Sub>): Boolean =
+    (enSubs && subs.isNotEmpty()) || hasReliableEnSubs(subs)
+
 internal fun <B : TrackSelectionParameters.Builder> B.textTrack(disabled: Boolean): B =
     apply { setTrackTypeDisabled(C.TRACK_TYPE_TEXT, disabled) }
 
@@ -195,6 +199,10 @@ private class FailFastLoadPolicy : DefaultLoadErrorHandlingPolicy(6) {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         if (code == 403 || code == 429) return C.TIME_UNSET
+        // dead dns will not heal inside the retry window, surface it so fallback switches leg
+        val deadDns = generateSequence<Throwable>(loadErrorInfo.exception) { it.cause }
+            .any { it is java.net.UnknownHostException }
+        if (deadDns) return C.TIME_UNSET
         return super.getRetryDelayMsFor(loadErrorInfo)
     }
 }

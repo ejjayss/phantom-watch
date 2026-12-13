@@ -26,6 +26,10 @@ fun libraryCell(width: Dp): Dp =
 fun landscapeCell(width: Dp): Dp =
     if (isExpanded(width)) (width * 0.52f).coerceIn(340.dp, 660.dp) else width * 0.74f
 
+// ranked portrait rail gets poster-sized cards so the row reads as a featured carousel
+fun rankedPortraitCell(width: Dp): Dp =
+    if (isExpanded(width)) featuredCell(width) else width * 0.44f
+
 // numeral hangs in left gutter so phone centres poster, capped tablet cell leaves gutter so centring pulls row off 16dp margin other rails use
 fun chartStart(width: Dp, cell: Dp, lead: Dp): Dp =
     if (isExpanded(width)) 16.dp else (((width - cell) / 2).coerceAtLeast(16.dp) - lead).coerceAtLeast(8.dp)

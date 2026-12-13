@@ -42,7 +42,12 @@ object Resolve {
     internal suspend fun load(k: String, fresh: Boolean = false, block: suspend () -> Bundle): Bundle {
         if (!fresh) {
             mutex.withLock {
-                done[k]?.let { if (System.currentTimeMillis() - it.first < TTL) return it.second }
+                done[k]?.let {
+                    if (System.currentTimeMillis() - it.first < TTL) {
+                        // bans land after solve, cached order still points at the dead host
+                        return it.second.copy(formats = Providers.rankLast(it.second.formats) { DeadHosts.blocked(it) })
+                    }
+                }
             }
         }
         val d = mutex.withLock {

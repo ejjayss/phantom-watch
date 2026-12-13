@@ -59,6 +59,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.detekt)
     alias(libs.plugins.google.services)
+    jacoco
 }
 
 detekt {
@@ -120,6 +121,7 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             buildConfigField("boolean", "LOGUI", "false")
+            enableUnitTestCoverage = true
         }
         release {
             if (releaseSigningConfigured) signingConfig = signingConfigs.getByName("production")

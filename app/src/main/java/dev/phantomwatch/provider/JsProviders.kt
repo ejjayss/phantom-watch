@@ -12,10 +12,12 @@ import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.RemoteConfig
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -30,8 +32,11 @@ object JsProviders {
     private val voePool = Executors.newSingleThreadExecutor()
     private val seq = AtomicInteger()
     private val started = AtomicBoolean()
-    private val created = CompletableDeferred<Unit>()
-    private val ready = CompletableDeferred<Unit>()
+    @Volatile
+    private var created = CompletableDeferred<Unit>()
+    @Volatile
+    private var ready = CompletableDeferred<Unit>()
+    private val viewLock = Any()
     private val waiting = ConcurrentHashMap<String, CompletableDeferred<JSONObject?>>()
     private val longClient by lazy { Http.client.newBuilder().readTimeout(30, TimeUnit.SECONDS).build() }
 
@@ -39,6 +44,13 @@ object JsProviders {
     private var script = ""
     @Volatile
     private var view: WebView? = null
+    @Volatile
+    private var evaluatedScript: String? = null
+    @Volatile
+    private var execView: WebView? = null
+    @Volatile
+    private var execReady = CountDownLatch(1)
+    private val execLock = Any()
 
     @Volatile
     var engineDown = false
@@ -134,6 +146,7 @@ object JsProviders {
             engineDown = true
             return null
         }
+        evaluatedScript = src
         val w = WebView(ctx)
         w.settings.apply {
             javaScriptEnabled = true
@@ -158,6 +171,109 @@ object JsProviders {
 
     private fun eval(js: String) {
         main.post { view?.evaluateJavascript(js, null) }
+    }
+
+    // a refreshed OTA script only matters once the realm evaluating it is
+    // rebuilt, an old view keeps running the old script until process death
+    fun resetScriptIfStale() {
+        if (view == null) return
+        val current = RemoteConfig.script() ?: script
+        if (current.isEmpty() || current == evaluatedScript) return
+        val old = synchronized(viewLock) {
+            val v = view
+            view = null
+            evaluatedScript = null
+            started.set(false)
+            created = CompletableDeferred()
+            ready = CompletableDeferred()
+            v
+        }
+        if (old != null) main.post { runCatching { old.destroy() } }
+        AppLog.d("js script refreshed, view reset")
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun buildExecView(): WebView? {
+        val ctx = app ?: return null
+        val w = WebView(ctx)
+        w.settings.apply {
+            javaScriptEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
+            domStorageEnabled = false
+            blockNetworkLoads = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+        }
+        w.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(v: WebView, url: String) {
+                execReady.countDown()
+            }
+        }
+        w.loadDataWithBaseURL("https://phantom.local/", "<html></html>", "text/html", "utf-8", null)
+        return w
+    }
+
+    private fun ensureExec(): Boolean {
+        if (execView != null && execReady.count == 0L) return true
+        synchronized(execLock) {
+            if (execView != null) return execReady.await(5, TimeUnit.SECONDS)
+            main.post { execView = buildExecView() }
+            return execReady.await(5, TimeUnit.SECONDS)
+        }
+    }
+
+    // a timed-out script keeps running in the webview and would stall every
+    // later exec on the same view, so drop the view and rebuild on next use.
+    // only the view this call used: an older call timing out late must not
+    // destroy the healthy replacement a newer call is already running on
+    private fun resetExecView(expected: WebView?) {
+        if (expected == null) return
+        val doomed = synchronized(execLock) {
+            if (execView === expected) {
+                execView = null
+                execReady = CountDownLatch(1)
+                expected
+            } else null
+        }
+        if (doomed != null) main.post { runCatching { doomed.destroy() } }
+    }
+
+    private fun runExec(code: String): JSONObject {
+        if (!ensureExec()) return JSONObject().put("error", "noview")
+        val latch = CountDownLatch(1)
+        val out = AtomicReference<String?>()
+        val err = AtomicReference<String?>()
+        val used = AtomicReference<WebView?>()
+        main.post {
+            val w = execView
+            used.set(w)
+            if (w == null) {
+                err.set("noview")
+                latch.countDown()
+                return@post
+            }
+            try {
+                w.evaluateJavascript(code) { raw ->
+                    if (raw == null || raw == "null" || raw == "undefined") {
+                        err.set("empty")
+                    } else {
+                        out.set(runCatching { JSONArray("[$raw]").optString(0) }.getOrNull() ?: raw.trim('"'))
+                    }
+                    latch.countDown()
+                }
+            } catch (e: Exception) {
+                err.set(e.javaClass.simpleName)
+                latch.countDown()
+            }
+        }
+        if (!latch.await(8, TimeUnit.SECONDS)) {
+            resetExecView(used.get())
+            return JSONObject().put("error", "timeout")
+        }
+        err.get()?.let { return JSONObject().put("error", it) }
+        return JSONObject().put("result", out.get().orEmpty())
     }
 
     private class Bridge {
@@ -194,6 +310,20 @@ object JsProviders {
                 }
                 JsProviders.eval(
                     "window.__pwBridge.httpDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})",
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun exec(id: String, code: String) {
+            pool.execute {
+                val res = try {
+                    JsProviders.runExec(code)
+                } catch (e: Exception) {
+                    JSONObject().put("error", e.javaClass.simpleName)
+                }
+                JsProviders.eval(
+                    "window.__pwBridge.execDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})",
                 )
             }
         }

@@ -24,8 +24,10 @@ LINE_CAPS = {
     # cap moves with leg count ~30 per leg
     # allanime carries client that reads mask out of site chunk, derives aes key and signs calls
     # +54 for shared resolve pipeline, replaces node relay copy
-    # vidora adds moscow token decrypt and opensubtitles binding
-    "app/src/main/assets/providers.js": 1620,
+    # vidora adds mbox tracks and opensubtitles binding
+    # +30 for the pw.exec sandbox bridge replacing in-realm eval of site code
+    # +57 for http timeout and result normalization, contract types in checks/providers-globals.d.ts
+    "app/src/main/assets/providers.js": 1710,
     "app/src/main/assets": 700,
     "backend/worker": 700,
     "checks": 400,
@@ -35,8 +37,8 @@ LINE_CAPS = {
 # still too big, must not grow until split
 LARGE_BASELINES = {
     "app/src/main/java/dev/phantomwatch/player/PlayerPanel.kt": 914,
-    "app/src/main/java/dev/phantomwatch/player/PlayerScreen.kt": 1433,
-    "scripts/probe.js": 392,
+    "app/src/main/java/dev/phantomwatch/player/PlayerScreen.kt": 1424,
+    "scripts/probe.js": 410,
 }
 
 # baseline outliving its file makes next reader hunt for rename

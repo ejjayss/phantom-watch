@@ -20,6 +20,8 @@ internal object UpdateTrust {
         }.getOrDefault(false)
 
     private val RELEASE_PATHS = setOf(
+        "/ejjayss/phantom-watch/releases/download/",
+        "/ejjayss/phantom/releases/download/",
         "/ejjays/phantom-watch/releases/download/",
         "/ejjays/phantom/releases/download/",
         "/ejjays/phantom-dl/releases/download/",

@@ -143,7 +143,8 @@ internal fun railDefs(country: Country): List<RailDef> = listOfNotNull(
     RailDef("tv-popular", Res.string.rail_tv_popular, "tv/popular"),
     RailDef("tv-top", Res.string.rail_tv_top, "tv/top_rated"),
     RailDef("popular", Res.string.rail_popular, "movie/popular", ranked = true),
-    RailDef("anime", Res.string.rail_anime, "discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc"),
+    RailDef("family", Res.string.rail_family, "discover/movie?with_genres=10751&sort_by=popularity.desc"),
+    RailDef("anime", Res.string.rail_anime, "discover/tv?with_genres=16&with_original_language=ja&sort_by=popularity.desc&first_air_date.gte=2020-01-01"),
     RailDef("action", Res.string.rail_action, "discover/movie?with_genres=28&sort_by=popularity.desc"),
 )
 
@@ -173,9 +174,9 @@ internal suspend fun railOf(def: RailDef, key: String, country: Country): RailSt
         ?: return RailState(def.key, def.title, def.path, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
     return RailState(def.key, def.title, def.path, r.items, 1, r.totalPages, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
 }
-private const val FEED_CACHE_VERSION = 4
+private const val FEED_CACHE_VERSION = 6
 
-private fun feedTitle(e: JSONObject): Title? {
+internal fun feedTitle(e: JSONObject): Title? {
     val id = e.optString("id")
     val kind = e.optString("kind")
     val name = e.optString("title")
@@ -187,16 +188,18 @@ private fun feedTitle(e: JSONObject): Title? {
         e.optDouble("rating").takeIf { !it.isNaN() },
         e.optString("year").ifEmpty { null },
         e.optString("overview").ifEmpty { null },
+        e.optString("tag"),
     )
 }
 
 private fun feedTitles(arr: JSONArray?): List<Title> =
     arr?.let { a -> (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let(::feedTitle) } }.orEmpty()
 
-private fun titleJson(t: Title): JSONObject = JSONObject()
+internal fun titleJson(t: Title): JSONObject = JSONObject()
     .put("id", t.id).put("kind", t.kind).put("title", t.title)
     .put("poster", t.poster).put("backdrop", t.backdrop)
     .put("rating", t.rating).put("year", t.year).put("overview", t.overview)
+    .put("tag", t.tag)
 
 class BrowseState {
     val nav = NavStack(Route.fromPath(initialPath()))
@@ -218,6 +221,7 @@ class BrowseState {
     var loaded by mutableStateOf(false)
     var loadedAt by mutableStateOf(0L)
     var hydrated by mutableStateOf(false)
+    var feedCountry by mutableStateOf("")
     val homeScroll = LazyListState()
 
     fun selectTab(index: Int) {
@@ -236,6 +240,7 @@ class BrowseState {
         if (rails.isNotEmpty() || trending.isNotEmpty()) return
         val o = runCatching { JSONObject(raw) }.getOrNull() ?: return
         if (o.optInt("v") != FEED_CACHE_VERSION) return
+        if (o.optString("c") != country.code) return
         val arr = o.optJSONArray("rails") ?: return
         val defs = railDefs(country).associateBy { it.key }
         val restored = (0 until arr.length()).mapNotNull { i ->
@@ -271,6 +276,7 @@ class BrowseState {
         val keep = rails.filter { it.items.isNotEmpty() && it.key in defs }
         if (trending.isEmpty() && keep.isEmpty()) return null
         val o = JSONObject().put("v", FEED_CACHE_VERSION)
+        o.put("c", country.code)
         o.put("at", nowMs())
         o.put("trending", JSONArray().also { a -> trending.forEach { a.put(titleJson(it)) } })
         o.put(
