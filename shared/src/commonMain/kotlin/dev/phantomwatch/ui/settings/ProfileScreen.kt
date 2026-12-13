@@ -300,7 +300,6 @@ fun ProfileScreen(
                 body = stringResource(Res.string.you_profile_logout_note),
                 cancel = stringResource(Res.string.common_cancel),
                 confirm = stringResource(Res.string.you_profile_logout),
-                showLogo = false,
                 onCancel = { confirmLogout = false },
                 onConfirm = {
                     confirmLogout = false

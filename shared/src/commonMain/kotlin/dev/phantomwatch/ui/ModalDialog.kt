@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -28,11 +29,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -45,9 +49,9 @@ fun ExitDialog(onCancel: () -> Unit, onExit: () -> Unit) = ConfirmDialog(
     body = stringResource(Res.string.exit_body),
     cancel = stringResource(Res.string.common_cancel),
     confirm = stringResource(Res.string.exit_confirm),
-    showLogo = true,
     onCancel = onCancel,
     onConfirm = onExit,
+    icon = painterResource(Res.drawable.phantom_logo),
 )
 
 @Composable
@@ -56,19 +60,58 @@ fun ConfirmDialog(
     body: String,
     cancel: String,
     confirm: String,
-    showLogo: Boolean = true,
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
+    icon: Painter? = null,
+    accent: Color? = null,
+) = ModalDialogImpl(title, body, confirm, onConfirm, cancel, onCancel, icon, accent = accent)
+
+@Composable
+fun InfoDialog(
+    title: String,
+    body: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    icon: Painter? = null,
+    iconSize: Dp = 64.dp,
+    iconTint: Color? = null,
+    iconOverhangFraction: Float = DEFAULT_ICON_OVERHANG_FRACTION,
+    accent: Color? = null,
+) = ModalDialogImpl(
+    title, body, confirm, onConfirm,
+    icon = icon, iconSize = iconSize, iconTint = iconTint, iconOverhangFraction = iconOverhangFraction, accent = accent,
+)
+
+private const val DEFAULT_ICON_OVERHANG_FRACTION = 0.714f
+
+@Composable
+private fun ModalDialogImpl(
+    title: String,
+    body: String,
+    confirm: String,
+    onConfirm: () -> Unit,
+    cancel: String? = null,
+    onCancel: (() -> Unit)? = null,
+    icon: Painter? = null,
+    iconSize: Dp = 64.dp,
+    iconTint: Color? = null,
+    iconOverhangFraction: Float = DEFAULT_ICON_OVERHANG_FRACTION,
+    accent: Color? = null,
 ) {
     val shape = RoundedCornerShape(26.dp)
-    val icon = 64.dp
-    val overhang = icon * 0.714f
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val overhang = iconSize * iconOverhangFraction
+    Dialog(onDismissRequest = onCancel ?: onConfirm, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { (onCancel ?: onConfirm)() },
+            contentAlignment = Alignment.Center,
+        ) {
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.width(minOf(maxWidth * 0.78f, 380.dp)).padding(top = if (showLogo) overhang else 0.dp)) {
+            Box(Modifier.width(minOf(maxWidth * 0.78f, 380.dp)).padding(top = if (icon != null) overhang else 0.dp)) {
                 Column(
                     Modifier.fillMaxWidth().clip(shape).background(SurfaceColor)
                         .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                         .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -82,18 +125,24 @@ fun ConfirmDialog(
                         lineHeight = 20.sp, textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(22.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Pill(cancel, Modifier.weight(1f), Color.White.copy(alpha = 0.10f), Color.White, FontWeight.SemiBold, onCancel)
-                        Pill(confirm, Modifier.weight(1f), Color.White, Color.Black, FontWeight.Bold, onConfirm)
+                    if (cancel != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Pill(cancel, Modifier.weight(1f), Color.White.copy(alpha = 0.10f), Color.White, FontWeight.SemiBold, onCancel ?: onConfirm)
+                            Pill(confirm, Modifier.weight(1f), accent ?: Color.White, Color.Black, FontWeight.Bold, onConfirm)
+                        }
+                    } else {
+                        Pill(confirm, Modifier.fillMaxWidth().padding(horizontal = 28.dp), accent ?: Color.White, Color.Black, FontWeight.Bold, onConfirm)
                     }
                 }
-                if (showLogo) {
+                if (icon != null) {
                     Image(
-                        painterResource(Res.drawable.phantom_logo), contentDescription = null,
-                        modifier = Modifier.align(Alignment.TopCenter).offset(y = -overhang).size(icon),
+                        icon, contentDescription = null,
+                        colorFilter = iconTint?.let { ColorFilter.tint(it) },
+                        modifier = Modifier.align(Alignment.TopCenter).offset(y = -overhang).size(iconSize),
                     )
                 }
             }
+        }
         }
     }
 }

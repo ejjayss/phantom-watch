@@ -142,6 +142,8 @@
     <string name="comments_editing">Editing comment</string>
     <string name="comments_edited">(edited)</string>
     <string name="comments_developer">Developer</string>
+    <string name="comments_dev_badge_title">Developer\'s Badge</string>
+    <string name="comments_dev_badge_body">Just a dev at your service</string>
 <string name="comments_hint">comment...</string>
 <string name="comments_post">Post comment</string>
 <string name="comments_deleted">Comment deleted</string>
