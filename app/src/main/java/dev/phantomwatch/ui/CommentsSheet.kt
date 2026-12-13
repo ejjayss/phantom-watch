@@ -184,7 +184,7 @@ internal fun CommentsSheet(
     LaunchedEffect(Unit) {
         if (hostDriven) {
             state.targetState = true
-            animate(dragBridge.slidePx, 0f, animationSpec = tween(320, easing = FastOutSlowInEasing)) { y, _ -> dragBridge.slidePx = y }
+            animate(dragBridge.slidePx, 0f, animationSpec = tween(480, easing = FastOutSlowInEasing)) { y, _ -> dragBridge.slidePx = y }
         } else {
             dragBridge.offsetPx = 0f
             state.targetState = true
@@ -210,7 +210,7 @@ internal fun CommentsSheet(
         if (dragBridge.closeSignal > seenClose) { if (hostDriven) closeSheet() else state.targetState = false }
         seenClose = dragBridge.closeSignal
     }
-    var page by remember { mutableStateOf<Social.Page?>(null) }
+    var page by remember { mutableStateOf(Social.cachedPage(media.kind, id)) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableStateOf(0) }
     var input by remember { mutableStateOf(TextFieldValue()) }
@@ -279,8 +279,8 @@ internal fun CommentsSheet(
     BackHandler(enabled = state.currentState && !actionShown) { if (hostDriven) closeSheet() else state.targetState = false }
     LaunchedEffect(id, attempt) {
         failed = false
-        page = Social.comments(media.kind, id)
-        failed = page == null
+        val fresh = Social.comments(media.kind, id)
+        if (fresh != null) page = fresh else if (page == null) failed = true
     }
     LaunchedEffect(media.kind, id) {
         Social.watchComments(media.kind, id, knownIds = { page?.items.orEmpty().map { it.id }.toSet() }) { attempt++ }
@@ -570,7 +570,7 @@ internal fun CommentsSheet(
     val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     AnimatedVisibility(
         visibleState = state,
-        enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
+        enter = if (hostDriven) EnterTransition.None else slideInVertically(tween(480, easing = FastOutSlowInEasing)) { it },
         exit = if (hostDriven) ExitTransition.None else slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it },
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -821,7 +821,7 @@ internal fun CommentsSheet(
                                         startEdit(target)
                                     }
                                 }
-                                ActionRow(R.drawable.ic_reply, stringResource(R.string.comments_reply)) {
+                                ActionRow(R.drawable.ic_reply_arrow, stringResource(R.string.comments_reply)) {
                                     closeActions()
                                     startReply(target)
                                 }

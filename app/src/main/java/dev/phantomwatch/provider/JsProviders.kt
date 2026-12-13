@@ -32,8 +32,11 @@ object JsProviders {
     private val voePool = Executors.newSingleThreadExecutor()
     private val seq = AtomicInteger()
     private val started = AtomicBoolean()
-    private val created = CompletableDeferred<Unit>()
-    private val ready = CompletableDeferred<Unit>()
+    @Volatile
+    private var created = CompletableDeferred<Unit>()
+    @Volatile
+    private var ready = CompletableDeferred<Unit>()
+    private val viewLock = Any()
     private val waiting = ConcurrentHashMap<String, CompletableDeferred<JSONObject?>>()
     private val longClient by lazy { Http.client.newBuilder().readTimeout(30, TimeUnit.SECONDS).build() }
 
@@ -41,6 +44,8 @@ object JsProviders {
     private var script = ""
     @Volatile
     private var view: WebView? = null
+    @Volatile
+    private var evaluatedScript: String? = null
     @Volatile
     private var execView: WebView? = null
     @Volatile
@@ -141,6 +146,7 @@ object JsProviders {
             engineDown = true
             return null
         }
+        evaluatedScript = src
         val w = WebView(ctx)
         w.settings.apply {
             javaScriptEnabled = true
@@ -165,6 +171,25 @@ object JsProviders {
 
     private fun eval(js: String) {
         main.post { view?.evaluateJavascript(js, null) }
+    }
+
+    // a refreshed OTA script only matters once the realm evaluating it is
+    // rebuilt, an old view keeps running the old script until process death
+    fun resetScriptIfStale() {
+        if (view == null) return
+        val current = RemoteConfig.script() ?: script
+        if (current.isEmpty() || current == evaluatedScript) return
+        val old = synchronized(viewLock) {
+            val v = view
+            view = null
+            evaluatedScript = null
+            started.set(false)
+            created = CompletableDeferred()
+            ready = CompletableDeferred()
+            v
+        }
+        if (old != null) main.post { runCatching { old.destroy() } }
+        AppLog.d("js script refreshed, view reset")
     }
 
     @SuppressLint("SetJavaScriptEnabled")

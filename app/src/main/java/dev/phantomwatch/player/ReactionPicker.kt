@@ -3,6 +3,7 @@ package dev.phantomwatch.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -69,16 +72,19 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import dev.phantomwatch.R
 import dev.phantomwatch.social.Social
+import dev.phantomwatch.social.StatsCodec
 import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.ReactionArt
 import dev.phantomwatch.ui.ReactionFiles
 import dev.phantomwatch.ui.Slate300
+import dev.phantomwatch.ui.WorkSans
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -105,24 +111,26 @@ internal fun ThumbButton(
 ) {
     val selected = stats.mine == Social.LIKE
     val reaction = ReactionFiles.getOrNull(stats.mine - Social.REACTION)
-    val picker = remember { ThumbPickerState() }
+    val picker = remember { ReactionPickerState() }
     val label = stringResource(R.string.player_react)
     Box {
-        Box(
-            Modifier.size(40.dp).clip(CircleShape)
-                .onGloballyPositioned { picker.anchor = it }
-                .reactionGesture(picker, stats.mine, onVote)
-                .semantics {
-                    role = Role.Button
-                    contentDescription = label
-                    onClick(label) {
-                        if (stats.mine >= Social.REACTION) onVote(stats.mine) else picker.open = true
-                        true
-                    }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            ThumbArtwork(reaction, selected, size, tint)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape)
+                    .onGloballyPositioned { picker.anchor = it }
+                    .reactionGesture(picker, stats.mine, onVote)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = label
+                        onClick(label) {
+                            if (stats.mine >= Social.REACTION) onVote(stats.mine) else picker.open = true
+                            true
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                ThumbArtwork(reaction, selected, size, tint)
+            }
         }
         val rect = picker.anchor?.boundsInWindow()
         if (picker.open && rect != null) {
@@ -145,46 +153,70 @@ internal fun ThumbButton(
 }
 
 @Composable
-internal fun InlineReactions(size: Dp, onClick: () -> Unit = {}) {
+internal fun InlineReactions(stats: Social.Stats, size: Dp, onClick: () -> Unit = {}) {
     val label = stringResource(R.string.player_reactions)
-    Row(
-        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
+    val desc = if (stats.reactionTotal > 0) "$label ${stats.reactionTotal}" else label
+    val files = when {
+        stats.reactionCounts.isNotEmpty() -> StatsCodec.topReactions(stats.reactionCounts)
+            .mapNotNull { ReactionFiles.getOrNull(it - Social.REACTION) }
+        stats.mine in Social.REACTION..8 ->
+            listOfNotNull(ReactionFiles.getOrNull(stats.mine - Social.REACTION))
+        else -> emptyList()
+    }
+    val total = stats.reactionTotal
+    val interaction = remember { MutableInteractionSource() }
+    val tap = if (files.isEmpty()) {
+        Modifier
+    } else {
+        Modifier.clickable(interactionSource = interaction, indication = null) { onClick() }
             .semantics {
                 role = Role.Button
-                contentDescription = label
+                contentDescription = desc
+            }
+    }
+    Row(tap, verticalAlignment = Alignment.CenterVertically) {
+        AnimatedContent(
+            targetState = files to total,
+            transitionSpec = {
+                (fadeIn(tween(140)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.82f)) togetherWith
+                    (fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.92f))
             },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy((-7).dp),
-    ) {
-        FacePreview.forEach { (file, scale, shift) ->
-            Box(
-                Modifier.size(size).offset(x = size * shift.x, y = size * shift.y)
-                    .graphicsLayer { scaleX = scale; scaleY = scale },
-                contentAlignment = Alignment.Center,
+            label = "reactions-preview",
+        ) { (faces, count) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((-7).dp),
             ) {
-                // disc is panel bg, overlap reads as gap between faces
-                ReactionArt(file, size, static = true, disc = Bg)
+                faces.forEach { file ->
+                    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                        // disc is panel bg, overlap reads as gap between faces
+                        ReactionArt(file, size, static = true, disc = Bg)
+                    }
+                }
+                if (count > 0) {
+                    Text(
+                        compactCount(count),
+                        color = Slate300,
+                        fontSize = 16.sp,
+                        fontFamily = WorkSans,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 9.dp),
+                    )
+                }
             }
         }
     }
 }
 
-// offsets even out ink centres
-private val FacePreview = listOf(
-    Triple("a006.json", 1.04f, Offset(0.085f, -0.04f)),
-    Triple("a071.json", 1f, Offset.Zero),
-    Triple("a045.json", 1f, Offset.Zero),
-)
-
-private class ThumbPickerState {
+internal class ReactionPickerState {
     var anchor by mutableStateOf<LayoutCoordinates?>(null)
     var open by mutableStateOf(false)
     var hover by mutableStateOf<Int?>(null)
     var pillRect by mutableStateOf<Rect?>(null)
 }
 
-private fun Modifier.reactionGesture(
-    picker: ThumbPickerState,
+internal fun Modifier.reactionGesture(
+    picker: ReactionPickerState,
     mine: Int,
     onVote: (Int) -> Unit,
 ) = pointerInput(mine) {
@@ -263,7 +295,7 @@ private fun ThumbArtwork(reaction: String?, selected: Boolean, size: Dp, tint: C
     }
 }
 
-private fun pillSlot(pos: Offset?, rect: Rect?): Int? {
+internal fun pillSlot(pos: Offset?, rect: Rect?): Int? {
     if (pos == null || rect == null || rect.width <= 0f) return null
     if (pos.x < rect.left - 8f || pos.x > rect.right + 8f) return null
     if (pos.y < rect.top - 32f || pos.y > rect.bottom + 32f) return null
