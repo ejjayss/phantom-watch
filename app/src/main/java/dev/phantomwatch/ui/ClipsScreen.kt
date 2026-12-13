@@ -320,15 +320,15 @@ private fun ClipPage(
             if (!commentsOpen) 0f
             else (1f - (sheetDrag.slidePx / sheetHeightPx).coerceIn(0f, 1f) - sheetDrag.offsetPx / sheetHeightPx).coerceIn(0f, 1f)
         }
-        val openScaleAnim by animateFloatAsState(openScale, tween(300, easing = FastOutSlowInEasing), label = "openScale")
-        val dropAnim by animateDpAsState(drop, tween(300, easing = FastOutSlowInEasing), label = "drop")
+        val openScaleAnim by animateFloatAsState(openScale, tween(480, easing = FastOutSlowInEasing), label = "openScale")
+        val dropAnim by animateDpAsState(drop, tween(480, easing = FastOutSlowInEasing), label = "drop")
         val videoScale: () -> Float = { 1f + (openScaleAnim - 1f) * openness() }
         val videoShiftDown: () -> Dp = { videoShift() + dropAnim * openness() }
         val overlayAlpha = remember(clip.key) { Animatable(1f) }
         LaunchedEffect(commentsOpen, sheetDrag.closing) {
             overlayAlpha.animateTo(
                 if (commentsOpen && !sheetDrag.closing) 0f else 1f,
-                tween(320, easing = FastOutSlowInEasing),
+                tween(480, easing = FastOutSlowInEasing),
             )
         }
         Box(

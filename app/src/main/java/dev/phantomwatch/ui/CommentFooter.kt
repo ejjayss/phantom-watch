@@ -1,6 +1,5 @@
 package dev.phantomwatch.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -17,17 +16,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
 import dev.phantomwatch.player.ReactionPill
+import dev.phantomwatch.player.ReactionPickerState
+import dev.phantomwatch.player.reactionGesture
 import dev.phantomwatch.social.Social
 import java.util.Locale
 
@@ -51,8 +55,6 @@ internal fun CommentFooter(
     onVote: (Social.Comment, Int) -> Unit,
     showShare: Boolean = true,
 ) {
-    val ctx = LocalContext.current
-    val comingSoon = stringResource(R.string.comments_coming_soon)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.comments_reply), color = MetaInk, fontSize = 12.sp,
@@ -91,12 +93,12 @@ internal fun CommentFooter(
             Spacer(Modifier.width(12.dp))
             Box(
                 Modifier.size(24.dp).clip(CircleShape)
-                    .clickable { Toast.makeText(ctx, comingSoon, Toast.LENGTH_SHORT).show() },
+                    .clickable { onReply(c) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_share),
-                    contentDescription = stringResource(R.string.comments_share),
+                    painter = painterResource(R.drawable.ic_reply_arrow),
+                    contentDescription = stringResource(R.string.comments_reply),
                     tint = MetaInk, modifier = Modifier.size(20.dp),
                 )
             }
@@ -110,14 +112,29 @@ internal fun ReactionButton(
     onVote: (Social.Comment, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var pickerOpen by remember(c.id) { mutableStateOf(false) }
-    var anchor by remember(c.id) { mutableStateOf<LayoutCoordinates?>(null) }
+    val picker = remember(c.id) { ReactionPickerState() }
+    val label = stringResource(R.string.comments_react)
     Box(modifier) {
         Box(
             Modifier.size(24.dp).clip(CircleShape)
-                .onGloballyPositioned { anchor = it }
-                .clickable {
-                    if (c.reaction >= Social.REACTION) onVote(c, c.reaction) else pickerOpen = true
+                .onGloballyPositioned { picker.anchor = it }
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { change ->
+                                if (change.changedToDownIgnoreConsumed()) change.consume()
+                            }
+                        }
+                    }
+                }
+                .reactionGesture(picker, c.reaction) { v -> onVote(c, v) }
+                .semantics {
+                    role = Role.Button
+                    contentDescription = label
+                    onClick(label) {
+                        if (c.reaction >= Social.REACTION) onVote(c, c.reaction) else picker.open = true
+                        true
+                    }
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -127,23 +144,27 @@ internal fun ReactionButton(
             } else {
                 Icon(
                     painter = painterResource(R.drawable.ic_react),
-                    contentDescription = stringResource(R.string.comments_react),
+                    contentDescription = null,
                     tint = if (c.reaction > 0) BodyInk else MetaInk,
                     modifier = Modifier.size(20.dp),
                 )
             }
         }
-        val rect = anchor?.boundsInWindow()
-        if (pickerOpen && rect != null) {
+        val rect = picker.anchor?.boundsInWindow()
+        if (picker.open && rect != null) {
             ReactionPill(
                 anchor = rect,
-                hover = null,
-                onLayout = {},
+                hover = picker.hover,
+                onLayout = { picker.pillRect = it },
                 onPick = { index ->
-                    pickerOpen = false
+                    picker.open = false
+                    picker.hover = null
                     onVote(c, Social.reactionValue(index))
                 },
-                onDismiss = { pickerOpen = false },
+                onDismiss = {
+                    picker.open = false
+                    picker.hover = null
+                },
             )
         }
     }

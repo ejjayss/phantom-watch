@@ -3,6 +3,7 @@ package dev.phantomwatch.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -110,7 +111,7 @@ internal fun ThumbButton(
 ) {
     val selected = stats.mine == Social.LIKE
     val reaction = ReactionFiles.getOrNull(stats.mine - Social.REACTION)
-    val picker = remember { ThumbPickerState() }
+    val picker = remember { ReactionPickerState() }
     val label = stringResource(R.string.player_react)
     Box {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,44 +163,60 @@ internal fun InlineReactions(stats: Social.Stats, size: Dp, onClick: () -> Unit 
             listOfNotNull(ReactionFiles.getOrNull(stats.mine - Social.REACTION))
         else -> emptyList()
     }
-    if (files.isEmpty()) return
-    Row(
-        Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() }
+    val total = stats.reactionTotal
+    val interaction = remember { MutableInteractionSource() }
+    val tap = if (files.isEmpty()) {
+        Modifier
+    } else {
+        Modifier.clickable(interactionSource = interaction, indication = null) { onClick() }
             .semantics {
                 role = Role.Button
                 contentDescription = desc
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy((-7).dp),
-    ) {
-        files.forEach { file ->
-            Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-                // disc is panel bg, overlap reads as gap between faces
-                ReactionArt(file, size, static = true, disc = Bg)
             }
-        }
-        if (stats.reactionTotal > 0) {
-            Text(
-                compactCount(stats.reactionTotal),
-                color = Slate300,
-                fontSize = 16.sp,
-                fontFamily = WorkSans,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 9.dp),
-            )
+    }
+    Row(tap, verticalAlignment = Alignment.CenterVertically) {
+        AnimatedContent(
+            targetState = files to total,
+            transitionSpec = {
+                (fadeIn(tween(140)) + scaleIn(tween(220, easing = FastOutSlowInEasing), initialScale = 0.82f)) togetherWith
+                    (fadeOut(tween(100)) + scaleOut(tween(120), targetScale = 0.92f))
+            },
+            label = "reactions-preview",
+        ) { (faces, count) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((-7).dp),
+            ) {
+                faces.forEach { file ->
+                    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+                        // disc is panel bg, overlap reads as gap between faces
+                        ReactionArt(file, size, static = true, disc = Bg)
+                    }
+                }
+                if (count > 0) {
+                    Text(
+                        compactCount(count),
+                        color = Slate300,
+                        fontSize = 16.sp,
+                        fontFamily = WorkSans,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 9.dp),
+                    )
+                }
+            }
         }
     }
 }
 
-private class ThumbPickerState {
+internal class ReactionPickerState {
     var anchor by mutableStateOf<LayoutCoordinates?>(null)
     var open by mutableStateOf(false)
     var hover by mutableStateOf<Int?>(null)
     var pillRect by mutableStateOf<Rect?>(null)
 }
 
-private fun Modifier.reactionGesture(
-    picker: ThumbPickerState,
+internal fun Modifier.reactionGesture(
+    picker: ReactionPickerState,
     mine: Int,
     onVote: (Int) -> Unit,
 ) = pointerInput(mine) {
@@ -278,7 +295,7 @@ private fun ThumbArtwork(reaction: String?, selected: Boolean, size: Dp, tint: C
     }
 }
 
-private fun pillSlot(pos: Offset?, rect: Rect?): Int? {
+internal fun pillSlot(pos: Offset?, rect: Rect?): Int? {
     if (pos == null || rect == null || rect.width <= 0f) return null
     if (pos.x < rect.left - 8f || pos.x > rect.right + 8f) return null
     if (pos.y < rect.top - 32f || pos.y > rect.bottom + 32f) return null

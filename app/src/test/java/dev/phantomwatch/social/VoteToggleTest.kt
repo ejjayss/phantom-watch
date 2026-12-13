@@ -101,6 +101,37 @@ class VoteToggleTest {
     }
 
     @Test
+    fun reactorsJsonRoundTrips() {
+        val rows = listOf(
+            Social.Reactor("u1", "You", 5),
+            Social.Reactor("u2", "Alex Rivera", 3, "vampire"),
+        )
+        assertEquals(rows, StatsCodec.reactorsFromJson(StatsCodec.reactorsToJson(rows)))
+        assertEquals(null, StatsCodec.reactorsFromJson("not json"))
+        assertEquals(100, StatsCodec.reactorsFromJson(
+            StatsCodec.reactorsToJson(List(150) { Social.Reactor("u$it", "N$it", 2) }),
+        )?.size)
+    }
+
+    @Test
+    fun pageJsonRoundTrips() {
+        val page = Social.Page(
+            listOf(
+                Social.Comment(
+                    id = 7, body = "Hey", at = 123L, author = "Alex", parent = 0,
+                    mine = true, likes = 2, reaction = 3, avatar = "vampire",
+                    image = "x/y.jpg", edited = true, developer = true,
+                    reactions = listOf(3, 5), handle = "alex",
+                ),
+                Social.Comment(id = 8, body = "Yo", at = 124L, author = "Sam", parent = 7),
+            ),
+            2,
+        )
+        assertEquals(page, StatsCodec.pageFromJson(StatsCodec.pageToJson(page)))
+        assertEquals(null, StatsCodec.pageFromJson("not json"))
+    }
+
+    @Test
     fun parseCountsDropsOutOfRangeAndZeroRows() {
         val counts = StatsCodec.parseReactionCounts(
             JSONArray("""[{"v":5,"n":2},{"v":3,"n":2},{"v":9,"n":7},{"v":2,"n":0}]"""),

@@ -2,8 +2,26 @@ package dev.phantomwatch.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import dev.phantomwatch.social.Social
 import java.util.concurrent.ConcurrentHashMap
 
@@ -22,4 +40,29 @@ internal fun avatarBitmap(context: Context, name: String): ImageBitmap? {
     }.getOrNull() ?: return null
     avatarCache[name] = b
     return b
+}
+
+@Composable
+internal fun AvatarImage(key: String?, name: String, size: Dp) {
+    val ctx = LocalContext.current
+    val bmp = remember(key) { key?.let { avatarBitmap(ctx, it) } }
+    when {
+        bmp != null -> Image(bmp, null, Modifier.size(size))
+        key != null && key.contains('/') -> AsyncImage(
+            model = Social.imageUrl(key),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(CircleShape),
+        )
+        else -> Box(
+            Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                name.trimStart('@').firstOrNull()?.uppercase() ?: "?",
+                color = Slate300, fontSize = (size.value * 0.36f).sp, fontFamily = WorkSans,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
 }

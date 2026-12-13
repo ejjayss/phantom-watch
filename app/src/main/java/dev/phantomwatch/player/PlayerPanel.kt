@@ -183,6 +183,8 @@ fun PlayerPanel(
     }
     LaunchedEffect(media.kind, media.id) {
         if (tmdbId > 0) {
+            Social.preloadReactors(media.kind, tmdbId)
+            Social.preloadComments(media.kind, tmdbId)
             Social.stats(media.kind, tmdbId)?.let { fresh -> stats = fresh.copy(comments = stats.comments) }
             Social.commentCount(media.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
         }

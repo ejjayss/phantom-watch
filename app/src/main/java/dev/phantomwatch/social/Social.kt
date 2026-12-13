@@ -17,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -91,7 +92,7 @@ internal object Social {
         }
     }
 
-    data class Reactor(val userId: String, val name: String, val reaction: Int)
+    data class Reactor(val userId: String, val name: String, val reaction: Int, val avatar: String? = null)
 
     data class Comment(
         val id: Long,
@@ -125,6 +126,8 @@ internal object Social {
     private val statsCache = HashMap<String, Stats>()
     private val statsSeq = HashMap<String, Int>()
     private val commentsCache = HashMap<String, Int>()
+    private val pageCache = object : LinkedHashMap<String, Page>(16, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Page>?): Boolean = size > 8 }
     internal var prefs: SharedPreferences? = null
 
     private fun putStats(key: String, s: Stats) {
@@ -133,17 +136,14 @@ internal object Social {
     }
 
     private fun loadStats(key: String): Stats? {
-        val body = prefs?.getString("stats_$key", null) ?: return null
-        val s = StatsCodec.fromJson(body) ?: return null
+        val s = prefs?.getString("stats_$key", null)?.let { StatsCodec.fromJson(it) } ?: return null
         statsCache[key] = s
         return s
     }
 
     fun cachedStats(kind: String, id: Int): Stats? {
-        val key = "$kind:$id"
-        val s = statsCache[key] ?: loadStats(key) ?: return null
-        val c = commentsCache[key] ?: return s
-        return s.copy(comments = c)
+        val s = statsCache["$kind:$id"] ?: loadStats("$kind:$id") ?: return null
+        return commentsCache["$kind:$id"]?.let { s.copy(comments = it) } ?: s
     }
 
     fun cachedCommentCount(kind: String, id: Int): Int? = commentsCache["$kind:$id"]
@@ -159,6 +159,7 @@ internal object Social {
 
     fun init(ctx: Context) {
         prefs = ctx.applicationContext.getSharedPreferences("community", Context.MODE_PRIVATE)
+        StatsCodec.prefs = prefs
         if (prefs?.getString("anon_id", null).isNullOrEmpty()) {
             prefs?.edit()?.putString("anon_id", java.util.UUID.randomUUID().toString())?.apply()
         }
@@ -325,8 +326,9 @@ internal object Social {
         statsCache.clear()
         statsSeq.clear()
         commentsCache.clear()
-        val statsKeys = prefs?.all?.keys?.filter { it.startsWith("stats_") }.orEmpty()
-        prefs?.edit()?.apply { statsKeys.forEach { remove(it) } }?.apply()
+        pageCache.clear()
+        StatsCodec.clearReactors()
+        prefs?.edit()?.apply { prefs?.all?.keys?.filter { it.startsWith("stats_") || it.startsWith("reactors_") || it.startsWith("page_") }?.forEach { remove(it) } }?.apply()
     }
 
     internal fun validCommentBody(body: String): Boolean = body.isNotBlank() && body.trim().length <= 500
@@ -369,7 +371,7 @@ internal object Social {
     }
 
     suspend fun vote(kind: String, id: Int, value: Int): Stats? {
-        val (at, _) = session() ?: return null
+        val (at, meId) = session() ?: return null
         val r = call(
             "/rest/v1/rpc/cast_vote", "POST", at,
             JSONObject().put("p_kind", kind).put("p_tmdb", id).put("p_value", value).toString(),
@@ -381,8 +383,11 @@ internal object Social {
         val merged = rowStats(row).copy(comments = prevComments)
         putStats(key, merged)
         statsSeq[key] = (statsSeq[key] ?: 0) + 1
+        StatsCodec.cachedReactors(kind, id)?.let { StatsCodec.putReactors(kind, id, StatsCodec.withMine(it, meId, merged.mine, avatarKey())) }
         return merged
     }
+
+    fun preloadReactors(kind: String, id: Int) { if (enabled && id > 0 && StatsCodec.cachedReactors(kind, id) == null) bgScope.launch { titleReactors(kind, id) } }
 
     suspend fun titleReactors(kind: String, id: Int): List<Reactor>? {
         if (kind !in setOf("movie", "tv") || id <= 0) return null
@@ -402,16 +407,19 @@ internal object Social {
                 uid to v
             }
         }.getOrNull() ?: return null
-        if (raw.isEmpty()) return emptyList()
+        if (raw.isEmpty()) { StatsCodec.putReactors(kind, id, emptyList()); return emptyList() }
         val profiles = profileBits(raw.map { it.first }.distinct())
-        return raw.map { (uid, v) ->
+        val result = raw.map { (uid, v) ->
             Reactor(
                 uid,
                 if (uid == meId) "You"
                 else profiles.names[uid]?.takeIf { it.isNotBlank() } ?: AnonNames.forId(uid),
                 v,
+                profiles.avatars[uid],
             )
         }
+        StatsCodec.putReactors(kind, id, result)
+        return result
     }
 
     suspend fun commentVote(comment: Long, value: Int): Stats? {
@@ -444,6 +452,9 @@ internal object Social {
         return total
     }
 
+    fun cachedPage(kind: String, id: Int): Page? = pageCache["$kind:$id"] ?: StatsCodec.storedPage(kind, id)?.also { pageCache["$kind:$id"] = it }
+    fun preloadComments(kind: String, id: Int) { if (enabled && id > 0 && cachedPage(kind, id) == null) bgScope.launch { comments(kind, id) } }
+
     suspend fun comments(kind: String, id: Int): Page? {
         val (at, _) = session() ?: return null
         val base = "/rest/v1/comments?kind=eq.$kind&tmdb_id=eq.$id" +
@@ -469,16 +480,16 @@ internal object Social {
                 edited = !o.isNull("edited_at") && o.optString("edited_at").isNotBlank(),
             ) to uid
         }
-        val profiles = profileBits(raw.map { it.second }.distinct())
         val mineKey = avatarKey()
-        val votes = commentStats(kind, id, at)
+        val deferred = coroutineScope { async { profileBits(raw.map { it.second }.distinct()) } to async { commentStats(kind, id, at) } }
+        val (profiles, votes) = deferred.first.await() to deferred.second.await()
         val items = commentItems(raw, profiles, mineKey, votes)
         val total = r.headers["content-range"]?.substringAfter('/')?.toIntOrNull() ?: items.size
         // a fresh fetch knows the real total, so the cached count refreshed here
         // instead of staying stale on player and clips until restart
         commentsCache["$kind:$id"] = total
         (statsCache["$kind:$id"] ?: loadStats("$kind:$id"))?.let { putStats("$kind:$id", it.copy(comments = total)) }
-        return Page(items, total)
+        return Page(items, total).also { pageCache["$kind:$id"] = it; StatsCodec.storePage(kind, id, it) }
     }
 
     private fun commentItems(
@@ -752,10 +763,7 @@ internal object Social {
 
     private fun bumpCommentCount(kind: String, id: Int) {
         val key = "$kind:$id"
-        commentsCache[key]?.let { n ->
-            commentsCache[key] = n + 1
-            statsCache[key]?.let { putStats(key, it.copy(comments = n + 1)) }
-        }
+        commentsCache[key]?.let { n -> commentsCache[key] = n + 1; statsCache[key]?.let { putStats(key, it.copy(comments = n + 1)) } }
     }
 
     private fun postError(r: Resp): Int? = when {
@@ -789,12 +797,7 @@ internal object Social {
         )
         if (r.code !in 200..299) return false
         val gone = r.body.isBlank() || r.body.trim() != "[]"
-        if (gone) {
-            commentsCache.clear()
-            statsCache.keys.toList().forEach { k ->
-                statsCache[k]?.let { putStats(k, it.copy(comments = 0)) }
-            }
-        }
+        if (gone) { commentsCache.clear(); pageCache.clear(); statsCache.keys.toList().forEach { k -> statsCache[k]?.let { putStats(k, it.copy(comments = 0)) } } }
         return gone
     }
 
