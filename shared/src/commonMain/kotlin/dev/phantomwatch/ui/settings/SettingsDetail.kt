@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.res.*
+import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.PlatformBackHandler
 import dev.phantomwatch.ui.WorkSans
@@ -105,9 +106,13 @@ internal fun SettingsDetail(
     }
 
     if (confirmClear) {
-        SettingsConfirmDialog(
-            onDismiss = { confirmClear = false },
-            onConfirm = { onAction(SettingsAction.ClearHistory) },
+        ConfirmDialog(
+            title = stringResource(Res.string.you_clear_title),
+            body = stringResource(Res.string.you_clear_body),
+            cancel = stringResource(Res.string.common_cancel),
+            confirm = stringResource(Res.string.you_clear_confirm),
+            onCancel = { confirmClear = false },
+            onConfirm = { confirmClear = false; onAction(SettingsAction.ClearHistory) },
         )
     }
 }

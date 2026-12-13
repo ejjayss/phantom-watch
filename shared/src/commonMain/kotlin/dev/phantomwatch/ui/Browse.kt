@@ -664,8 +664,12 @@ private fun RailSection(
     val rowState = remember(rail.key) { LazyListState() }
     val ranked = rail.ranked
     val landscape = rail.landscape
-    val railW = if (landscape) landscapeCell(width) else featuredCell(width)
-    val railH = if (landscape) railW * 9f / 16f else railW * 4f / 3f
+    val railW = when {
+        landscape -> landscapeCell(width)
+        ranked -> rankedPortraitCell(width)
+        else -> featuredCell(width)
+    }
+    val railH = if (landscape) railW * 9f / 16f else if (ranked) railW * 3f / 2f else railW * 4f / 3f
     val snap = rememberSnapFlingBehavior(rowState)
     // numeral lives in left gutter so padding is uneven to centre poster
     val lead = railH * 0.26f
@@ -715,6 +719,15 @@ private fun RailSection(
                 state = rowState,
                 contentPadding = PaddingValues(start = side, end = tail),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
+                flingBehavior = snap,
+                modifier = Modifier.mouseDragScroll(rowState),
+                content = cells,
+            )
+        } else if (ranked) {
+            LazyRow(
+                state = rowState,
+                contentPadding = PaddingValues(start = 16.dp, end = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 flingBehavior = snap,
                 modifier = Modifier.mouseDragScroll(rowState),
                 content = cells,

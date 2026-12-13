@@ -166,8 +166,8 @@ private fun TopTenWide(rank: Int, item: Title, width: Dp, height: Dp, onOpen: (T
 private fun TopTenTall(rank: Int, item: Title, width: Dp, height: Dp, onOpen: (Title) -> Unit) {
     val radius = width * 0.24f
     val wide = rank > 9
-    val glyph = height * if (wide) 0.40f else 0.60f
-    val lead = width * if (wide) 0.46f else 0.34f
+    val glyph = height * if (wide) 0.34f else 0.50f
+    val lead = width * if (wide) 0.40f else 0.30f
     val shape = RoundedCornerShape(radius.value.dp)
     Box(Modifier.width(width + lead).height(height).pressClick { onOpen(item) }) {
         RankNumeral(

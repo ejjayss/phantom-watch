@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -34,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -599,32 +597,3 @@ internal fun SignInButton(busy: Boolean, onClick: () -> Unit) {
     }
 }
 
-@Composable
-internal fun SettingsConfirmDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(Res.string.you_clear_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                color = SettingsText,
-            )
-        },
-        text = {
-            Text(stringResource(Res.string.you_clear_body), style = MaterialTheme.typography.bodyMedium, color = SettingsText2)
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(); onDismiss() }) {
-                Text(stringResource(Res.string.you_clear_confirm), style = MaterialTheme.typography.labelMedium, color = SettingsError)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(Res.string.common_cancel), style = MaterialTheme.typography.labelMedium, color = SettingsText)
-            }
-        },
-        containerColor = SettingsTile,
-        titleContentColor = SettingsText,
-        textContentColor = SettingsText2,
-    )
-}
