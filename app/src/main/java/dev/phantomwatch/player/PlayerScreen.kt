@@ -249,7 +249,6 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
             fullscreen = startFullscreen,
             onBack = onBack,
             onRetry = { resolveErr = null; retryN++ },
-            onPickList = onPickList,
             onEpisode = onEpisode,
             onOpenTitle = onOpenTitle,
         )
@@ -618,7 +617,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
         lc.addObserver(obs)
         onDispose { lc.removeObserver(obs) }
     }
-    var controls by remember { mutableStateOf(true) }
+    var controls by remember { mutableStateOf(!startFullscreen) }
     var touched by remember { mutableStateOf(false) }
     var fullscreen by remember { mutableStateOf(startFullscreen) }
     var muted by remember { mutableStateOf(false) }
@@ -648,6 +647,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
     var stalled by remember { mutableStateOf(true) }
     var seekMark by remember { mutableStateOf<SeekMark?>(null) }
     var hideJob: Job? by remember { mutableStateOf(null) }
+    var hudJob: Job? by remember { mutableStateOf(null) }
     var lastSaveAt by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     var lastTapAt by remember { mutableStateOf(0L) }
     var lastTapSide by remember { mutableStateOf<ZoneTap?>(null) }
@@ -660,10 +660,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
     fun poke() {
         controls = true
         hideJob?.cancel()
-        hideJob = resumeScope.launch {
-            delay(4000)
-            controls = false
-        }
+        hideJob = resumeScope.launch { delay(4000); controls = false }
     }
     fun togglePlay() {
         if (exo.playbackState == Player.STATE_IDLE) netResume("tap")
@@ -743,12 +740,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
     fun fullscreenBars(fs: Boolean) {
         val w = (context as? android.app.Activity)?.window ?: return
         val c = androidx.core.view.WindowCompat.getInsetsController(w, w.decorView)
-        if (fs) {
-            c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        } else {
-            c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-        }
+        if (fs) { c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()); c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE } else c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
     }
     val baseOrientation = remember {
         if (startFullscreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -778,6 +770,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
     } catch (_: Exception) { false }
     fun toggleFullscreen() {
         fullscreen = !fullscreen
+        if (fullscreen) { controls = false; hideJob?.cancel() } else poke()
         if (smallScreen) activity?.requestedOrientation =
             if (fullscreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
@@ -838,7 +831,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
     }
     LaunchedEffect(stream.url) {
         locked = false
-        poke()
+        if (!fullscreen) poke()
         while (true) {
             positionMs = exo.currentPosition
             durationMs = exo.duration.coerceAtLeast(0)
@@ -1002,7 +995,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
         subStyle: Pair<Float, Float>? = null,
         subTopPx: Float? = null,
         subBg: Float = 0.80f,
-        onFullscreen: () -> Unit = { toggleFullscreen(); poke() },
+        onFullscreen: () -> Unit = { toggleFullscreen() },
         maxVideoH: androidx.compose.ui.unit.Dp? = null,
         topPad: androidx.compose.ui.unit.Dp? = null,
         settingsBottom: androidx.compose.ui.unit.Dp = 0.dp,
@@ -1064,6 +1057,8 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
             exo.volume = if (muted) 0f else 1f
             poke()
         },
+        onVolumeKey = { d ->
+            if (d > 0 && muted) { muted = false; exo.volume = 1f }; volFrac = PlayerUi.bumpVolume(context, d); swipeHud = SwipeHud(false, volFrac); hudJob?.cancel(); hudJob = resumeScope.launch { delay(1200); if (!swipeActive) swipeHud = null } },
         onEpisodes = { episodesOpen = !episodesOpen; poke() },
         canEpisodes = media.kind != "movie",
         onFullscreen = onFullscreen,
@@ -1327,12 +1322,12 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
                             },
                             titleBelow = theater,
                             lockButton = false,
-                            rotateButton = theater, onRotate = { toggleFullscreen(); poke() },
+                            rotateButton = theater, onRotate = { toggleFullscreen() },
                             subStyle = subStyle,
                             subTopPx = subTopPx,
                             subBg = subBg,
                             onFullscreen = {
-                                if (theater) reopen() else { toggleFullscreen(); poke() }
+                                if (theater) reopen() else { toggleFullscreen() }
                             },
                         )
                     }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
@@ -26,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.WorkSans
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,7 +85,6 @@ internal fun PlayerResolving(
     fullscreen: Boolean = false,
     onBack: () -> Unit,
     onRetry: () -> Unit,
-    onPickList: () -> Unit,
     onEpisode: (String, String) -> Unit,
     onOpenTitle: (Title) -> Unit,
 ) {
@@ -100,7 +100,7 @@ internal fun PlayerResolving(
                 title = if (season.isNotEmpty() && episode.isNotEmpty()) stringResource(R.string.title_season_episode, title, season, episode) else title,
                 fullscreen = fsUi, seekBar = bar, isPlaying = false, stalled = true,
                 positionMs = 0, durationMs = 0, bufferedMs = 0, controlsVisible = true,
-                flash = resolveErr, seekMark = null, seekInset = 0.dp, locked = false,
+                flash = null, seekMark = null, seekInset = 0.dp, locked = false,
                 lockButton = false,
                 subsOn = false, canSubs = false, canSettings = false,
                 onBack = onBack, onFullscreen = if (fsUi) onBack else ({}), onTogglePlay = {}, onToggleLock = {},
@@ -128,13 +128,15 @@ internal fun PlayerResolving(
             }
         }
         if (resolveErr != null) {
-            Row(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp).navigationBarsPadding(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            ) {
-                Button(onClick = onRetry) { Text(stringResource(R.string.common_retry)) }
-                TextButton(onClick = onPickList) { Text(stringResource(R.string.player_choose)) }
-            }
+            ConfirmDialog(
+                title = stringResource(R.string.player_no_stream_title),
+                body = stringResource(R.string.player_no_stream_body),
+                cancel = stringResource(R.string.player_no_stream_back),
+                confirm = stringResource(R.string.common_retry),
+                onCancel = onBack,
+                onConfirm = onRetry,
+                icon = painterResource(R.drawable.ic_no_stream),
+            )
         }
     }
 }

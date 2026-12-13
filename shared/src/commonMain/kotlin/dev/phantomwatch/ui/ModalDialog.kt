@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -63,8 +64,10 @@ fun ConfirmDialog(
     onCancel: () -> Unit,
     onConfirm: () -> Unit,
     icon: Painter? = null,
+    iconTint: Color? = null,
     accent: Color? = null,
-) = ModalDialogImpl(title, body, confirm, onConfirm, cancel, onCancel, icon, accent = accent)
+    bottomAligned: Boolean = false,
+) = ModalDialogImpl(title, body, confirm, onConfirm, cancel, onCancel, icon, iconTint = iconTint, accent = accent, bottomAligned = bottomAligned)
 
 @Composable
 fun InfoDialog(
@@ -77,9 +80,10 @@ fun InfoDialog(
     iconTint: Color? = null,
     iconOverhangFraction: Float = DEFAULT_ICON_OVERHANG_FRACTION,
     accent: Color? = null,
+    bottomAligned: Boolean = false,
 ) = ModalDialogImpl(
     title, body, confirm, onConfirm,
-    icon = icon, iconSize = iconSize, iconTint = iconTint, iconOverhangFraction = iconOverhangFraction, accent = accent,
+    icon = icon, iconSize = iconSize, iconTint = iconTint, iconOverhangFraction = iconOverhangFraction, accent = accent, bottomAligned = bottomAligned,
 )
 
 private const val DEFAULT_ICON_OVERHANG_FRACTION = 0.714f
@@ -97,17 +101,19 @@ private fun ModalDialogImpl(
     iconTint: Color? = null,
     iconOverhangFraction: Float = DEFAULT_ICON_OVERHANG_FRACTION,
     accent: Color? = null,
+    bottomAligned: Boolean = false,
 ) {
     val shape = RoundedCornerShape(26.dp)
     val overhang = iconSize * iconOverhangFraction
     Dialog(onDismissRequest = onCancel ?: onConfirm, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(
             Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))
+                .then(if (bottomAligned) Modifier.navigationBarsPadding() else Modifier)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { (onCancel ?: onConfirm)() },
-            contentAlignment = Alignment.Center,
+            contentAlignment = if (bottomAligned) Alignment.BottomCenter else Alignment.Center,
         ) {
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.width(minOf(maxWidth * 0.78f, 380.dp)).padding(top = if (icon != null) overhang else 0.dp)) {
+            Box(Modifier.width(minOf(maxWidth * 0.78f, 380.dp)).padding(top = if (icon != null) overhang else 0.dp, bottom = if (bottomAligned) 24.dp else 0.dp)) {
                 Column(
                     Modifier.fillMaxWidth().clip(shape).background(SurfaceColor)
                         .border(1.dp, Color.White.copy(alpha = 0.08f), shape)

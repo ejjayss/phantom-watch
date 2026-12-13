@@ -59,6 +59,9 @@
 <string name="player_choose_source">Choose source</string>
 <string name="player_build_failed">Player failed: %1$s</string>
 <string name="player_choose">Choose</string>
+<string name="player_no_stream_title">No available stream</string>
+<string name="player_no_stream_body">No stream available for this title right now. Try another one instead.</string>
+<string name="player_no_stream_back">Go back</string>
 <string name="player_mute">Mute</string>
 <string name="player_unmute">Unmute</string>
 <string name="player_enter_fullscreen">Enter fullscreen</string>
