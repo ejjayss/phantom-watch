@@ -235,9 +235,9 @@ internal fun AppRoot() {
     // key on the account identity: a boolean stays true across an anonymous
     // to google switch, so the load below would never run for the new account
     LaunchedEffect(account?.email ?: meUid) {
-        val dev = withContext(Dispatchers.IO) { Social.loadRole() }
-        if (dev != isDev) {
-            isDev = dev
+        val role = withContext(Dispatchers.IO) { Social.loadRole() }
+        if (role != isDev) {
+            isDev = role
             youRev++
         }
         if (account == null && !signedIn) return@LaunchedEffect
