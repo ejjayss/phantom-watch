@@ -48,9 +48,17 @@ internal object StatsCodec {
         )
     }.getOrNull()
 
-    private val reactors = object : LinkedHashMap<String, List<Social.Reactor>>(16, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<Social.Reactor>>?): Boolean = size > 20
-    }
+    private val reactors: MutableMap<String, List<Social.Reactor>> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, List<Social.Reactor>>(16, 0.75f, true) {
+            override fun removeEldestEntry(e: MutableMap.MutableEntry<String, List<Social.Reactor>>?): Boolean {
+                if (size <= 20) return false
+                e?.key?.let { k ->
+                    prefs?.edit()?.remove("reactors_${k.substringBeforeLast(":")}_${k.substringAfterLast(":")}")?.apply()
+                }
+                return true
+            }
+        },
+    )
 
     var prefs: SharedPreferences? = null
 
@@ -126,6 +134,10 @@ internal object StatsCodec {
 
     fun storedPage(kind: String, id: Int): Social.Page? =
         prefs?.getString("page_${kind}_$id", null)?.let { pageFromJson(it) }
+
+    fun evictStoredPage(key: String) {
+        prefs?.edit()?.remove("page_${key.substringBeforeLast(":")}_${key.substringAfterLast(":")}")?.apply()
+    }
 
     fun clearReactors() = reactors.clear()
 

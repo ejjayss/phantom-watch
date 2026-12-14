@@ -27,7 +27,7 @@ object RemoteConfig {
     private var prefs: android.content.SharedPreferences? = null
 
     @Volatile
-    private var lastFetchMs = 0L
+    private var lastFetchMs = -60_000L
 
     fun load(ctx: Context) {
         val app = ctx.applicationContext

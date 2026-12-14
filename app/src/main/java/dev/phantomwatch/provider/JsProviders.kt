@@ -158,7 +158,7 @@ object JsProviders {
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(false)
         }
-        w.addJavascriptInterface(Bridge(), "pw")
+        w.addJavascriptInterface(Bridge(w), "pw")
         w.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView, url: String) {
                 v.evaluateJavascript(src, null)
@@ -167,10 +167,6 @@ object JsProviders {
         }
         w.loadDataWithBaseURL("https://phantom.local/", "<html></html>", "text/html", "utf-8", null)
         return w
-    }
-
-    private fun eval(js: String) {
-        main.post { view?.evaluateJavascript(js, null) }
     }
 
     // a refreshed OTA script only matters once the realm evaluating it is
@@ -189,6 +185,7 @@ object JsProviders {
             v
         }
         if (old != null) main.post { runCatching { old.destroy() } }
+        waiting.keys.forEach { waiting.remove(it)?.complete(null) }
         AppLog.d("js script refreshed, view reset")
     }
 
@@ -276,7 +273,13 @@ object JsProviders {
         return JSONObject().put("result", out.get().orEmpty())
     }
 
-    private class Bridge {
+    private class Bridge(private val host: WebView) {
+        // replies stay on the view that started the call: after a script
+        // reload the JS id counters restart, so a late reply evaluated on
+        // the replacement view could answer an unrelated new request
+        private fun reply(js: String) {
+            main.post { runCatching { host.evaluateJavascript(js, null) } }
+        }
         @JavascriptInterface
         fun http(id: String, reqJson: String) {
             pool.execute {
@@ -308,7 +311,7 @@ object JsProviders {
                     AppLog.d("http ${reqJson.take(80)} ${e.toString().take(80)}")
                     JSONObject().put("error", e.javaClass.simpleName)
                 }
-                JsProviders.eval(
+                reply(
                     "window.__pwBridge.httpDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})",
                 )
             }
@@ -322,7 +325,7 @@ object JsProviders {
                 } catch (e: Exception) {
                     JSONObject().put("error", e.javaClass.simpleName)
                 }
-                JsProviders.eval(
+                reply(
                     "window.__pwBridge.execDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})",
                 )
             }
@@ -333,7 +336,7 @@ object JsProviders {
         fun voe(id: String, code: String) {
             val ctx = app
             if (ctx == null) {
-                JsProviders.eval("window.__pwBridge.voeDone(${JSONObject.quote(id)}, ${JSONObject.quote(JSONObject().put("error", "nocx").toString())})")
+                reply("window.__pwBridge.voeDone(${JSONObject.quote(id)}, ${JSONObject.quote(JSONObject().put("error", "nocx").toString())})")
                 return
             }
             voePool.execute {
@@ -342,7 +345,7 @@ object JsProviders {
                 } catch (e: Exception) {
                     JSONObject().put("error", e.javaClass.simpleName)
                 }
-                JsProviders.eval("window.__pwBridge.voeDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})")
+                reply("window.__pwBridge.voeDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})")
             }
         }
 

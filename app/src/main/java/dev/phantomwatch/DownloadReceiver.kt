@@ -14,6 +14,11 @@ class DownloadReceiver : BroadcastReceiver() {
         Thread {
             try {
                 Downloads.importPhantomDownloads(app)
+                // the scan misses companion-owned videos when broad video
+                // access is denied; the completion intent can carry a
+                // per-file read grant for its own uri, importOne verifies
+                // the row is a phantom download before touching it
+                intent.data?.let { Downloads.importOne(app, it) }
             } catch (_: Exception) {
             } finally {
                 pending.finish()

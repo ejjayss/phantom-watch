@@ -309,6 +309,7 @@ internal class PlayerController(
         autoplay: Boolean = true,
     ) {
         val exo = exoOrNull ?: return
+        speed = exo.playbackParameters.speed
         runCatching {
             if (subs.isNotEmpty()) AppLog.d("subs attach " + subs.joinToString { "${it.url.substringBefore("://")} ${it.label}" })
             exo.setMediaSource(sourceFor(context, src, subs, firstUri, meta), pos)

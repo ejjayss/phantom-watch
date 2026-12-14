@@ -32,7 +32,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          code=$(git rev-list --count HEAD)
+          code=$(( $(git rev-list --count HEAD) + 93 ))
           case "$TAG" in
             *"$code"*) echo "tag $TAG carries build $code" ;;
             *) echo "tag $TAG must contain build $code"; exit 1 ;;
@@ -96,8 +96,10 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
       - name: release notes
         if: ${{ inputs.publish }}
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
-          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          prev=$(git describe --tags --abbrev=0 --exclude "$TAG" 2>/dev/null || true)
           : > "$RUNNER_TEMP/prev-whatsnew.json"
           if [ -n "$prev" ]; then
             git show "$prev:app/src/main/assets/whatsnew.json" > "$RUNNER_TEMP/prev-whatsnew.json" 2>/dev/null || true
@@ -136,3 +138,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: gh release create "$TAG" app/build/outputs/apk/release/app-release.apk --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
+      - uses: actions/setup-node@v7
+        if: ${{ inputs.publish }}
+        with:
+          node-version: 24
+      - name: notify release
+        if: ${{ inputs.publish }}
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+          TAG: ${{ inputs.tag }}
+        run: node scripts/notify.mjs

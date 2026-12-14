@@ -2,6 +2,7 @@
 // runs shipped providers.js headless, same contract probe.js uses
 const { AsyncLocalStorage } = require('node:async_hooks');
 const vm = require('node:vm');
+const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 
 const UA = process.env.PW_UA ||
   'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
@@ -62,6 +63,42 @@ globalThis.TextDecoder.prototype.decode = function (input) {
 };
 `;
 
+// vm timeouts cannot bound work queued through Promise: the callback runs
+// after runInContext returns, on this thread, forever. Run the code in a
+// worker instead so a timeout can terminate every queued callback.
+if (!isMainThread) {
+  let res;
+  try {
+    const ctx = vm.createContext(Object.create(null));
+    vm.runInContext(SANDBOX_GLOBALS, ctx, { timeout: 1000 });
+    const result = vm.runInContext(String(workerData.code), ctx, { timeout: 1000 });
+    ctx.__pwResult = result;
+    res = { result: vm.runInContext('String(globalThis.__pwResult ?? "")', ctx, { timeout: 1000 }) };
+  } catch (e) {
+    res = { error: (e && e.name) || 'ERR' };
+  }
+  // let queued microtasks drain first: an endless one never reaches the
+  // timer below, so the parent timeout terminates this worker instead
+  setTimeout(() => parentPort.postMessage(res), 0);
+}
+
+function runSandbox(code) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const w = new Worker(__filename, { workerData: { code: String(code) } });
+    const timer = setTimeout(() => finish({ error: 'Error' }), 3000);
+    const finish = (res) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      w.terminate();
+      resolve(res);
+    };
+    w.once('message', finish);
+    w.once('error', (e) => finish({ error: (e && e.name) || 'ERR' }));
+  });
+}
+
 function init(src) {
   const pending = new Map();
   let seq = 0;
@@ -95,19 +132,7 @@ function init(src) {
     },
     log() {},
     exec(id, code) {
-      let res;
-      try {
-        const ctx = vm.createContext(Object.create(null));
-        vm.runInContext(SANDBOX_GLOBALS, ctx, { timeout: 1000 });
-        const result = vm.runInContext(String(code), ctx, { timeout: 1000 });
-        // convert inside the timed context: String() on a returned object runs
-        // its toString, which must stay under the same timeout
-        ctx.__pwResult = result;
-        res = { result: vm.runInContext('String(globalThis.__pwResult ?? "")', ctx, { timeout: 1000 }) };
-      } catch (e) {
-        res = { error: (e && e.name) || 'ERR' };
-      }
-      globalThis.__pwBridge.execDone(id, JSON.stringify(res));
+      runSandbox(code).then((res) => globalThis.__pwBridge.execDone(id, JSON.stringify(res)));
     },
     done(id, out) {
       const p = pending.get(id);
@@ -152,4 +177,4 @@ function init(src) {
   };
 }
 
-module.exports = { init, UA, SANDBOX_GLOBALS };
+module.exports = { init, UA, SANDBOX_GLOBALS, runSandbox };

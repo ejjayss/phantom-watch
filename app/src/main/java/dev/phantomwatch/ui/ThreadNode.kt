@@ -254,7 +254,7 @@ internal fun CommentRow(
     Box(Modifier.fillMaxWidth().graphicsLayer { alpha = if (c.pending) 0.55f else 1f }) {
         Row(
             Modifier.fillMaxWidth().padding(start = metrics.indent, top = 12.dp, bottom = 2.dp)
-                .pointerInput(c.id) { detectTapGestures(onLongPress = { onActions(c) }) }
+                .pointerInput(c) { detectTapGestures(onLongPress = { onActions(c) }) }
                 .semantics {
                     onLongClick(actionsLabel) {
                         onActions(c)

@@ -48,9 +48,9 @@ fun gitCommitCount(): Int = try {
         commandLine("git", "rev-list", "--count", "HEAD")
         workingDir(rootProject.projectDir)
         isIgnoreExitValue = true
-    }.standardOutput.asText.get().trim().toIntOrNull() ?: 1
+    }.standardOutput.asText.get().trim().toIntOrNull()?.plus(93) ?: 94
 } catch (e: Exception) {
-    1
+    94
 }
 
 plugins {

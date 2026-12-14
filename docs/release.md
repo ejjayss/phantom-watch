@@ -9,7 +9,7 @@ One signed APK. Debug and release install side by side
 
 The .github/workflows/build-release.yml workflow is the release path. It runs on
 `workflow_dispatch` from `main` and takes a `tag` plus a `publish` flag that
-defaults to false. The tag must contain `git rev-list --count HEAD`, so a stale
+defaults to false. The tag must contain the commit count plus 93, so a stale
 tag fails before the build.
 
 The workflow writes keys into `local.properties`, decodes the keystore from
@@ -19,9 +19,10 @@ before uploading the artifact.
 
 With `publish` set, the workflow builds release notes from the top entry in
 `app/src/main/assets/whatsnew.json` and fails if that version matches the
-previous tag. It then creates the GitHub release and uploads the APK.
-Publishing fires the .github/workflows/notify.yml workflow, which sends the FCM
-release topic message through `scripts/notify.mjs`.
+previous tag. It then creates the GitHub release and uploads the APK, and runs
+`scripts/notify.mjs` itself to send the FCM release topic message. Releases
+created with `GITHUB_TOKEN` do not trigger workflows, so the notify.yml
+workflow never fires for CI-published releases.
 
 ## Checklist
 
@@ -52,8 +53,9 @@ Then:
 
 ## Versioning
 
-`versionCode` is the number of commits in the repository. Use a full clone:
-a shallow clone or a source zip reports `1`, which is a downgrade from any
+`versionCode` is the number of commits in the repository plus 93. The offset
+keeps codes monotonic past the pre-rewrite build 587. Use a full clone:
+a shallow clone or a source zip reports `94`, which is a downgrade from any
 installed build. Keep history linear: squashing or rebasing can lower the
 count. `versionName` stays `1.0`.
 
