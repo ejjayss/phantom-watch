@@ -32,7 +32,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
         run: |
-          code=$(git rev-list --count HEAD)
+          code=$(( $(git rev-list --count HEAD) + 93 ))
           case "$TAG" in
             *"$code"*) echo "tag $TAG carries build $code" ;;
             *) echo "tag $TAG must contain build $code"; exit 1 ;;
@@ -97,7 +97,7 @@ jobs:
       - name: release notes
         if: ${{ inputs.publish }}
         run: |
-          prev=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          prev=$(git describe --tags --abbrev=0 --exclude "${{ inputs.tag }}" 2>/dev/null || true)
           : > "$RUNNER_TEMP/prev-whatsnew.json"
           if [ -n "$prev" ]; then
             git show "$prev:app/src/main/assets/whatsnew.json" > "$RUNNER_TEMP/prev-whatsnew.json" 2>/dev/null || true
