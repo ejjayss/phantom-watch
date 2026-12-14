@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,22 +43,32 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import dev.phantomwatch.res.*
 import dev.phantomwatch.core.ioDispatcher
-import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
+import dev.phantomwatch.data.TmdbHost
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.common_play
+import dev.phantomwatch.res.hero_details
+import dev.phantomwatch.res.hero_kind_movie
+import dev.phantomwatch.res.hero_kind_series
+import dev.phantomwatch.res.hero_runtime_hm
+import dev.phantomwatch.res.hero_runtime_m
+import dev.phantomwatch.res.ic_kind_movie
+import dev.phantomwatch.res.ic_kind_series
+import dev.phantomwatch.res.ic_play_filled
+import dev.phantomwatch.res.ic_star
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private const val HERO_MS = 9000
 
@@ -202,7 +212,8 @@ private fun PhoneHeroCarousel(
                                 if (on) {
                                     Box(
                                         Modifier.fillMaxSize()
-                                            .graphicsLayer { scaleX = progress.value; transformOrigin = TransformOrigin(0f, 0.5f) }
+                                            .graphicsLayer { scaleX = progress.value
+                                                transformOrigin = TransformOrigin(0f, 0.5f) }
                                             .background(Cyan),
                                     )
                                 }
@@ -276,7 +287,8 @@ private fun HeroActions(item: Title, onOpen: (Title) -> Unit, scale: Float = 1f)
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(Res.string.hero_details), color = Color.White, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp * scale)
+            Text(stringResource(Res.string.hero_details), color = Color.White, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp * scale,)
         }
     }
 }
@@ -333,7 +345,8 @@ private fun TabletBillboard(
                 AsyncImage(
                     model = art, contentDescription = null, contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value; scaleY = zoom.value },
+                    modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.value
+                        scaleY = zoom.value },
                 )
             } else {
                 Box(Modifier.fillMaxSize().background(SurfaceColor))
@@ -363,7 +376,8 @@ private fun TabletBillboard(
                     val desc = item.overview ?: detail?.overview
                     if (!desc.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp * s))
-                        Text(desc, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp * s, lineHeight = 18.sp * s, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(desc, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp * s, lineHeight = 18.sp * s, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,)
                     }
                     Spacer(Modifier.height(14.dp * s))
                     HeroActions(item, onOpen, s)
@@ -385,7 +399,8 @@ private fun TabletBillboard(
                     if (on) {
                         Box(
                             Modifier.fillMaxSize()
-                                .graphicsLayer { scaleX = progress.value; transformOrigin = TransformOrigin(0f, 0.5f) }
+                                .graphicsLayer { scaleX = progress.value
+                                    transformOrigin = TransformOrigin(0f, 0.5f) }
                                 .background(Color.White),
                         )
                     }

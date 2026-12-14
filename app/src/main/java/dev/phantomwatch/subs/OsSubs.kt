@@ -3,13 +3,13 @@ package dev.phantomwatch.subs
 import android.net.Uri
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 object OsSubs {
     private const val API = "https://api.opensubtitles.com/api/v1"
@@ -19,6 +19,7 @@ object OsSubs {
     fun oshash(head: ByteArray, tail: ByteArray, size: Long): String {
         var h = size.toULong()
         val buf = ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN)
+
         fun feed(b: ByteArray) {
             var i = 0
             while (i + 8 <= b.size) {
@@ -34,8 +35,8 @@ object OsSubs {
         return h.toString(16).padStart(16, '0')
     }
 
-    private fun get(url: String, headers: Map<String, String>, range: String? = null): Pair<Int, ByteArray>? {
-        return try {
+    private fun get(url: String, headers: Map<String, String>, range: String? = null): Pair<Int, ByteArray>? =
+        try {
             val b = Request.Builder().url(url).header("User-Agent", UA)
             headers.forEach { (k, v) -> b.header(k, v) }
             if (range != null) b.header("Range", range)
@@ -47,7 +48,6 @@ object OsSubs {
         } catch (_: Exception) {
             null
         }
-    }
 
     fun hashOf(url: String, headers: Map<String, String>): Pair<String, Long>? {
         return try {

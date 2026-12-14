@@ -15,11 +15,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val RESUME_MS = 15_000L
+
 // how close to end a saved spot counts unplayable not slow
 private const val TAIL_MS = 20_000L
 private const val STUCK_MS = 30_000L
+
 // 25s, cold start fetches manifest and segment at resume point before render
 private const val START_STUCK_MS = 25_000L
+
 // every rung of a leg shares one cdn host so a long ban hides recovered provider
 private const val HANG_BAN_MIN = 5L
 

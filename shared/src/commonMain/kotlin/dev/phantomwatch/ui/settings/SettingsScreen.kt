@@ -71,14 +71,14 @@ fun SettingsScreen(data: SettingsData) {
         var open by rememberSaveable {
             mutableIntStateOf(
                 data.openCategory?.let { id -> categories.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
-                    ?: if (isTwoPane(pane)) 0 else OverviewIndex
+                    ?: if (isTwoPane(pane)) 0 else OVERVIEW_INDEX,
             )
         }
         LaunchedEffect(data.settings) {
             data.settings.forEach { (key, value) -> state[key] = value }
         }
         LaunchedEffect(pane) {
-            if (isTwoPane(pane) && open == OverviewIndex) open = 0
+            if (isTwoPane(pane) && open == OVERVIEW_INDEX) open = 0
         }
         LaunchedEffect(data.openCategory, categories) {
             val id = data.openCategory ?: return@LaunchedEffect
@@ -124,7 +124,7 @@ fun SettingsScreen(data: SettingsData) {
                         }
                     }
                 } else {
-                    PlatformBackHandler(enabled = open >= 0) { open = OverviewIndex }
+                    PlatformBackHandler(enabled = open >= 0) { open = OVERVIEW_INDEX }
                     val holder = rememberSaveableStateHolder()
                     AnimatedContent(
                         targetState = open,
@@ -146,7 +146,7 @@ fun SettingsScreen(data: SettingsData) {
                                     state = state,
                                     gutter = settingsGutter(pane),
                                     showBack = true,
-                                    onBack = { open = OverviewIndex },
+                                    onBack = { open = OVERVIEW_INDEX },
                                     onValue = onValue,
                                     onAction = data.onAction,
                                 )

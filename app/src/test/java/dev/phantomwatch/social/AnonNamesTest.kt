@@ -1,9 +1,9 @@
 package dev.phantomwatch.social
 
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class AnonNamesTest {
     private val shape = Regex("[A-Z][a-z]+[A-Z][a-z]+")

@@ -20,8 +20,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.withTransform
 import kotlin.math.min
 
-private const val ViewW = 240f
-private const val ViewH = 271f
+private const val VIEW_W = 240f
+private const val VIEW_H = 271f
 
 private val NeutralMouth = floatArrayOf(
     187f, 198f, 195.67f, 202.67f, 204.33f, 202.67f, 213f, 198f,
@@ -93,9 +93,9 @@ fun PhantomHero(modifier: Modifier = Modifier) {
     val mouth = FloatArray(14)
 
     Canvas(modifier) {
-        val s = min(size.width / ViewW, size.height / ViewH)
-        val ox = (size.width - ViewW * s) / 2f
-        val oy = (size.height - ViewH * s) / 2f
+        val s = min(size.width / VIEW_W, size.height / VIEW_H)
+        val ox = (size.width - VIEW_W * s) / 2f
+        val oy = (size.height - VIEW_H * s) / 2f
         withTransform({
             translate(ox, oy)
             scale(s, s, Offset.Zero)

@@ -14,6 +14,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,10 +34,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -53,9 +55,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -67,54 +69,56 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.phantomwatch.res.*
-import org.jetbrains.compose.resources.StringResource
+import dev.phantomwatch.core.Log
+import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.ioDispatcher
 import dev.phantomwatch.core.nowMs
-import dev.phantomwatch.core.SplashGate
-import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.data.Aliases
 import dev.phantomwatch.data.Chart
 import dev.phantomwatch.data.Recent
 import dev.phantomwatch.data.Search
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
+import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.json.JSONArray
 import dev.phantomwatch.json.JSONObject
-import dev.phantomwatch.core.Log
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.browse_brand
+import dev.phantomwatch.res.ic_cat_notifications
+import dev.phantomwatch.res.ic_search
+import dev.phantomwatch.res.phantom_logo
+import dev.phantomwatch.res.tab_search
+import dev.phantomwatch.res.you_section_notifications
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-
-
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit, onNotifications: (() -> Unit)? = null, unread: Int = 0) {
@@ -147,12 +151,14 @@ internal fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit, onNotificatio
                 modifier = Modifier.size(if (isExpanded(screenW)) 24.dp else 22.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(Res.string.browse_brand), color = Color.White, fontSize = if (isExpanded(screenW)) 24.sp else 20.sp, fontFamily = Lilita, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.browse_brand), color = Color.White, fontSize = if (isExpanded(screenW)) 24.sp else 20.sp, fontFamily = Lilita,
+                fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f),)
             Box(
                 Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onSearch),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.tab_search), tint = Slate200, modifier = Modifier.size(21.dp))
+                Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.tab_search), tint = Slate200,
+                    modifier = Modifier.size(21.dp),)
             }
             // no callback means the host has no inbox (web), so no dead bell
             if (onNotifications != null) {
@@ -161,7 +167,8 @@ internal fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit, onNotificatio
                     Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onNotifications),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(Res.drawable.ic_cat_notifications), contentDescription = stringResource(Res.string.you_section_notifications), tint = Slate200, modifier = Modifier.size(24.dp))
+                    Icon(painterResource(Res.drawable.ic_cat_notifications), contentDescription = stringResource(Res.string.you_section_notifications),
+                        tint = Slate200, modifier = Modifier.size(24.dp),)
                     if (unread > 0) {
                         Box(
                             Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp)

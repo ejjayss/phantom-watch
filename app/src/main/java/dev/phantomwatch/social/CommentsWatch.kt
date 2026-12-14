@@ -2,8 +2,6 @@ package dev.phantomwatch.social
 
 import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.core.AppLog
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -19,6 +17,8 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 private val realtimeClient: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -61,7 +61,7 @@ private fun rtChanged(text: String, knownIds: () -> Set<Long>): Boolean {
     }
 }
 
-internal suspend fun Social.watchComments(kind: String, id: Int, knownIds: () -> Set<Long>, onChange: () -> Unit) {    if (!enabled) return
+internal suspend fun Social.watchComments(kind: String, id: Int, knownIds: () -> Set<Long>, onChange: () -> Unit) { if (!enabled) return
     val wsUrl = BuildConfig.SUPABASE_URL.trimEnd('/').replaceFirst("https://", "wss://") +
         "/realtime/v1/websocket?apikey=" + BuildConfig.SUPABASE_ANON_KEY + "&vsn=1.0.0"
     var backoffMs = 1_000L
@@ -148,4 +148,3 @@ internal suspend fun Social.watchComments(kind: String, id: Int, knownIds: () ->
         backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
     }
 }
-

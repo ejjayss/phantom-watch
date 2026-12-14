@@ -14,13 +14,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.common_back
+import dev.phantomwatch.res.ic_back
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 // pushed views show a back arrow; on History back is the tab bar
 @Composable
@@ -32,7 +34,8 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)?, lilita: Boolean = false) 
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White,
+                    modifier = Modifier.size(20.dp),)
             }
             Spacer(Modifier.width(4.dp))
         }

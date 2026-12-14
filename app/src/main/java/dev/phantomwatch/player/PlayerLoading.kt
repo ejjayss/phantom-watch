@@ -24,12 +24,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import dev.phantomwatch.ui.ConfirmDialog
-import dev.phantomwatch.ui.WorkSans
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
 import dev.phantomwatch.data.Title
+import dev.phantomwatch.ui.ConfirmDialog
+import dev.phantomwatch.ui.WorkSans
 import kotlinx.coroutines.delay
 
 @Composable

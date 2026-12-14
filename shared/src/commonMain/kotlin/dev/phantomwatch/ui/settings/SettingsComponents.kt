@@ -1,16 +1,16 @@
 package dev.phantomwatch.ui.settings
 
-import androidx.compose.foundation.Image
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -61,7 +61,16 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.data.SettingsKeys
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.anonymous_avatar
+import dev.phantomwatch.res.guest_avatar
+import dev.phantomwatch.res.ic_check
+import dev.phantomwatch.res.ic_chevron_right
+import dev.phantomwatch.res.ic_google_g
+import dev.phantomwatch.res.ic_pen
+import dev.phantomwatch.res.you_edit_avatar
+import dev.phantomwatch.res.you_sign_in_google
+import dev.phantomwatch.res.you_subs_style_sample
 import dev.phantomwatch.ui.Badge
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -412,7 +421,7 @@ private fun StylePreviewCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (chosen) {
                 Icon(painterResource(Res.drawable.ic_check), null, tint = SettingsAccent,
-                    modifier = Modifier.size(14.dp))
+                    modifier = Modifier.size(14.dp),)
                 Spacer(Modifier.width(4.dp))
             }
             Text(label, color = if (chosen) SettingsAccent else SettingsText, style = MaterialTheme.typography.labelLarge)
@@ -433,10 +442,10 @@ private fun SampleCaption(outlined: Boolean, modifier: Modifier = Modifier) {
     Box(modifier) {
         if (outlined) {
             Text(sample, color = Color.Black,
-                style = base.copy(drawStyle = Stroke(maxOf(1f, px * 0.05f)), fontWeight = FontWeight.SemiBold))
+                style = base.copy(drawStyle = Stroke(maxOf(1f, px * 0.05f)), fontWeight = FontWeight.SemiBold),)
             Text(sample, color = Color.White,
                 style = base.copy(fontWeight = FontWeight.SemiBold,
-                    shadow = Shadow(Color.Black, blurRadius = px * 0.3f, offset = Offset(0f, px * 0.12f))))
+                    shadow = Shadow(Color.Black, blurRadius = px * 0.3f, offset = Offset(0f, px * 0.12f)),),)
         } else {
             Text(
                 sample,
@@ -596,4 +605,3 @@ internal fun SignInButton(busy: Boolean, onClick: () -> Unit) {
         }
     }
 }
-

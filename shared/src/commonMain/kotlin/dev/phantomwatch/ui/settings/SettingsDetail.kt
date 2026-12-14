@@ -8,23 +8,23 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,24 +36,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.common_back
+import dev.phantomwatch.res.common_cancel
+import dev.phantomwatch.res.dev_ann_body_hint
+import dev.phantomwatch.res.dev_ann_image_hint
+import dev.phantomwatch.res.dev_ann_remove_image
+import dev.phantomwatch.res.dev_ann_section
+import dev.phantomwatch.res.dev_ann_send
+import dev.phantomwatch.res.dev_ann_title_hint
+import dev.phantomwatch.res.dev_ann_upload
+import dev.phantomwatch.res.ic_back
+import dev.phantomwatch.res.you_clear_body
+import dev.phantomwatch.res.you_clear_confirm
+import dev.phantomwatch.res.you_clear_title
 import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.PlatformBackHandler
 import dev.phantomwatch.ui.WorkSans
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -112,7 +125,8 @@ internal fun SettingsDetail(
             cancel = stringResource(Res.string.common_cancel),
             confirm = stringResource(Res.string.you_clear_confirm),
             onCancel = { confirmClear = false },
-            onConfirm = { confirmClear = false; onAction(SettingsAction.ClearHistory) },
+            onConfirm = { confirmClear = false
+                onAction(SettingsAction.ClearHistory) },
         )
     }
 }

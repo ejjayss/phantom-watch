@@ -6,12 +6,13 @@ import org.junit.Test
 
 class UpdateCheckerTest {
     private val apk = "phantomwatch-1.0.313.apk"
+
     // private val url = "https://github.com/ejjays/phantom-watch/releases/download/v1/$apk"
     private val url = "https://github.com/ejjayss/phantom-watch/releases/download/v1/$apk"
 
     private fun release(tag: String, draft: Boolean, asset: String, link: String) = """
         {"tag_name":"$tag","draft":$draft,"assets":[{"name":"$asset","size":12345,"browser_download_url":"$link"}]}
-    """.trimIndent()
+        """.trimIndent()
 
     private fun entry(tag: String, draft: Boolean, asset: String, link: String) =
         release(tag, draft, asset, link)

@@ -14,11 +14,12 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,11 +27,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,7 +48,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -74,29 +74,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import dev.phantomwatch.R
 import dev.phantomwatch.core.RemoteConfig
-import coil3.compose.AsyncImage
 import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.data.Episode
 import dev.phantomwatch.data.Title
@@ -108,26 +108,26 @@ import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.ChevronRightIcon
 import dev.phantomwatch.ui.CloseIcon
 import dev.phantomwatch.ui.CommentIcon
-import dev.phantomwatch.ui.DownloadMenuIcon
-import dev.phantomwatch.ui.MoreIcon
 import dev.phantomwatch.ui.CommentsSheet
 import dev.phantomwatch.ui.Cyan
+import dev.phantomwatch.ui.DownloadMenuIcon
 import dev.phantomwatch.ui.EpisodesScreen
-import dev.phantomwatch.ui.PosterCard
 import dev.phantomwatch.ui.Lilita
-import dev.phantomwatch.ui.WorkSans
+import dev.phantomwatch.ui.MoreIcon
+import dev.phantomwatch.ui.PosterCard
 import dev.phantomwatch.ui.ShareIcon
 import dev.phantomwatch.ui.Slate200
 import dev.phantomwatch.ui.Slate300
 import dev.phantomwatch.ui.Slate400
 import dev.phantomwatch.ui.Slate500
 import dev.phantomwatch.ui.SurfaceColor
+import dev.phantomwatch.ui.WorkSans
 import kotlinx.coroutines.Dispatchers
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private val RailColor = Color(0xFF0A0A0B)
 
@@ -135,7 +135,7 @@ private val EpisodeChip = 46.dp
 private val EpisodeGap = 8.dp
 private val EpisodePad = 20.dp
 private val EpisodePeek = 12.dp
-private const val EpisodesVisible = 10
+private const val EPISODES_VISIBLE = 10
 
 private object EpisodeStripScroll {
     var key: String? = null
@@ -394,7 +394,8 @@ fun PlayerPanel(
             ReactionsSheet(media.kind, tmdbId, stats.reactionCounts) { showReactions = false }
         }
     }
-    BackHandler(enabled = showSheet || showReactions) { showSheet = false; showReactions = false }
+    BackHandler(enabled = showSheet || showReactions) { showSheet = false
+        showReactions = false }
 }
 
 @Composable
@@ -485,188 +486,186 @@ private fun PlayerInfo(
         if (restored) episodeList.animateScrollToItem(target) else episodeList.scrollToItem(target)
     }
     Column(modifier) {
+        Text(
+            media.title, color = Color.White, fontSize = 24.sp, fontFamily = Lilita,
+            fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 20.dp)
+                .clickable(enabled = synopsis != null) { onOpenPlot() },
+        )
+        if (synopsis != null) {
+            Spacer(Modifier.height(16.dp))
+            Column(
+                Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    .background(SurfaceColor).clickable { onOpenPlot() }
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+            ) {
                 Text(
-                    media.title, color = Color.White, fontSize = 24.sp, fontFamily = Lilita,
-                    fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                        .clickable(enabled = synopsis != null) { onOpenPlot() },
+                    stringResource(R.string.player_story_plot), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans,
+                    fontWeight = FontWeight.Medium,
                 )
-                if (synopsis != null) {
-                    Spacer(Modifier.height(16.dp))
-                    Column(
-                        Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                            .background(SurfaceColor).clickable { onOpenPlot() }
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    synopsis, color = Slate300, fontSize = 15.sp, fontFamily = WorkSans,
+                    lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                ThumbButton(stats, 28.dp, onVote)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).clickable { onComments() },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            stringResource(R.string.player_story_plot), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            synopsis, color = Slate300, fontSize = 15.sp, fontFamily = WorkSans,
-                            lineHeight = 22.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        )
+                        CommentIcon(contentDescription = stringResource(R.string.comments_title), tint = Slate300, size = 28.dp)
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        ThumbButton(stats, 28.dp, onVote)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier.size(40.dp).clip(CircleShape).clickable { onComments() },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CommentIcon(contentDescription = stringResource(R.string.comments_title), tint = Slate300, size = 28.dp)
-                            }
-                            if (stats.comments > 0) {
-                                Text(
-                                    stringResource(R.string.comments_count, stats.comments),
-                                    color = Slate300,
-                                    fontSize = 16.sp,
-                                    fontFamily = WorkSans,
-                                    fontWeight = FontWeight.Medium,
-                                    modifier = Modifier.padding(start = 2.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        InlineReactions(stats, 24.dp, onReactions)
-                        Box {
-                            ActionIcon(onClick = { moreExpanded = true }) {
-                                MoreIcon(
-                                    contentDescription = stringResource(R.string.player_more_options),
-                                    tint = Slate300,
-                                    size = 24.dp,
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = moreExpanded,
-                                onDismissRequest = { moreExpanded = false },
-                                shape = RoundedCornerShape(18.dp),
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            stringResource(R.string.common_share),
-                                            color = Color.White,
-                                            fontFamily = WorkSans,
-                                            fontSize = 15.sp,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        ShareIcon(
-                                            contentDescription = null,
-                                            tint = Slate300,
-                                            size = 20.dp,
-                                        )
-                                    },
-                                    onClick = {
-                                        moreExpanded = false
-                                        shareLink(context)
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    enabled = onDownload != null,
-                                    text = {
-                                        Text(
-                                            stringResource(R.string.player_download),
-                                            color = if (onDownload != null) Color.White else Slate500,
-                                            fontFamily = WorkSans,
-                                            fontSize = 15.sp,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        DownloadMenuIcon(
-                                            contentDescription = null,
-                                            tint = if (onDownload != null) Slate300 else Slate500,
-                                            size = 20.dp,
-                                        )
-                                    },
-                                    onClick = {
-                                        moreExpanded = false
-                                        onDownload?.invoke()
-                                    },
-                                )
-                            }
-                        }
+                    if (stats.comments > 0) {
+                        Text(
+                            stringResource(R.string.comments_count, stats.comments),
+                            color = Slate300,
+                            fontSize = 16.sp,
+                            fontFamily = WorkSans,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 2.dp),
+                        )
                     }
                 }
-                if (isTv) {
-                    Spacer(Modifier.height(22.dp))
-                    BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val stripW = minOf(
-                            maxWidth,
-                            EpisodePad * 2 + (EpisodeChip + EpisodeGap) * EpisodesVisible + EpisodePeek,
-                            if (episodes.isEmpty()) maxWidth
-                            else EpisodePad * 2 + (EpisodeChip + EpisodeGap) * episodes.size - EpisodeGap,
+                Spacer(Modifier.weight(1f))
+                InlineReactions(stats, 24.dp, onReactions)
+                Box {
+                    ActionIcon(onClick = { moreExpanded = true }) {
+                        MoreIcon(
+                            contentDescription = stringResource(R.string.player_more_options),
+                            tint = Slate300,
+                            size = 24.dp,
                         )
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    }
+                    DropdownMenu(
+                        expanded = moreExpanded,
+                        onDismissRequest = { moreExpanded = false },
+                        shape = RoundedCornerShape(18.dp),
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.common_share),
+                                    color = Color.White,
+                                    fontFamily = WorkSans,
+                                    fontSize = 15.sp,
+                                )
+                            },
+                            leadingIcon = {
+                                ShareIcon(
+                                    contentDescription = null,
+                                    tint = Slate300,
+                                    size = 20.dp,
+                                )
+                            },
+                            onClick = {
+                                moreExpanded = false
+                                shareLink(context)
+                            },
+                        )
+                        DropdownMenuItem(
+                            enabled = onDownload != null,
+                            text = {
+                                Text(
+                                    stringResource(R.string.player_download),
+                                    color = if (onDownload != null) Color.White else Slate500,
+                                    fontFamily = WorkSans,
+                                    fontSize = 15.sp,
+                                )
+                            },
+                            leadingIcon = {
+                                DownloadMenuIcon(
+                                    contentDescription = null,
+                                    tint = if (onDownload != null) Slate300 else Slate500,
+                                    size = 20.dp,
+                                )
+                            },
+                            onClick = {
+                                moreExpanded = false
+                                onDownload?.invoke()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        if (isTv) {
+            Spacer(Modifier.height(22.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val stripW = minOf(
+                    maxWidth,
+                    EpisodePad * 2 + (EpisodeChip + EpisodeGap) * EPISODES_VISIBLE + EpisodePeek,
+                    if (episodes.isEmpty()) maxWidth
+                    else EpisodePad * 2 + (EpisodeChip + EpisodeGap) * episodes.size - EpisodeGap,
+                )
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(
+                        Modifier.width(stripW).padding(horizontal = EpisodePad)
+                            .onGloballyPositioned { onHeaderBottom?.invoke(it.positionInWindow().y) },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SectionTitle(stringResource(R.string.episodes_title))
+                        Spacer(Modifier.weight(1f))
+                        if (onEpisode != null) {
                             Row(
-                                Modifier.width(stripW).padding(horizontal = EpisodePad)
-                                    .onGloballyPositioned { onHeaderBottom?.invoke(it.positionInWindow().y) },
+                                Modifier.clickable { onAllEpisodes() },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                SectionTitle(stringResource(R.string.episodes_title))
-                                Spacer(Modifier.weight(1f))
-                                if (onEpisode != null) {
-                                    Row(
-                                        Modifier.clickable { onAllEpisodes() },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.player_episodes_full), color = Slate200, fontSize = 13.sp, fontFamily = WorkSans,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        ChevronRightIcon(contentDescription = stringResource(R.string.player_all_episodes), tint = Slate200, size = 15.dp)
-                                    }
-                                }
-                            }
-                            when {
-                                loadingEpisodes && episodes.isEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = Cyan, modifier = Modifier.size(22.dp))
-                                }
-                                episodes.isEmpty() -> Text(
-                                    stringResource(R.string.player_no_episodes), color = Slate500, fontSize = 13.sp, fontFamily = WorkSans,
-                                    modifier = Modifier.padding(horizontal = 20.dp).padding(vertical = 12.dp),
+                                Text(
+                                    stringResource(R.string.player_episodes_full), color = Slate200, fontSize = 13.sp, fontFamily = WorkSans,
+                                    fontWeight = FontWeight.Medium,
                                 )
-                                else -> {
-                                    Spacer(Modifier.height(12.dp))
-                                    Box(Modifier.width(stripW).clip(RoundedCornerShape(12.dp))) {
-                                        LazyRow(
-                                            state = episodeList,
-                                            contentPadding = PaddingValues(horizontal = EpisodePad),
-                                            horizontalArrangement = Arrangement.spacedBy(EpisodeGap),
+                                ChevronRightIcon(contentDescription = stringResource(R.string.player_all_episodes), tint = Slate200, size = 15.dp)
+                            }
+                        }
+                    }
+                    when {
+                        loadingEpisodes && episodes.isEmpty() -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Cyan, modifier = Modifier.size(22.dp))
+                        }
+                        episodes.isEmpty() -> Text(
+                            stringResource(R.string.player_no_episodes), color = Slate500, fontSize = 13.sp, fontFamily = WorkSans,
+                            modifier = Modifier.padding(horizontal = 20.dp).padding(vertical = 12.dp),
+                        )
+                        else -> {
+                            Spacer(Modifier.height(12.dp))
+                            Box(Modifier.width(stripW).clip(RoundedCornerShape(12.dp))) {
+                                LazyRow(
+                                    state = episodeList,
+                                    contentPadding = PaddingValues(horizontal = EpisodePad),
+                                    horizontalArrangement = Arrangement.spacedBy(EpisodeGap),
+                                ) {
+                                    items(episodes, key = { it.n }) { ep ->
+                                        val active = ep.n.toString() == episode
+                                        val bg by animateColorAsState(
+                                            when {
+                                                !active -> Color.White.copy(alpha = 0.08f)
+                                                freshChip -> Cyan
+                                                else -> Slate300
+                                            },
+                                            tween(700),
+                                            label = "ep-chip",
+                                        )
+                                        val fg by animateColorAsState(
+                                            if (active) Bg else Slate200, tween(700), label = "ep-chip-text",
+                                        )
+                                        Box(
+                                            Modifier.size(EpisodeChip, 40.dp).clip(RoundedCornerShape(10.dp))
+                                                .background(bg)
+                                                .clickable { onEpisode?.invoke(season, ep.n.toString()) },
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            items(episodes, key = { it.n }) { ep ->
-                                                val active = ep.n.toString() == episode
-                                                val bg by animateColorAsState(
-                                                    when {
-                                                        !active -> Color.White.copy(alpha = 0.08f)
-                                                        freshChip -> Cyan
-                                                        else -> Slate300
-                                                    },
-                                                    tween(700),
-                                                    label = "ep-chip",
-                                                )
-                                                val fg by animateColorAsState(
-                                                    if (active) Bg else Slate200, tween(700), label = "ep-chip-text",
-                                                )
-                                                Box(
-                                                    Modifier.size(EpisodeChip, 40.dp).clip(RoundedCornerShape(10.dp))
-                                                        .background(bg)
-                                                        .clickable { onEpisode?.invoke(season, ep.n.toString()) },
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Text(
-                                                        ep.n.toString(), color = fg,
-                                                        fontSize = 15.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium,
-                                                    )
-                                                }
-                                            }
+                                            Text(
+                                                ep.n.toString(), color = fg,
+                                                fontSize = 15.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium,
+                                            )
                                         }
                                     }
                                 }
@@ -674,7 +673,9 @@ private fun PlayerInfo(
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
+            }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -822,6 +823,7 @@ private fun RailPlot(media: Title, d: TitleDetail?, synopsis: String, onClose: (
     val scope = rememberCoroutineScope()
     var dragY by remember { mutableFloatStateOf(0f) }
     val scroll = rememberScrollState()
+
     fun settle(v: Float) {
         if (dragY > closePx || v > 900f) {
             onClose()

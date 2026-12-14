@@ -28,12 +28,12 @@ import dev.phantomwatch.core.pwLog
 import dev.phantomwatch.data.Resume
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.Title
-import dev.phantomwatch.ui.Route
 import dev.phantomwatch.ui.BrowseState
 import dev.phantomwatch.ui.DetailScreen
 import dev.phantomwatch.ui.Geo
 import dev.phantomwatch.ui.HomeLiquidTabs
 import dev.phantomwatch.ui.HomeScreen
+import dev.phantomwatch.ui.Route
 import dev.phantomwatch.ui.SurfaceColor
 import dev.phantomwatch.ui.WebTrailer
 import dev.phantomwatch.ui.WideDetail
@@ -45,6 +45,7 @@ import kotlinx.browser.window
 
 // private const val REPO = "https://github.com/ejjays/phantom-watch"
 private const val REPO = "https://github.com/ejjayss/phantom-watch"
+
 // private const val PHANTOM = "https://github.com/ejjays/phantom"
 private const val PHANTOM = "https://github.com/ejjayss/phantom"
 
@@ -52,7 +53,20 @@ private const val PHANTOM = "https://github.com/ejjayss/phantom"
 // player positions stage from canvas bounds so moving canvas moves picture off chrome, zero on
 // android and desktop
 @OptIn(ExperimentalWasmJsInterop::class)
-@JsFun("() => { var d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.appendChild(d); var c = getComputedStyle(d); var r = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map(function (x) { return parseFloat(x) || 0; }).join(','); d.remove(); return r; }")
+@JsFun(
+    """() => {
+        var d = document.createElement('div');
+        d.style.cssText =
+            'position:fixed;left:0;top:0;width:0;height:0;padding:env(safe-area-inset-top) ' +
+            'env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+        document.body.appendChild(d);
+        var c = getComputedStyle(d);
+        var r = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft]
+            .map(function (x) { return parseFloat(x) || 0; }).join(',');
+        d.remove();
+        return r;
+    }""",
+)
 private external fun safeAreaCss(): String
 
 @Composable
@@ -164,7 +178,7 @@ fun WebApp() {
                         .padding(bottom = 24.dp)
                         // phone bar stops at 480dp, without it four tabs spread across whole
                         // window on desktop and read as nav strip, not pill
-                        .widthIn(max = 480.dp)
+                        .widthIn(max = 480.dp),
                 ) {
                     HomeLiquidTabs(
                         backdrop = tabBackdrop,

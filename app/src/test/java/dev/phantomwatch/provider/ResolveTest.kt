@@ -1,12 +1,12 @@
 package dev.phantomwatch.provider
 
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 class ResolveTest {
     private fun bundle(url: String) = Resolve.Bundle(listOf(VideoFormat(url, false, "l", 720)), emptyList(), null)
@@ -15,7 +15,9 @@ class ResolveTest {
     fun concurrentLoadsShareOneCall() = runBlocking {
         val calls = AtomicInteger()
         val gate = CompletableDeferred<Unit>()
-        val block: suspend () -> Resolve.Bundle = { calls.incrementAndGet(); gate.await(); bundle("a") }
+        val block: suspend () -> Resolve.Bundle = { calls.incrementAndGet()
+            gate.await()
+            bundle("a") }
         val one = async { Resolve.load("t-share", block = block) }
         val two = async { Resolve.load("t-share", block = block) }
         yield()
@@ -28,7 +30,8 @@ class ResolveTest {
     @Test
     fun cachedResultSkipsSecondCall() = runBlocking {
         val calls = AtomicInteger()
-        val block: suspend () -> Resolve.Bundle = { calls.incrementAndGet(); bundle("b") }
+        val block: suspend () -> Resolve.Bundle = { calls.incrementAndGet()
+            bundle("b") }
         Resolve.load("t-cache", block = block)
         Resolve.load("t-cache", block = block)
         assertEquals("b", Resolve.load("t-cache", block = block).formats[0].url)
@@ -38,7 +41,8 @@ class ResolveTest {
     @Test
     fun freshBypassesCache() = runBlocking {
         val calls = AtomicInteger()
-        val block: suspend () -> Resolve.Bundle = { calls.incrementAndGet(); bundle("c") }
+        val block: suspend () -> Resolve.Bundle = { calls.incrementAndGet()
+            bundle("c") }
         Resolve.load("t-fresh", block = block)
         Resolve.load("t-fresh", fresh = true, block = block)
         assertEquals(2, calls.get())

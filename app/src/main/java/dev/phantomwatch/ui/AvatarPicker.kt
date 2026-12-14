@@ -54,6 +54,7 @@ fun AvatarPickerScreen(onClose: () -> Unit, onPick: (String) -> Unit) {
     }
     val groups = remember(avatars) {
         val byName = avatars.toMap()
+
         fun group(label: Int, names: List<String>) =
             label to names.mapNotNull { byName["$it.png"]?.let { bitmap -> it to bitmap } }
         listOf(

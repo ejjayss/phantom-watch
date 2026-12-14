@@ -37,7 +37,9 @@ internal fun Modifier.pinchZoom(mode: () -> Int, safe: () -> Boolean, onMode: (I
                         if (m == 2 && safe()) 1 else 0
                     }
                     if (next != m) {
-                        AppLog.d("pinch ${when (next) { 0 -> "fit"; 1 -> "safe"; else -> "full" }}")
+                        AppLog.d("pinch ${when (next) { 0 -> "fit";
+                            1 -> "safe";
+                            else -> "full" }}")
                         onMode(next)
                     }
                 }

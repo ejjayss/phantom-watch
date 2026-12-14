@@ -22,6 +22,7 @@ expect fun deviceCountry(): Country
 // where host without own geo route asks for visitor country, blank means this origin
 object Geo {
     var url: String = ""
+
     // manual override from settings; state so changing region reloads the home feed
     var overrideCode: String by mutableStateOf("")
 }
@@ -30,4 +31,5 @@ object Geo {
 private val CountryChoices = listOf(
     "", "PH", "US", "GB", "JP", "KR", "AU", "CA", "IN", "ID", "SG", "MY",
 )
+
 fun countryChoiceCode(index: Int): String = CountryChoices.getOrNull(index).orEmpty()

@@ -37,7 +37,7 @@ val genKey = tasks.register("genKey") {
                 "const val TMDB_KEY = \"$key\"\n" +
                 "const val PW_URL = \"$url\"\n" +
                 "const val PW_FALLBACK = \"$fallback\"\n" +
-                "const val PW_KEY = \"$pw\"\n"
+                "const val PW_KEY = \"$pw\"\n",
         )
     }
 }

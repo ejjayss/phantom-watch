@@ -14,7 +14,6 @@ import kotlin.math.floor
 
 // taps decoded PCM as 16 kHz mono; playback is untouched
 internal object AiAudio : BaseAudioProcessor() {
-
     @Volatile
     var sink: ((ShortArray) -> Unit)? = null
 

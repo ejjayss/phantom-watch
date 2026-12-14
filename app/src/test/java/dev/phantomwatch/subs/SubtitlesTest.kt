@@ -43,7 +43,7 @@ class SubtitlesTest {
     }
 
     @Test
-    fun cuesRenderToWebVtt() {        val cues = listOf(SubtitleCue(1000L, 2000L, "Hi"))
+    fun cuesRenderToWebVtt() { val cues = listOf(SubtitleCue(1000L, 2000L, "Hi"))
         val vtt = Subtitles.renderCues(cues)
         assertTrue(vtt.startsWith("WEBVTT"))
         assertTrue(vtt.contains("Hi"))

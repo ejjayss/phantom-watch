@@ -1,9 +1,10 @@
 package dev.phantomwatch
 
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,24 +16,24 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -53,11 +54,8 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
-import dev.phantomwatch.ui.PhantomInstallDialog
-import dev.phantomwatch.ui.WorkSans
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.activity.ComponentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.airbnb.lottie.compose.LottieAnimation
@@ -74,21 +72,22 @@ import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.core.Telemetry
 import dev.phantomwatch.core.UpdateChecker
 import dev.phantomwatch.data.Aliases
-import dev.phantomwatch.data.Settings
-import dev.phantomwatch.data.Title
-import dev.phantomwatch.data.Resume
 import dev.phantomwatch.data.Downloads
+import dev.phantomwatch.data.Resume
+import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.Stream
+import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.WhatsNewEntry
 import dev.phantomwatch.data.WhatsNews
 import dev.phantomwatch.player.PhantomDownload
 import dev.phantomwatch.player.Pip
-import dev.phantomwatch.player.PlayerUi
 import dev.phantomwatch.player.Playback
 import dev.phantomwatch.player.PlayerScreen
-import dev.phantomwatch.ui.Route
+import dev.phantomwatch.player.PlayerUi
 import dev.phantomwatch.player.SourcesScreen
-import dev.phantomwatch.ui.navLabel
+import dev.phantomwatch.provider.DeadHosts
+import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.social.GoogleAuth
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.social.cachedDeveloper
@@ -97,33 +96,34 @@ import dev.phantomwatch.social.loadRole
 import dev.phantomwatch.social.saveNotifyPref
 import dev.phantomwatch.social.sendAnnouncement
 import dev.phantomwatch.social.unreadNotificationCount
-import dev.phantomwatch.provider.DeadHosts
-import dev.phantomwatch.provider.DeadReleases
-import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.ui.AvatarPickerScreen
-import dev.phantomwatch.ui.avatarBitmap
-import dev.phantomwatch.ui.currentAvatarKey
 import dev.phantomwatch.ui.BrowseState
 import dev.phantomwatch.ui.ClipsScreen
-import dev.phantomwatch.ui.preloadClips
 import dev.phantomwatch.ui.DetailPane
 import dev.phantomwatch.ui.Geo
-import dev.phantomwatch.ui.countryChoiceCode
 import dev.phantomwatch.ui.HomeLiquidTabs
+import dev.phantomwatch.ui.HomeScreen
+import dev.phantomwatch.ui.InboxScreen
+import dev.phantomwatch.ui.PhantomInstallDialog
+import dev.phantomwatch.ui.Route
+import dev.phantomwatch.ui.WhatsNewDialog
+import dev.phantomwatch.ui.WhatsNewScreen
+import dev.phantomwatch.ui.WorkSans
+import dev.phantomwatch.ui.avatarBitmap
+import dev.phantomwatch.ui.countryChoiceCode
+import dev.phantomwatch.ui.currentAvatarKey
+import dev.phantomwatch.ui.navLabel
+import dev.phantomwatch.ui.preloadClips
 import dev.phantomwatch.ui.settings.AnnouncementScreen
+import dev.phantomwatch.ui.settings.ProfileScreen
 import dev.phantomwatch.ui.settings.SettingsAction
 import dev.phantomwatch.ui.settings.SettingsData
-import dev.phantomwatch.ui.settings.ProfileScreen
 import dev.phantomwatch.ui.settings.SettingsScreen
-import dev.phantomwatch.ui.HomeScreen
-import dev.phantomwatch.ui.WhatsNewDialog
-import dev.phantomwatch.ui.InboxScreen
-import dev.phantomwatch.ui.WhatsNewScreen
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 @Composable
 internal fun AppRoot() {
@@ -341,354 +341,355 @@ internal fun AppRoot() {
                 whatsNewList = false
             }
         } else {
-    Box(Modifier.fillMaxSize()) {
-        val tabBackdrop = rememberLayerBackdrop()
-        LaunchedEffect(screen) {
-            instant = false
-            AppLog.d("nav -> ${screen.navLabel()}")
-        }
-        AnimatedContent(
-            targetState = screen,
-            modifier = Modifier.layerBackdrop(tabBackdrop),
-            transitionSpec = {
-                if (instant) {
-                    EnterTransition.None togetherWith ExitTransition.None
-                } else if (forward) {
-                    (slideInHorizontally { it } + fadeIn()) togetherWith
-                        (slideOutHorizontally { -it } + fadeOut())
-                } else {
-                    (slideInHorizontally { -it } + fadeIn()) togetherWith
-                        (slideOutHorizontally { it } + fadeOut())
+            Box(Modifier.fillMaxSize()) {
+                val tabBackdrop = rememberLayerBackdrop()
+                LaunchedEffect(screen) {
+                    instant = false
+                    AppLog.d("nav -> ${screen.navLabel()}")
                 }
-            },
-            label = "screen",
-        ) { s ->
-            when (s) {
-                is Route.Home -> HomeScreen(
-                    browse = browse,
-                    unreadCount = unreadCount,
-                    onOpenNotifications = { showInbox = true },
-                    onWatch = { t, seas, ep ->
-                        val m = Aliases.resolve(t)
-                        forward = true
-                        instant = true
-                        autoRelease = true
-                        browse.backToEpisodes = m.kind == "tv"
-                        if (m.kind != "tv") browse.openTitle = null
-                        screen = Route.Player(m.title, null, m, seas, ep, Route.Home)
-                    },
-                    loadRecent = { Resume.recent(context) },
-                    continueWatching = remember(youRev) {
-                        Settings.on(context, Settings.CONTINUE_WATCHING, true)
-                    },
-                    recentRev = Resume.rev,
-                    onRemoveRecent = { Resume.remove(context, it.kind, it.id, it.season, it.episode) },
-                    onRestoreRecent = { Resume.restore(context, it) },
-                    loadDownloads = {
-                        Downloads.importPhantomDownloads(context)
-                        Downloads.all(context)
-                    },
-                    // Resume rev matters too, old downloads borrow progress from matching local playback entry in Downloads.all()
-                    downloadsRev = Downloads.rev + Resume.rev,
-                    onRemoveDownload = { Downloads.remove(context, it.id) },
-                    onRestoreDownload = { r, at -> Downloads.restoreAt(context, r, at) },
-                    onPlayDownloaded = { r ->
-                        val uri = r.localUri ?: return@HomeScreen
-                        forward = true
-                        instant = true
-                        autoRelease = false
-                        val media = Title(id = r.id, kind = r.kind, title = r.title, poster = r.poster)
-                        // local URI is already initial Stream: PlayerScreen skips provider resolution
-                        val local = Stream(
-                            url = uri, isHls = false, subs = emptyList(),
-                            referer = "", sampleMp4 = null, complete = true,
-                        )
-                        // downloads open straight into landscape fullscreen, other sources keep portrait first entry
-                        (context as? MainActivity)?.forceLandscape()
-                        screen = Route.Player(
-                            r.title, local, media, r.season, r.episode,
-                            Route.Home, fullscreen = true,
-                        )
-                    },
-                    onExitApp = { (context as? android.app.Activity)?.finish() },
-                    searchGhost = { ghost, run ->
-                        val comp by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lottie_search))
-                        val anim = rememberLottieAnimatable()
-                        val ghostScope = rememberCoroutineScope()
-                        var busy by remember { mutableStateOf(false) }
-                        LaunchedEffect(run, comp) {
-                            val composition = comp ?: return@LaunchedEffect
-                            if (busy) return@LaunchedEffect
-                            busy = true
-                            ghostScope.launch {
-                                anim.animate(composition, iterations = 1, initialProgress = 0f)
-                                busy = false
-                            }
+                AnimatedContent(
+                    targetState = screen,
+                    modifier = Modifier.layerBackdrop(tabBackdrop),
+                    transitionSpec = {
+                        if (instant) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else if (forward) {
+                            (slideInHorizontally { it } + fadeIn()) togetherWith
+                                (slideOutHorizontally { -it } + fadeOut())
+                        } else {
+                            (slideInHorizontally { -it } + fadeIn()) togetherWith
+                                (slideOutHorizontally { it } + fadeOut())
                         }
-                        LottieAnimation(
-                            composition = comp,
-                            progress = { anim.progress },
-                            modifier = Modifier.size(ghost),
-                        )
                     },
-                    detailPane = { item, onClose, onPlay, startEpisodes ->
-                        DetailPane(item, onClose, onPlay, startEpisodes, onClose)
-                    },
-                    clipsScreen = { open ->
-                        ClipsScreen(
-                            titles = browse.trending, onOpen = open, paused = browse.openTitle != null,
-                            onCommentsOpenChange = { clipsCommentsOpen = it },
-                        )
-                    },
-                    readFeed = { feedFile.takeIf { it.exists() }?.readText() },
-                    writeFeed = { feedFile.writeText(it) },
-                    youScreen = {
-                        val settings = remember(youRev) { liveSettings(context) }
-                        Geo.overrideCode = countryChoiceCode(settings[SettingsKeys.COUNTRY] ?: 0)
-                        val clipboard = LocalClipboardManager.current
-                        SettingsScreen(
-                            SettingsData(
-                                version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                                settings = settings,
-                                updateVersion = update?.tag,
-                                account = account,
-                                handle = Social.handle(),
-                                avatar = avatar,
-                                accountBusy = accountBusy,
-                                accountError = accountError,
-                                googleReady = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
-                                badgeAbout = update != null && updateStage == 1,
-                                badgeUpdate = update != null && updateStage == 2,
-                                openCategory = settingsCategory,
-                                phantomInstalled = phantomInstalled,
-                                unreadNotifications = unreadCount,
-                                onOpenNotifications = { showInbox = true },
-                                developerTools = BuildConfig.DEBUG && isDev,
-
-                                onOpenCategory = { id ->
-                                    settingsCategory = null
-                                    if (id == "about") updateStage = 2
-                                },
-                                onValue = { key, value ->
-                                    applySetting(context, key, value)
-                                    youRev++
-                                    when (key) {
-                                        SettingsKeys.NOTIFY_ALL -> scope.launch(Dispatchers.IO) {
-                                            Social.saveNotifyPref(all = value != 0)
-                                        }
-                                        SettingsKeys.NOTIFY_REPLIES -> scope.launch(Dispatchers.IO) {
-                                            Social.saveNotifyPref(replies = value != 0)
-                                        }
-                                        SettingsKeys.NOTIFY_MENTIONS -> scope.launch(Dispatchers.IO) {
-                                            Social.saveNotifyPref(mentions = value != 0)
-                                        }
-                                        SettingsKeys.NOTIFY_RELEASES -> dev.phantomwatch.core.Push.setReleasesTopic(value != 0)
+                    label = "screen",
+                ) { s ->
+                    when (s) {
+                        is Route.Home -> HomeScreen(
+                            browse = browse,
+                            unreadCount = unreadCount,
+                            onOpenNotifications = { showInbox = true },
+                            onWatch = { t, seas, ep ->
+                                val m = Aliases.resolve(t)
+                                forward = true
+                                instant = true
+                                autoRelease = true
+                                browse.backToEpisodes = m.kind == "tv"
+                                if (m.kind != "tv") browse.openTitle = null
+                                screen = Route.Player(m.title, null, m, seas, ep, Route.Home)
+                            },
+                            loadRecent = { Resume.recent(context) },
+                            continueWatching = remember(youRev) {
+                                Settings.on(context, Settings.CONTINUE_WATCHING, true)
+                            },
+                            recentRev = Resume.rev,
+                            onRemoveRecent = { Resume.remove(context, it.kind, it.id, it.season, it.episode) },
+                            onRestoreRecent = { Resume.restore(context, it) },
+                            loadDownloads = {
+                                Downloads.importPhantomDownloads(context)
+                                Downloads.all(context)
+                            },
+                            // Resume rev matters too, old downloads borrow progress from matching local playback entry in Downloads.all()
+                            downloadsRev = Downloads.rev + Resume.rev,
+                            onRemoveDownload = { Downloads.remove(context, it.id) },
+                            onRestoreDownload = { r, at -> Downloads.restoreAt(context, r, at) },
+                            onPlayDownloaded = { r ->
+                                val uri = r.localUri ?: return@HomeScreen
+                                forward = true
+                                instant = true
+                                autoRelease = false
+                                val media = Title(id = r.id, kind = r.kind, title = r.title, poster = r.poster)
+                                // local URI is already initial Stream: PlayerScreen skips provider resolution
+                                val local = Stream(
+                                    url = uri, isHls = false, subs = emptyList(),
+                                    referer = "", sampleMp4 = null, complete = true,
+                                )
+                                // downloads open straight into landscape fullscreen, other sources keep portrait first entry
+                                (context as? MainActivity)?.forceLandscape()
+                                screen = Route.Player(
+                                    r.title, local, media, r.season, r.episode,
+                                    Route.Home, fullscreen = true,
+                                )
+                            },
+                            onExitApp = { (context as? android.app.Activity)?.finish() },
+                            searchGhost = { ghost, run ->
+                                val comp by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lottie_search))
+                                val anim = rememberLottieAnimatable()
+                                val ghostScope = rememberCoroutineScope()
+                                var busy by remember { mutableStateOf(false) }
+                                LaunchedEffect(run, comp) {
+                                    val composition = comp ?: return@LaunchedEffect
+                                    if (busy) return@LaunchedEffect
+                                    busy = true
+                                    ghostScope.launch {
+                                        anim.animate(composition, iterations = 1, initialProgress = 0f)
+                                        busy = false
                                     }
-                                },
-                                onAction = { action ->
-                                    when (action) {
-                                        SettingsAction.Announcements -> showAnnounce = true
-                                        SettingsAction.ClearHistory -> {
-                                            Resume.clear(context)
-                                            browse.recent = emptyList()
-                                            toast(context, R.string.you_history_cleared)
-                                        }
-                                        SettingsAction.WhatsNew -> whatsNewList = true
-                                        SettingsAction.Updates -> scope.launch {
-                                            val known = update ?: withContext(Dispatchers.IO) {
-                                                UpdateChecker.refresh(context, force = true)
-                                            }?.takeIf { it.code > UpdateChecker.installedCode(context) }?.also { update = it }
-                                            if (known != null) installRelease(context, known)
-                                            else toast(context, R.string.you_about_up_to_date)
-                                        }
-                                        SettingsAction.Licences -> openUrl(context, RELEASE_URL + "#licence")
-                                        SettingsAction.Privacy -> openUrl(context, RELEASE_URL + "#privacy")
-                                        SettingsAction.ReportProblem -> {
-                                            clipboard.setText(AnnotatedString(reportText()))
-                                            openUrl(context, RELEASE_URL + "/issues/new?body=" + android.net.Uri.encode(deviceLine()))
-                                            toast(context, R.string.you_report_copied)
-                                        }
-                                        SettingsAction.GetPhantom ->
-                                            if (PhantomDownload.isInstalled(context)) PhantomDownload.open(context)
-                                            else showInstallDialog = true
-                                    }
-                                },
-                                onEditAvatar = { showProfile = true },
-                                onSignIn = signIn,
-                            ),
+                                }
+                                LottieAnimation(
+                                    composition = comp,
+                                    progress = { anim.progress },
+                                    modifier = Modifier.size(ghost),
+                                )
+                            },
+                            detailPane = { item, onClose, onPlay, startEpisodes ->
+                                DetailPane(item, onClose, onPlay, startEpisodes, onClose)
+                            },
+                            clipsScreen = { open ->
+                                ClipsScreen(
+                                    titles = browse.trending, onOpen = open, paused = browse.openTitle != null,
+                                    onCommentsOpenChange = { clipsCommentsOpen = it },
+                                )
+                            },
+                            readFeed = { feedFile.takeIf { it.exists() }?.readText() },
+                            writeFeed = { feedFile.writeText(it) },
+                            youScreen = {
+                                val settings = remember(youRev) { liveSettings(context) }
+                                Geo.overrideCode = countryChoiceCode(settings[SettingsKeys.COUNTRY] ?: 0)
+                                val clipboard = LocalClipboardManager.current
+                                SettingsScreen(
+                                    SettingsData(
+                                        version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                        settings = settings,
+                                        updateVersion = update?.tag,
+                                        account = account,
+                                        handle = Social.handle(),
+                                        avatar = avatar,
+                                        accountBusy = accountBusy,
+                                        accountError = accountError,
+                                        googleReady = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
+                                        badgeAbout = update != null && updateStage == 1,
+                                        badgeUpdate = update != null && updateStage == 2,
+                                        openCategory = settingsCategory,
+                                        phantomInstalled = phantomInstalled,
+                                        unreadNotifications = unreadCount,
+                                        onOpenNotifications = { showInbox = true },
+                                        developerTools = BuildConfig.DEBUG && isDev,
+                                        onOpenCategory = { id ->
+                                            settingsCategory = null
+                                            if (id == "about") updateStage = 2
+                                        },
+                                        onValue = { key, value ->
+                                            applySetting(context, key, value)
+                                            youRev++
+                                            when (key) {
+                                                SettingsKeys.NOTIFY_ALL -> scope.launch(Dispatchers.IO) {
+                                                    Social.saveNotifyPref(all = value != 0)
+                                                }
+                                                SettingsKeys.NOTIFY_REPLIES -> scope.launch(Dispatchers.IO) {
+                                                    Social.saveNotifyPref(replies = value != 0)
+                                                }
+                                                SettingsKeys.NOTIFY_MENTIONS -> scope.launch(Dispatchers.IO) {
+                                                    Social.saveNotifyPref(mentions = value != 0)
+                                                }
+                                                SettingsKeys.NOTIFY_RELEASES -> dev.phantomwatch.core.Push.setReleasesTopic(value != 0)
+                                            }
+                                        },
+                                        onAction = { action ->
+                                            when (action) {
+                                                SettingsAction.Announcements -> showAnnounce = true
+                                                SettingsAction.ClearHistory -> {
+                                                    Resume.clear(context)
+                                                    browse.recent = emptyList()
+                                                    toast(context, R.string.you_history_cleared)
+                                                }
+                                                SettingsAction.WhatsNew -> whatsNewList = true
+                                                SettingsAction.Updates -> scope.launch {
+                                                    val known = update ?: withContext(Dispatchers.IO) {
+                                                        UpdateChecker.refresh(context, force = true)
+                                                    }?.takeIf { it.code > UpdateChecker.installedCode(context) }?.also { update = it }
+                                                    if (known != null) installRelease(context, known)
+                                                    else toast(context, R.string.you_about_up_to_date)
+                                                }
+                                                SettingsAction.Licences -> openUrl(context, RELEASE_URL + "#licence")
+                                                SettingsAction.Privacy -> openUrl(context, RELEASE_URL + "#privacy")
+                                                SettingsAction.ReportProblem -> {
+                                                    clipboard.setText(AnnotatedString(reportText()))
+                                                    openUrl(context, RELEASE_URL + "/issues/new?body=" + android.net.Uri.encode(deviceLine()))
+                                                    toast(context, R.string.you_report_copied)
+                                                }
+                                                SettingsAction.GetPhantom ->
+                                                    if (PhantomDownload.isInstalled(context)) PhantomDownload.open(context)
+                                                    else showInstallDialog = true
+                                            }
+                                        },
+                                        onEditAvatar = { showProfile = true },
+                                        onSignIn = signIn,
+                                    ),
+                                )
+                            },
                         )
-                    },
-                )
-                is Route.Player -> {
-                    Playback.lastScreen = s
-                    PlayerScreen(
-                        title = s.title,
-                        media = s.media,
-                        initial = s.stream,
-                        season = s.season,
-                        episode = s.episode,
-                        startFullscreen = s.fullscreen,
-                        onBack = {
-                            (context as? MainActivity)?.restoreOrientation()
-                            forward = false
-                            screen = s.back
+                        is Route.Player -> {
+                            Playback.lastScreen = s
+                            PlayerScreen(
+                                title = s.title,
+                                media = s.media,
+                                initial = s.stream,
+                                season = s.season,
+                                episode = s.episode,
+                                startFullscreen = s.fullscreen,
+                                onBack = {
+                                    (context as? MainActivity)?.restoreOrientation()
+                                    forward = false
+                                    screen = s.back
+                                },
+                                onGiveUp = { deadUrl ->
+                                    deadUrl?.let { DeadReleases.urls.add(it) }
+                                    forward = false
+                                    autoRelease = false
+                                    screen = Route.Sources(s.media, s.season, s.episode)
+                                },
+                                onEpisode = { seas, ep ->
+                                    forward = true
+                                    instant = true
+                                    autoRelease = true
+                                    browse.backToEpisodes = s.media.kind == "tv"
+                                    PlayerUi.token++
+                                    screen = Route.Player(s.media.title, null, s.media, seas, ep, s.back, fullscreen = PlayerUi.fullscreen)
+                                },
+                                onOpenTitle = { t ->
+                                    forward = false
+                                    browse.openTitle = t
+                                    browse.backToEpisodes = false
+                                    screen = Route.Home
+                                },
+                            )
+                        }
+                        is Route.Sources -> SourcesScreen(
+                            title = s.title,
+                            season = s.season,
+                            episode = s.episode,
+                            autoplay = autoRelease,
+                            onStreamReady = { stream ->
+                                forward = true
+                                instant = true
+                                screen = Route.Player(
+                                    s.title.title, stream, s.title, s.season, s.episode,
+                                    Route.Sources(s.title, s.season, s.episode),
+                                )
+                            },
+                            onBack = {
+                                forward = false
+                                screen = Route.Home
+                            },
+                        )
+                        else -> Box(Modifier.fillMaxSize())
+                    }
+                }
+                AnimatedVisibility(
+                    visible = screen is Route.Home && browse.openTitle == null && !clipsCommentsOpen,
+                    enter = if (pillInstant) EnterTransition.None else slideInVertically(initialOffsetY = { it }) + fadeIn(tween(150)),
+                    exit = if (clipsCommentsOpen) fadeOut(tween(150)) else slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(150)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 20.dp)
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
+                        .padding(bottom = 8.dp)
+                        .widthIn(max = 480.dp),
+                ) {
+                    HomeLiquidTabs(
+                        backdrop = tabBackdrop,
+                        selectedTabIndex = { browse.tab },
+                        onSelect = browse::selectTab,
+                        updateBadge = update != null && updateStage == 0,
+                    )
+                }
+                if ((BuildConfig.DEBUG || BuildConfig.LOGUI) && !PlayerUi.hidesChrome) LogFab()
+                if (showInstallDialog) {
+                    PhantomInstallDialog(
+                        onInstall = {
+                            showInstallDialog = false
+                            PhantomDownload.install(context, job = null)
                         },
-                        onGiveUp = { deadUrl ->
-                            deadUrl?.let { DeadReleases.urls.add(it) }
-                            forward = false
-                            autoRelease = false
-                            screen = Route.Sources(s.media, s.season, s.episode)
-                        },
-                        onEpisode = { seas, ep ->
-                            forward = true
-                            instant = true
-                            autoRelease = true
-                            browse.backToEpisodes = s.media.kind == "tv"
-                            PlayerUi.token++
-                            screen = Route.Player(s.media.title, null, s.media, seas, ep, s.back, fullscreen = PlayerUi.fullscreen)
-                        },
-                        onOpenTitle = { t ->
-                            forward = false
-                            browse.openTitle = t
-                            browse.backToEpisodes = false
-                            screen = Route.Home
+                        onDismiss = { showInstallDialog = false },
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showInbox,
+                    enter = fadeIn(tween(280)),
+                    exit = fadeOut(tween(280)),
+                ) {
+                    InboxScreen(
+                        onClose = { showInbox = false },
+                        onOpen = { item ->
+                            PushOpen.comment = PushOpen.CommentTarget(item.mediaKind, item.tmdbId, item.commentId)
+                            showInbox = false
                         },
                     )
                 }
-                is Route.Sources -> SourcesScreen(
-                    title = s.title,
-                    season = s.season,
-                    episode = s.episode,
-                    autoplay = autoRelease,
-                    onStreamReady = { stream ->
-                        forward = true
-                        instant = true
-                        screen = Route.Player(
-                            s.title.title, stream, s.title, s.season, s.episode,
-                            Route.Sources(s.title, s.season, s.episode),
-                        )
-                    },
-                    onBack = {
-                        forward = false
-                        screen = Route.Home
-                    },
-                )
-                else -> Box(Modifier.fillMaxSize())
+                AnimatedVisibility(
+                    visible = showAnnounce,
+                    enter = fadeIn(tween(280)),
+                    exit = fadeOut(tween(280)),
+                ) {
+                    AnnouncementScreen(
+                        onBack = { showAnnounce = false },
+                        onSend = { title, body, image ->
+                            scope.launch(Dispatchers.IO) {
+                                val ok = Social.sendAnnouncement(title, body, image)
+                                withContext(Dispatchers.Main) {
+                                    toast(
+                                        context,
+                                        if (ok) R.string.dev_toast_sent else R.string.dev_toast_failed,
+                                    )
+                                }
+                            }
+                        },
+                        imageUrl = devImageUrl,
+                        onImageUrlChange = { devImageUrl = it },
+                        onPickImage = { pickDevImage() },
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showProfile,
+                    enter = fadeIn(tween(280)),
+                    exit = fadeOut(tween(280)),
+                ) {
+                    ProfileScreen(
+                        name = account?.name?.takeIf { it.isNotBlank() }
+                            ?: Social.handle()
+                            ?: stringResource(R.string.you_profile_anonymous),
+                        subtitle = account?.email ?: stringResource(R.string.you_profile_note),
+                        avatar = avatar,
+                        anonymous = account == null,
+                        busy = accountBusy,
+                        error = accountError,
+                        onSaveName = saveName,
+                        onClose = { showProfile = false },
+                        onPickAvatar = { showAvatarPicker = true },
+                        onSignIn = signIn,
+                        onSignOut = signOut,
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showAvatarPicker,
+                    enter = fadeIn(tween(280)) + scaleIn(tween(280), initialScale = 0.9f),
+                    exit = fadeOut(tween(200)),
+                ) {
+                    AvatarPickerScreen(
+                        onClose = { showAvatarPicker = false },
+                        onPick = { key ->
+                            Social.setAvatarKey(key, pending = true)
+                            youRev++
+                            showAvatarPicker = false
+                            scope.launch {
+                                if (withContext(Dispatchers.IO) { Social.saveAvatarKey(key) } && Social.avatarKey() == key) {
+                                    Social.setAvatarPending(false)
+                                }
+                            }
+                        },
+                    )
+                }
             }
         }
-        AnimatedVisibility(
-            visible = screen is Route.Home && browse.openTitle == null && !clipsCommentsOpen,
-            enter = if (pillInstant) EnterTransition.None else slideInVertically(initialOffsetY = { it }) + fadeIn(tween(150)),
-            exit = if (clipsCommentsOpen) fadeOut(tween(150)) else slideOutVertically(targetOffsetY = { it }) + fadeOut(tween(150)),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 20.dp)
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout))
-                .padding(bottom = 8.dp)
-                .widthIn(max = 480.dp),
-        ) {
-            HomeLiquidTabs(
-                backdrop = tabBackdrop,
-                selectedTabIndex = { browse.tab },
-                onSelect = browse::selectTab,
-                updateBadge = update != null && updateStage == 0,
-            )
-        }
-        if ((BuildConfig.DEBUG || BuildConfig.LOGUI) && !PlayerUi.hidesChrome) LogFab()
-        if (showInstallDialog) {
-            PhantomInstallDialog(
-                onInstall = {
-                    showInstallDialog = false
-                    PhantomDownload.install(context, job = null)
-                },
-                onDismiss = { showInstallDialog = false },
-            )
-        }
-        AnimatedVisibility(
-            visible = showInbox,
-            enter = fadeIn(tween(280)),
-            exit = fadeOut(tween(280)),
-        ) {
-            InboxScreen(
-                onClose = { showInbox = false },
-                onOpen = { item ->
-                    PushOpen.comment = PushOpen.CommentTarget(item.mediaKind, item.tmdbId, item.commentId)
-                    showInbox = false
-                },
-            )
-        }
-        AnimatedVisibility(
-            visible = showAnnounce,
-            enter = fadeIn(tween(280)),
-            exit = fadeOut(tween(280)),
-        ) {
-            AnnouncementScreen(
-                onBack = { showAnnounce = false },
-                onSend = { title, body, image ->
-                    scope.launch(Dispatchers.IO) {
-                        val ok = Social.sendAnnouncement(title, body, image)
-                        withContext(Dispatchers.Main) {
-                            toast(
-                                context,
-                                if (ok) R.string.dev_toast_sent else R.string.dev_toast_failed,
-                            )
-                        }
-                    }
-                },
-                imageUrl = devImageUrl,
-                onImageUrlChange = { devImageUrl = it },
-                onPickImage = { pickDevImage() },
-            )
-        }
-        AnimatedVisibility(
-            visible = showProfile,
-            enter = fadeIn(tween(280)),
-            exit = fadeOut(tween(280)),
-        ) {
-            ProfileScreen(
-                name = account?.name?.takeIf { it.isNotBlank() }
-                    ?: Social.handle()
-                    ?: stringResource(R.string.you_profile_anonymous),
-                subtitle = account?.email ?: stringResource(R.string.you_profile_note),
-                avatar = avatar,
-                anonymous = account == null,
-                busy = accountBusy,
-                error = accountError,
-                onSaveName = saveName,
-                onClose = { showProfile = false },
-                onPickAvatar = { showAvatarPicker = true },
-                onSignIn = signIn,
-                onSignOut = signOut,
-            )
-        }
-        AnimatedVisibility(
-            visible = showAvatarPicker,
-            enter = fadeIn(tween(280)) + scaleIn(tween(280), initialScale = 0.9f),
-            exit = fadeOut(tween(200)),
-        ) {
-            AvatarPickerScreen(
-                onClose = { showAvatarPicker = false },
-                onPick = { key ->
-                    Social.setAvatarKey(key, pending = true)
-                    youRev++
-                    showAvatarPicker = false
-                    scope.launch {
-                        if (withContext(Dispatchers.IO) { Social.saveAvatarKey(key) } && Social.avatarKey() == key) {
-                            Social.setAvatarPending(false)
-                        }
-                    }
-                },
-            )
-        }
-        }
-    }
     }
     whatsNew?.let { entry ->
-        WhatsNewDialog(entry = entry, onDismiss = { WhatsNews.markSeen(context); whatsNew = null })
+        WhatsNewDialog(entry = entry, onDismiss = { WhatsNews.markSeen(context)
+            whatsNew = null })
     }
     crash?.let { text ->
         AlertDialog(
-            onDismissRequest = { crash = null; CrashReport.clear(context) },
+            onDismissRequest = { crash = null
+                CrashReport.clear(context) },
             title = { Text(stringResource(R.string.approot_crash_title)) },
             text = {
                 Text(
@@ -715,7 +716,8 @@ internal fun AppRoot() {
                 }) { Text(stringResource(R.string.approot_crash_send)) }
             },
             dismissButton = {
-                TextButton(onClick = { crash = null; CrashReport.clear(context) }) { Text(stringResource(R.string.approot_crash_dismiss)) }
+                TextButton(onClick = { crash = null
+                    CrashReport.clear(context) }) { Text(stringResource(R.string.approot_crash_dismiss)) }
             },
         )
     }
@@ -804,7 +806,8 @@ private fun liveSettings(ctx: android.content.Context): Map<String, Int> = mapOf
 private fun applySetting(ctx: android.content.Context, key: String, value: Int) {
     when (key) {
         Settings.SUBS_SIZE, Settings.SUBS_BG, Settings.SUBS_STYLE, Settings.SEEK_STEP,
-        Settings.NEXT_COUNT, SettingsKeys.COUNTRY -> Settings.setChoice(ctx, key, value)
+        Settings.NEXT_COUNT, SettingsKeys.COUNTRY,
+        -> Settings.setChoice(ctx, key, value)
         Settings.SHARE_USAGE -> Telemetry.setEnabled(ctx, value != 0)
         else -> Settings.setOn(ctx, key, value != 0)
     }

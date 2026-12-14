@@ -3,13 +3,13 @@ package dev.phantomwatch.core
 import android.content.Context
 import android.util.Base64
 import dev.phantomwatch.BuildConfig
+import okhttp3.Request
+import org.json.JSONObject
 import java.security.KeyFactory
 import java.security.PublicKey
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.concurrent.TimeUnit
-import okhttp3.Request
-import org.json.JSONObject
 
 object RemoteConfig {
     private const val PREFS = "phantom_cfg"

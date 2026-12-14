@@ -106,29 +106,39 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.ui.PlayerView
 import dev.phantomwatch.MediaEnhance
+import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
-import dev.phantomwatch.data.Stream
+import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
-import dev.phantomwatch.R
+import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
-import dev.phantomwatch.provider.DeadReleases
-import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.ui.PhantomInstallDialog
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 // 30s lead so instant tap on pill still hits warm cache
 private const val PREFETCH_LEAD_MS = 30_000L
+
 @OptIn(UnstableApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season: String, episode: String, onBack: () -> Unit, onGiveUp: (String?) -> Unit, onEpisode: (String, String) -> Unit = { _, _ -> }, onOpenTitle: (Title) -> Unit = {}, startFullscreen: Boolean = false) {
+internal fun PlayerScreen(title: String,
+    media: Title,
+    initial: Stream?,
+    season: String,
+    episode: String,
+    onBack: () -> Unit,
+    onGiveUp: (String?) -> Unit,
+    onEpisode: (String, String) -> Unit = { _, _ -> },
+    onOpenTitle: (Title) -> Unit = {},
+    startFullscreen: Boolean = false,) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
     val token = remember { PlayerUi.token }
@@ -308,7 +318,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
     LaunchedEffect(controller.fullscreen, cfg.orientation, controller.controls, controller.episodesOpen, episodeSwitch, controller.touched) {
         controller.fullscreenBars(
             controller.fullscreen &&
-                (portraitNow || !controller.controls || controller.episodesOpen || episodeSwitch || !controller.touched)
+                (portraitNow || !controller.controls || controller.episodesOpen || episodeSwitch || !controller.touched),
         )
     }
     var orientJob: Job? by remember { mutableStateOf(null) }
@@ -316,6 +326,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
     val orientListener = remember {
         object : android.view.OrientationEventListener(context) {
             var lastZone = -1
+
             override fun onOrientationChanged(deg: Int) {
                 val zone = when {
                     deg < 0 -> -1
@@ -445,6 +456,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
             previewPlayer = null
         }
     }
+
     fun scrubTo(f: Float?) {
         val p = previewPlayer ?: return
         try {
@@ -470,6 +482,7 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
         AppLog.d("next prefetch s${up.season}e${up.episode}")
         Resolve.prefetch(media, up.season, up.episode)
     }
+
     @Composable
     fun stage(
         seekInset: androidx.compose.ui.unit.Dp,
@@ -504,355 +517,363 @@ internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season:
         }
         PlayerStage(
             title = if (season.isNotEmpty() && episode.isNotEmpty()) "$title · S$season E$episode" else title,
-        fullscreen = fsUi, seekBar = seekBar,
-        isPlaying = controller.playing,
-        stalled = controller.stalled,
-        positionMs = controller.positionMs,
-        durationMs = controller.durationMs,
-        intro = controller.current.intro, recap = controller.current.recap, dubs = controller.current.dubs,
-        outro = outro,
-        onNextEpisode = next?.let { up -> { onEpisode(up.season, up.episode) } },
-        currentDub = controller.current.dub, onPickDub = controller::playDub,
-        qualities = q.rungs, quality = q.current, qualityNow = controller.nowLabel, onPickQuality = { pickQuality(exo, q.group, it) },
-        mode = if (zoomable) fillMode else 0,
-        safe = if (zoomable) hasSafe else false,
-        onMode = { fillMode = it },
-        speed = controller.speed, onPickSpeed = controller::setSpeed,
-        bufferedMs = controller.bufferedMs, paneH = maxVideoH, settingsBottom = settingsBottom,
-        settingsOpen = if (hostedSettings) controller.settingsOpen else null,
-        onSettingsOpenChange = { controller.settingsOpen = it },
-        controlsVisible = controller.controls && !Pip.inPip,
-        flash = controller.speedNote,
-        swipeHud = controller.swipeHud,
-        seekMark = controller.seekMark,
-        seekInset = seekInset,
-        topPad = topPad,
-        shiftPx = shiftPx,
-        videoShiftPx = videoShiftPx,
-        sheetZoneTopPx = sheetZoneTopPx,
-        onSheetDrag = onSheetDrag,
-        onSheetDragEnd = onSheetDragEnd,
-        titleBelow = titleBelow,
-        lockButton = lockButton,
-        sidebarOpen = controller.episodesOpen,
-        rotateButton = rotateButton, onRotate = onRotate,
-        locked = controller.locked,
-        subsOn = !controller.subs.subsOff,
-        canSubs = canSubs,
-        muted = controller.muted,
-        onScrub = ::scrubTo,
-        preview = { mod -> previewSlot(mod.aspectRatio(videoAspect.coerceIn(1.1f, 2.4f))) },
-        onBack = onBack,
-        onToggleMute = {
-            controller.muted = !controller.muted
-            exo.volume = if (controller.muted) 0f else 1f
-            controller.poke()
-        },
-        onVolumeKey = controller::onVolumeKey,
-        onEpisodes = controller::toggleEpisodes,
-        canEpisodes = media.kind != "movie",
-        onFullscreen = onFullscreen,
-        onTogglePlay = controller::togglePlay,
-        onToggleLock = {
-            controller.locked = !controller.locked
-            if (controller.locked) controller.controls = false
-            else {
-                if (controller.fullscreen && orientListener.lastZone == 0) controller.toggleFullscreen()
-                else if (!controller.fullscreen) activity?.requestedOrientation = baseOrientation
+            fullscreen = fsUi, seekBar = seekBar,
+            isPlaying = controller.playing,
+            stalled = controller.stalled,
+            positionMs = controller.positionMs,
+            durationMs = controller.durationMs,
+            intro = controller.current.intro, recap = controller.current.recap, dubs = controller.current.dubs,
+            outro = outro,
+            onNextEpisode = next?.let { up -> { onEpisode(up.season, up.episode) } },
+            currentDub = controller.current.dub, onPickDub = controller::playDub,
+            qualities = q.rungs, quality = q.current, qualityNow = controller.nowLabel, onPickQuality = { pickQuality(exo, q.group, it) },
+            mode = if (zoomable) fillMode else 0,
+            safe = if (zoomable) hasSafe else false,
+            onMode = { fillMode = it },
+            speed = controller.speed, onPickSpeed = controller::setSpeed,
+            bufferedMs = controller.bufferedMs, paneH = maxVideoH, settingsBottom = settingsBottom,
+            settingsOpen = if (hostedSettings) controller.settingsOpen else null,
+            onSettingsOpenChange = { controller.settingsOpen = it },
+            controlsVisible = controller.controls && !Pip.inPip,
+            flash = controller.speedNote,
+            swipeHud = controller.swipeHud,
+            seekMark = controller.seekMark,
+            seekInset = seekInset,
+            topPad = topPad,
+            shiftPx = shiftPx,
+            videoShiftPx = videoShiftPx,
+            sheetZoneTopPx = sheetZoneTopPx,
+            onSheetDrag = onSheetDrag,
+            onSheetDragEnd = onSheetDragEnd,
+            titleBelow = titleBelow,
+            lockButton = lockButton,
+            sidebarOpen = controller.episodesOpen,
+            rotateButton = rotateButton, onRotate = onRotate,
+            locked = controller.locked,
+            subsOn = !controller.subs.subsOff,
+            canSubs = canSubs,
+            muted = controller.muted,
+            onScrub = ::scrubTo,
+            preview = { mod -> previewSlot(mod.aspectRatio(videoAspect.coerceIn(1.1f, 2.4f))) },
+            onBack = onBack,
+            onToggleMute = {
+                controller.muted = !controller.muted
+                exo.volume = if (controller.muted) 0f else 1f
                 controller.poke()
-            }
-        },
-        onSeek = controller::seekTo, onKeySeek = controller::accSeek,
-        onSkipIntro = controller::skipIntro,
-        onInteract = controller::poke,
-        onZoneTap = controller::handleZone,
-        onToggleSubs = {
-            if (canSubs) {
-                controller.subs.toggle()
-            } else {
-                Toast.makeText(context, R.string.player_no_subs, Toast.LENGTH_SHORT).show()
-            }
-            controller.poke()
-        },
-        onSwipe = controller::onSwipe,
-        onSwipeEnd = controller::onSwipeEnd,
-        video = { mod ->
-            CompositionLocalProvider(LocalVideoPreview provides previewSlot) {
-                PlayerVideo(
-                    exo = exo, enhSession = enhSession, videoAspect = videoAspect, maxVideoH = maxVideoH,
-                    mode = if (zoomable) fillMode else 0,
-                    cutL = cutL, cutR = cutR,
-                    onSafe = { hasSafe = it },
-                    onNear = { nearFill = it },
-                    subCues = controller.subCues,
-                    subStyle = subStyle,
-                    subTopPx = subTopPx,
-                    subBgAlpha = subBg,
-                    glow = !controller.episodesOpen,
-                    onEnhSurface = { enhOut = it; if (it == null) enhBound = null },
-                    modifier = mod,
-                )
-            }
-        },
+            },
+            onVolumeKey = controller::onVolumeKey,
+            onEpisodes = controller::toggleEpisodes,
+            canEpisodes = media.kind != "movie",
+            onFullscreen = onFullscreen,
+            onTogglePlay = controller::togglePlay,
+            onToggleLock = {
+                controller.locked = !controller.locked
+                if (controller.locked) controller.controls = false
+                else {
+                    if (controller.fullscreen && orientListener.lastZone == 0) controller.toggleFullscreen()
+                    else if (!controller.fullscreen) activity?.requestedOrientation = baseOrientation
+                    controller.poke()
+                }
+            },
+            onSeek = controller::seekTo, onKeySeek = controller::accSeek,
+            onSkipIntro = controller::skipIntro,
+            onInteract = controller::poke,
+            onZoneTap = controller::handleZone,
+            onToggleSubs = {
+                if (canSubs) {
+                    controller.subs.toggle()
+                } else {
+                    Toast.makeText(context, R.string.player_no_subs, Toast.LENGTH_SHORT).show()
+                }
+                controller.poke()
+            },
+            onSwipe = controller::onSwipe,
+            onSwipeEnd = controller::onSwipeEnd,
+            video = { mod ->
+                CompositionLocalProvider(LocalVideoPreview provides previewSlot) {
+                    PlayerVideo(
+                        exo = exo, enhSession = enhSession, videoAspect = videoAspect, maxVideoH = maxVideoH,
+                        mode = if (zoomable) fillMode else 0,
+                        cutL = cutL, cutR = cutR,
+                        onSafe = { hasSafe = it },
+                        onNear = { nearFill = it },
+                        subCues = controller.subCues,
+                        subStyle = subStyle,
+                        subTopPx = subTopPx,
+                        subBgAlpha = subBg,
+                        glow = !controller.episodesOpen,
+                        onEnhSurface = { enhOut = it
+                            if (it == null) enhBound = null },
+                        modifier = mod,
+                    )
+                }
+            },
         )
     }
     val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val tablet = cfg.screenWidthDp >= 840
     Box(Modifier.fillMaxSize()) {
-    if (Settings.on(context, Settings.AUTOPLAY, true)) {
-        NextUpHost(exo, media, season, episode, onEpisode, Settings.nextSeconds(Settings.choice(context, Settings.NEXT_COUNT, 1)))
-    }
-    if (Pip.inPip) {
-        stage(0.dp, false)
-    } else if (tablet || wide) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val sideW = minOf(320.dp, maxWidth * 0.36f)
-            val openW by animateDpAsState(
-                if (controller.episodesOpen && !tablet) sideW else 0.dp,
-                tween(220),
-                label = "episodes",
-            )
-            Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    PlayerWide(
-                        media, season, episode, overview, videoAspect, controller.fullscreen, tablet,
-                        onEpisode, onOpenTitle,
-                    ) { inset, style ->
-                        stage(inset, controller.fullscreen, seekBar = true, subStyle = style, subBg = subBg)
+        if (Settings.on(context, Settings.AUTOPLAY, true)) {
+            NextUpHost(exo, media, season, episode, onEpisode, Settings.nextSeconds(Settings.choice(context, Settings.NEXT_COUNT, 1)))
+        }
+        if (Pip.inPip) {
+            stage(0.dp, false)
+        } else if (tablet || wide) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val sideW = minOf(320.dp, maxWidth * 0.36f)
+                val openW by animateDpAsState(
+                    if (controller.episodesOpen && !tablet) sideW else 0.dp,
+                    tween(220),
+                    label = "episodes",
+                )
+                Row(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        PlayerWide(
+                            media, season, episode, overview, videoAspect, controller.fullscreen, tablet,
+                            onEpisode, onOpenTitle,
+                        ) { inset, style ->
+                            stage(inset, controller.fullscreen, seekBar = true, subStyle = style, subBg = subBg)
+                        }
+                    }
+                    Box(Modifier.width(openW).fillMaxHeight().clipToBounds().background(Color.Black)) {
+                        if (openW > 0.dp) {
+                            Box(
+                                Modifier.fillMaxSize().windowInsetsPadding(
+                                    WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                                        .only(WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Right),
+                                ),
+                            ) {
+                                EpisodesSidebar(
+                                    detail = controller.episodesDetail,
+                                    season = season,
+                                    episode = episode,
+                                    onClose = { controller.episodesOpen = false },
+                                    onEpisode = { s, e ->
+                                        if (!episodeSwitch) {
+                                            episodeSwitch = true
+                                            controller.episodesOpen = false
+                                            resumeScope.launch {
+                                                delay(220)
+                                                onEpisode(s, e)
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
-                Box(Modifier.width(openW).fillMaxHeight().clipToBounds().background(Color.Black)) {
-                    if (openW > 0.dp) {
-                        Box(
-                            Modifier.fillMaxSize().windowInsetsPadding(
-                                WindowInsets.systemBars.union(WindowInsets.displayCutout)
-                                    .only(WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.Right),
-                            ),
-                        ) {
-                            EpisodesSidebar(
-                                detail = controller.episodesDetail,
-                                season = season,
-                                episode = episode,
-                                onClose = { controller.episodesOpen = false },
-                                onEpisode = { s, e ->
-                                    if (!episodeSwitch) {
-                                        episodeSwitch = true
-                                        controller.episodesOpen = false
-                                        resumeScope.launch {
-                                            delay(220)
-                                            onEpisode(s, e)
-                                        }
+            }
+        } else {
+            val portraitW = minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
+            val portraitH = maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
+            val stageH = (portraitW / videoAspect.coerceIn(0.4f, 16f / 9f)).dp
+                .coerceAtMost((portraitH * 0.6f).dp)
+            val density = LocalDensity.current
+            AnimatedVisibility(visible = true, enter = fadeIn()) {
+                BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+                    val restTop = statusTop + stageH
+                    val panelH = (maxHeight - restTop).coerceAtLeast(0.dp)
+                    val panelPx = with(density) { panelH.toPx() }
+                    val restPx = with(density) { restTop.toPx() }
+
+                    val flingPx = with(density) { 125.dp.toPx() }
+                    val snap = tween<Float>(240)
+                    val sheet = remember(panelPx) {
+                        AnchoredDraggableState(
+                            initialValue = if (keepTheater) panelPx else 0f,
+                            positionalThreshold = { it * 0.5f },
+                            velocityThreshold = { flingPx },
+                            snapAnimationSpec = snap,
+                            decayAnimationSpec = exponentialDecay(),
+                        )
+                    }
+                    LaunchedEffect(panelPx) {
+                        sheet.updateAnchors(DraggableAnchors { 0f at 0f
+                            panelPx at panelPx })
+                    }
+                    val scope = rememberCoroutineScope()
+                    val sheetJob = remember(sheet) { arrayOfNulls<Job>(1) }
+
+                    fun sheetShift() = panelPx - (sheet.offset.takeUnless { it.isNaN() } ?: (if (keepTheater) panelPx else 0f))
+
+                    fun glide(target: Float) {
+                        sheetJob[0]?.cancel()
+                        sheetJob[0] = scope.launch { sheet.animateTo(target, snap) }
+                    }
+                    val panelTop = remember { floatArrayOf(0f) }
+                    val downY = remember { floatArrayOf(Float.MAX_VALUE) }
+                    val headerBottom = remember { floatArrayOf(Float.MAX_VALUE) }
+
+                    fun inHeader() = !sheetLocked && downY[0] < headerBottom[0]
+                    val nested = remember(sheet) {
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                if (available.y >= 0f || sheet.offset <= 0f || sheet.isAnimationRunning || !inHeader()) return Offset.Zero
+                                return Offset(0f, sheet.dispatchRawDelta(available.y))
+                            }
+
+                            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                if (available.y <= 0f || sheet.isAnimationRunning || !inHeader()) return Offset.Zero
+                                return Offset(0f, sheet.dispatchRawDelta(available.y))
+                            }
+
+                            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                val o = sheet.offset
+                                if (!o.isNaN() && !sheet.isAnimationRunning && inHeader()) {
+                                    glide(if (available.y > flingPx || o > panelPx / 2f) panelPx else 0f)
+                                }
+                                return Velocity(0f, available.y)
+                            }
+                        }
+                    }
+                    val theater by remember(sheet) {
+                        derivedStateOf {
+                            val o = sheet.offset
+                            if (o.isNaN()) keepTheater else o >= panelPx - 0.5f
+                        }
+                    }
+                    val sheetProg by remember(sheet, panelPx) {
+                        derivedStateOf {
+                            val o = sheet.offset.takeUnless { it.isNaN() } ?: (if (keepTheater) panelPx else 0f)
+                            if (panelPx <= 0f) 0f else (o / panelPx).coerceIn(0f, 1f)
+                        }
+                    }
+
+                    fun reopen() = glide(0f)
+
+                    fun settleSheet(v: Float) {
+                        val o = sheet.offset
+                        if (o.isNaN()) return
+                        glide(if (v < -flingPx || o < panelPx / 2f) 0f else panelPx)
+                    }
+                    LaunchedEffect(theater) { keepTheater = theater }
+                    LaunchedEffect(sheetProg > 0.5f, controller.controls) { controller.fullscreenBars(sheetProg > 0.5f && !controller.controls) }
+                    BackHandler(theater, ::reopen)
+                    val stageTop = statusTop * (1f - sheetProg)
+                    val stageHpx = with(density) { (maxHeight - stageTop).toPx() }
+                    val videoCap = stageH + (maxHeight - stageH) * sheetProg
+                    val videoHpx = minOf(
+                        with(density) { (portraitW / videoAspect.coerceAtLeast(0.1f)).dp.toPx() },
+                        with(density) { videoCap.toPx() },
+                    )
+                    val letterbox = ((stageHpx - videoHpx) / 2f).coerceAtLeast(0f)
+                    val subPx = maxOf(
+                        videoHpx * Settings.SUBS_BASE_FRACTION,
+                        with(density) { (if (theater) 15.dp else 13.dp).toPx() },
+                    ) * subSize
+                    val subStyle = subPx to
+                        if (theater) {
+                            0f
+                        } else {
+                            -with(density) { (panelH / 2 + 14.dp).toPx() }
+                        }
+                    val subTopPx = if (theater) {
+                        letterbox + videoHpx + with(density) { 6.dp.toPx() }
+                    } else {
+                        null
+                    }
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().padding(top = stageTop)) {
+                            stage(
+                                navBottom * sheetProg, theater,
+                                topPad = statusTop * sheetProg,
+                                hostedSettings = true,
+                                shiftPx = { sheetShift() },
+                                maxVideoH = videoCap,
+                                videoShiftPx = { playerVideoShift(sheetShift(), stageHpx, videoHpx) },
+                                onSheetDrag = { dy -> sheetJob[0]?.cancel()
+                                    sheet.dispatchRawDelta(dy) },
+                                onSheetDragEnd = ::settleSheet,
+                                sheetZoneTopPx = {
+                                    if (theater) {
+                                        (stageHpx - with(density) { 120.dp.toPx() })
+                                            .coerceAtLeast(stageHpx - letterbox)
+                                    } else {
+                                        Float.MAX_VALUE
                                     }
                                 },
+                                titleBelow = theater,
+                                lockButton = false,
+                                rotateButton = theater, onRotate = { controller.toggleFullscreen() },
+                                subStyle = subStyle,
+                                subTopPx = subTopPx,
+                                subBg = subBg,
+                                onFullscreen = {
+                                    if (theater) reopen() else { controller.toggleFullscreen() }
+                                },
+                            )
+                        }
+                        Box(
+                            Modifier.offset {
+                                val o = sheet.offset.takeUnless { it.isNaN() }
+                                    ?: (if (keepTheater) panelPx else 0f)
+                                IntOffset(0, (restPx + o).roundToInt())
+                            }.fillMaxWidth().height(panelH)
+                                .onGloballyPositioned { panelTop[0] = it.positionInWindow().y }
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val down = awaitPointerEvent(PointerEventPass.Initial)
+                                                .changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+                                            if (down != null) downY[0] = panelTop[0] + down.position.y
+                                        }
+                                    }
+                                }
+                                .nestedScroll(nested),
+                        ) {
+                            PlayerPanel(
+                                media = media, season = season, episode = episode,
+                                overview = overview, onEpisode = onEpisode, onOpenTitle = onOpenTitle,
+                                onHeaderBottom = { headerBottom[0] = it },
+                                onSheetLock = { sheetLocked = it },
+                                onDownload = {
+                                    val job = PhantomDownload.build(
+                                        media = media,
+                                        season = season,
+                                        episode = episode,
+                                        stream = controller.current,
+                                        headers = mediaHeaders(controller.current),
+                                        height = q.current,
+                                        durationMs = controller.durationMs,
+                                        formats = controller.resolvedFormats,
+                                    )
+                                    if (job == null || !PhantomDownload.send(context, job)) {
+                                        if (!PhantomDownload.isInstalled(context)) {
+                                            showInstallDialog = true
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                R.string.player_download_needs_update,
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    } else {
+                                        Toast.makeText(
+                                            context,
+                                            context.getString(R.string.player_download_opening),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    }
+                                },
+                            )
+                        }
+                        if (controller.settingsOpen) {
+                            PlayerSettingsMenu(
+                                topPad = 0.dp,
+                                qualities = q.rungs, quality = q.current, qualityNow = controller.nowLabel,
+                                onPickQuality = { pickQuality(exo, q.group, it) },
+                                speed = controller.speed,
+                                onPickSpeed = controller::setSpeed,
+                                dubs = controller.current.dubs, current = controller.current.dub, onPick = controller::playDub,
+                                onDismiss = { controller.settingsOpen = false },
+                                bottomPad = navBottom,
                             )
                         }
                     }
                 }
             }
         }
-    } else {
-        val portraitW = minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
-        val portraitH = maxOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat()
-        val stageH = (portraitW / videoAspect.coerceIn(0.4f, 16f / 9f)).dp
-            .coerceAtMost((portraitH * 0.6f).dp)
-        val density = LocalDensity.current
-        AnimatedVisibility(visible = true, enter = fadeIn()) {
-            BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-                val restTop = statusTop + stageH
-                val panelH = (maxHeight - restTop).coerceAtLeast(0.dp)
-                val panelPx = with(density) { panelH.toPx() }
-                val restPx = with(density) { restTop.toPx() }
-
-                val flingPx = with(density) { 125.dp.toPx() }
-                val snap = tween<Float>(240)
-                val sheet = remember(panelPx) {
-                    AnchoredDraggableState(
-                        initialValue = if (keepTheater) panelPx else 0f,
-                        positionalThreshold = { it * 0.5f },
-                        velocityThreshold = { flingPx },
-                        snapAnimationSpec = snap,
-                        decayAnimationSpec = exponentialDecay(),
-                    )
-                }
-                LaunchedEffect(panelPx) {
-                    sheet.updateAnchors(DraggableAnchors { 0f at 0f; panelPx at panelPx })
-                }
-                val scope = rememberCoroutineScope()
-                val sheetJob = remember(sheet) { arrayOfNulls<Job>(1) }
-                fun sheetShift() = panelPx - (sheet.offset.takeUnless { it.isNaN() } ?: (if (keepTheater) panelPx else 0f))
-                fun glide(target: Float) {
-                    sheetJob[0]?.cancel()
-                    sheetJob[0] = scope.launch { sheet.animateTo(target, snap) }
-                }
-                val panelTop = remember { floatArrayOf(0f) }
-                val downY = remember { floatArrayOf(Float.MAX_VALUE) }
-                val headerBottom = remember { floatArrayOf(Float.MAX_VALUE) }
-                fun inHeader() = !sheetLocked && downY[0] < headerBottom[0]
-                val nested = remember(sheet) {
-                    object : NestedScrollConnection {
-                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                            if (available.y >= 0f || sheet.offset <= 0f || sheet.isAnimationRunning || !inHeader()) return Offset.Zero
-                            return Offset(0f, sheet.dispatchRawDelta(available.y))
-                        }
-
-                        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                            if (available.y <= 0f || sheet.isAnimationRunning || !inHeader()) return Offset.Zero
-                            return Offset(0f, sheet.dispatchRawDelta(available.y))
-                        }
-
-                        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                            val o = sheet.offset
-                            if (!o.isNaN() && !sheet.isAnimationRunning && inHeader()) {
-                                glide(if (available.y > flingPx || o > panelPx / 2f) panelPx else 0f)
-                            }
-                            return Velocity(0f, available.y)
-                        }
-                    }
-                }
-                val theater by remember(sheet) {
-                    derivedStateOf {
-                        val o = sheet.offset
-                        if (o.isNaN()) keepTheater else o >= panelPx - 0.5f
-                    }
-                }
-                val sheetProg by remember(sheet, panelPx) {
-                    derivedStateOf {
-                        val o = sheet.offset.takeUnless { it.isNaN() } ?: (if (keepTheater) panelPx else 0f)
-                        if (panelPx <= 0f) 0f else (o / panelPx).coerceIn(0f, 1f)
-                    }
-                }
-                fun reopen() = glide(0f)
-                fun settleSheet(v: Float) {
-                    val o = sheet.offset
-                    if (o.isNaN()) return
-                    glide(if (v < -flingPx || o < panelPx / 2f) 0f else panelPx)
-                }
-                LaunchedEffect(theater) { keepTheater = theater }
-                LaunchedEffect(sheetProg > 0.5f, controller.controls) { controller.fullscreenBars(sheetProg > 0.5f && !controller.controls) }
-                BackHandler(theater, ::reopen)
-                val stageTop = statusTop * (1f - sheetProg)
-                val stageHpx = with(density) { (maxHeight - stageTop).toPx() }
-                val videoCap = stageH + (maxHeight - stageH) * sheetProg
-                val videoHpx = minOf(
-                    with(density) { (portraitW / videoAspect.coerceAtLeast(0.1f)).dp.toPx() },
-                    with(density) { videoCap.toPx() },
-                )
-                val letterbox = ((stageHpx - videoHpx) / 2f).coerceAtLeast(0f)
-                val subPx = maxOf(
-                    videoHpx * Settings.SUBS_BASE_FRACTION,
-                    with(density) { (if (theater) 15.dp else 13.dp).toPx() },
-                ) * subSize
-                val subStyle = subPx to
-                    if (theater) {
-                        0f
-                    } else {
-                        -with(density) { (panelH / 2 + 14.dp).toPx() }
-                    }
-                val subTopPx = if (theater) {
-                    letterbox + videoHpx + with(density) { 6.dp.toPx() }
-                } else {
-                    null
-                }
-                Box(Modifier.fillMaxSize()) {
-                    Box(Modifier.fillMaxSize().padding(top = stageTop)) {
-                        stage(
-                            navBottom * sheetProg, theater,
-                            topPad = statusTop * sheetProg,
-                            hostedSettings = true,
-                            shiftPx = { sheetShift() },
-                            maxVideoH = videoCap,
-                            videoShiftPx = { playerVideoShift(sheetShift(), stageHpx, videoHpx) },
-                            onSheetDrag = { dy -> sheetJob[0]?.cancel(); sheet.dispatchRawDelta(dy) },
-                            onSheetDragEnd = ::settleSheet,
-                            sheetZoneTopPx = {
-                                if (theater) {
-                                    (stageHpx - with(density) { 120.dp.toPx() })
-                                        .coerceAtLeast(stageHpx - letterbox)
-                                } else {
-                                    Float.MAX_VALUE
-                                }
-                            },
-                            titleBelow = theater,
-                            lockButton = false,
-                            rotateButton = theater, onRotate = { controller.toggleFullscreen() },
-                            subStyle = subStyle,
-                            subTopPx = subTopPx,
-                            subBg = subBg,
-                            onFullscreen = {
-                                if (theater) reopen() else { controller.toggleFullscreen() }
-                            },
-                        )
-                    }
-                    Box(
-                        Modifier.offset {
-                            val o = sheet.offset.takeUnless { it.isNaN() }
-                                ?: (if (keepTheater) panelPx else 0f)
-                            IntOffset(0, (restPx + o).roundToInt())
-                        }.fillMaxWidth().height(panelH)
-                            .onGloballyPositioned { panelTop[0] = it.positionInWindow().y }
-                            .pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val down = awaitPointerEvent(PointerEventPass.Initial)
-                                            .changes.firstOrNull { it.changedToDownIgnoreConsumed() }
-                                        if (down != null) downY[0] = panelTop[0] + down.position.y
-                                    }
-                                }
-                            }
-                            .nestedScroll(nested),
-                    ) {
-                        PlayerPanel(
-                            media = media, season = season, episode = episode,
-                            overview = overview, onEpisode = onEpisode, onOpenTitle = onOpenTitle,
-                            onHeaderBottom = { headerBottom[0] = it },
-                            onSheetLock = { sheetLocked = it },
-                            onDownload = {
-                                val job = PhantomDownload.build(
-                                    media = media,
-                                    season = season,
-                                    episode = episode,
-                                    stream = controller.current,
-                                    headers = mediaHeaders(controller.current),
-                                    height = q.current,
-                                    durationMs = controller.durationMs,
-                                    formats = controller.resolvedFormats,
-                                )
-                                if (job == null || !PhantomDownload.send(context, job)) {
-                                    if (!PhantomDownload.isInstalled(context)) {
-                                        showInstallDialog = true
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            R.string.player_download_needs_update,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                } else {
-                                    Toast.makeText(
-                                        context,
-                                        context.getString(R.string.player_download_opening),
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                }
-                            },
-                        )
-                    }
-                    if (controller.settingsOpen) {
-                        PlayerSettingsMenu(
-                            topPad = 0.dp,
-                            qualities = q.rungs, quality = q.current, qualityNow = controller.nowLabel,
-                            onPickQuality = { pickQuality(exo, q.group, it) },
-                            speed = controller.speed,
-                            onPickSpeed = controller::setSpeed,
-                            dubs = controller.current.dubs, current = controller.current.dub, onPick = controller::playDub,
-                            onDismiss = { controller.settingsOpen = false },
-                            bottomPad = navBottom,
-                        )
-                    }
-                }
-            }
-        }
-    }
         if (!Pip.inPip) PlayerFailedOverlay(controller.showFailed, controller.offline, { controller.netResume("tap") }, onBack)
     }
     if (showInstallDialog) {

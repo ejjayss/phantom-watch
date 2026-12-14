@@ -9,6 +9,7 @@ object DeadHosts {
     // host to ban expiry so a short cooldown expires inside the process
     private val mem = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private var prefs: android.content.SharedPreferences? = null
+
     // hosts of top leg, a hang there costs 1080p subs and dubs
     private val keep = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 

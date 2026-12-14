@@ -30,10 +30,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -241,7 +241,7 @@ class UpdateInstallActivity : ComponentActivity() {
         if (expectedPackage == packageName && !BuildConfig.DEBUG) {
             val fingerprint = updateSigners.singleOrNull()?.let(::fingerprint).orEmpty()
             check(BuildConfig.UPDATE_CERT_SHA256.isNotBlank() &&
-                UpdateTrust.sameCertificate(fingerprint, BuildConfig.UPDATE_CERT_SHA256)
+                UpdateTrust.sameCertificate(fingerprint, BuildConfig.UPDATE_CERT_SHA256),
             ) {
                 "update signer is not the pinned production certificate"
             }
@@ -297,7 +297,7 @@ class UpdateInstallActivity : ComponentActivity() {
                             put(MediaStore.MediaColumns.DISPLAY_NAME, "pw-update.log")
                             put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
                             put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        }
+                        },
                     )?.also { logUri = it } ?: return
                     context.contentResolver.openOutputStream(uri)?.use { it.write(logLines.toString().toByteArray()) }
                 }
@@ -324,7 +324,7 @@ private fun UpdateProgress(progress: Float, ready: Boolean, installing: Boolean,
                             ready -> R.string.update_ready
                             selfUpdate -> R.string.update_progress_title
                             else -> R.string.phantom_progress_title
-                        }
+                        },
                     ),
                     color = Slate100,
                     style = MaterialTheme.typography.titleMedium,

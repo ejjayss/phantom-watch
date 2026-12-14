@@ -1,5 +1,6 @@
 package dev.phantomwatch.core
 
+import android.content.Context
 import dev.phantomwatch.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -7,7 +8,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
-import android.content.Context
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 

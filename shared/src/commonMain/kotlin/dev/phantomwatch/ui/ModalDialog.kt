@@ -14,9 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,8 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -42,7 +40,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.common_cancel
+import dev.phantomwatch.res.exit_body
+import dev.phantomwatch.res.exit_confirm
+import dev.phantomwatch.res.exit_title
+import dev.phantomwatch.res.phantom_logo
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ExitDialog(onCancel: () -> Unit, onExit: () -> Unit) = ConfirmDialog(
@@ -112,43 +117,44 @@ private fun ModalDialogImpl(
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { (onCancel ?: onConfirm)() },
             contentAlignment = if (bottomAligned) Alignment.BottomCenter else Alignment.Center,
         ) {
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Box(Modifier.width(minOf(maxWidth * 0.78f, 380.dp)).padding(top = if (icon != null) overhang else 0.dp, bottom = if (bottomAligned) 24.dp else 0.dp)) {
-                Column(
-                    Modifier.fillMaxWidth().clip(shape).background(SurfaceColor)
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                        .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        title, color = Slate100, fontFamily = WorkSans,
-                        fontWeight = FontWeight.Bold, fontSize = 19.sp, textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        body, color = Slate400, fontFamily = WorkSans, fontSize = 14.sp,
-                        lineHeight = 20.sp, textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    if (cancel != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Pill(cancel, Modifier.weight(1f), Color.White.copy(alpha = 0.10f), Color.White, FontWeight.SemiBold, onCancel ?: onConfirm)
-                            Pill(confirm, Modifier.weight(1f), accent ?: Color.White, Color.Black, FontWeight.Bold, onConfirm)
+            BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(minOf(maxWidth * 0.78f, 380.dp)).padding(top = if (icon !=
+                    null) overhang else 0.dp, bottom = if (bottomAligned) 24.dp else 0.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(shape).background(SurfaceColor)
+                            .border(1.dp, Color.White.copy(alpha = 0.08f), shape)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                            .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            title, color = Slate100, fontFamily = WorkSans,
+                            fontWeight = FontWeight.Bold, fontSize = 19.sp, textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            body, color = Slate400, fontFamily = WorkSans, fontSize = 14.sp,
+                            lineHeight = 20.sp, textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(22.dp))
+                        if (cancel != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Pill(cancel, Modifier.weight(1f), Color.White.copy(alpha = 0.10f), Color.White, FontWeight.SemiBold, onCancel ?: onConfirm)
+                                Pill(confirm, Modifier.weight(1f), accent ?: Color.White, Color.Black, FontWeight.Bold, onConfirm)
+                            }
+                        } else {
+                            Pill(confirm, Modifier.fillMaxWidth().padding(horizontal = 28.dp), accent ?: Color.White, Color.Black, FontWeight.Bold, onConfirm)
                         }
-                    } else {
-                        Pill(confirm, Modifier.fillMaxWidth().padding(horizontal = 28.dp), accent ?: Color.White, Color.Black, FontWeight.Bold, onConfirm)
+                    }
+                    if (icon != null) {
+                        Image(
+                            icon, contentDescription = null,
+                            colorFilter = iconTint?.let { ColorFilter.tint(it) },
+                            modifier = Modifier.align(Alignment.TopCenter).offset(y = -overhang).size(iconSize),
+                        )
                     }
                 }
-                if (icon != null) {
-                    Image(
-                        icon, contentDescription = null,
-                        colorFilter = iconTint?.let { ColorFilter.tint(it) },
-                        modifier = Modifier.align(Alignment.TopCenter).offset(y = -overhang).size(iconSize),
-                    )
-                }
             }
-        }
         }
     }
 }
@@ -160,7 +166,8 @@ private fun Pill(text: String, modifier: Modifier, bg: Color, fg: Color, weight:
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, label = "pillPress")
     Box(
         modifier.height(44.dp)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .graphicsLayer { scaleX = scale
+                scaleY = scale }
             .clip(RoundedCornerShape(22.dp)).background(bg)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,

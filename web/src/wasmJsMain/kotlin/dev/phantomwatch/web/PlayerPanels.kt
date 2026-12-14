@@ -39,15 +39,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -79,26 +79,50 @@ import dev.phantomwatch.core.resolveSources
 import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.data.Episode
 import dev.phantomwatch.data.Resume
-import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.SeasonInfo
+import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.comments_title
+import dev.phantomwatch.res.common_back
+import dev.phantomwatch.res.common_close
+import dev.phantomwatch.res.common_retry
+import dev.phantomwatch.res.common_share
+import dev.phantomwatch.res.episodes_title
+import dev.phantomwatch.res.ic_chevron_right
+import dev.phantomwatch.res.ic_close
+import dev.phantomwatch.res.ic_comment
+import dev.phantomwatch.res.ic_dislike
+import dev.phantomwatch.res.ic_like
+import dev.phantomwatch.res.ic_play_outline
+import dev.phantomwatch.res.ic_share
+import dev.phantomwatch.res.player_all_episodes
+import dev.phantomwatch.res.player_dislike
+import dev.phantomwatch.res.player_episode_no
+import dev.phantomwatch.res.player_like
+import dev.phantomwatch.res.player_more_like_this
+import dev.phantomwatch.res.player_no_episodes
+import dev.phantomwatch.res.player_season
+import dev.phantomwatch.res.player_story_plot
+import dev.phantomwatch.res.stat_rating
+import dev.phantomwatch.res.stat_released
+import dev.phantomwatch.res.stat_votes
 import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
 import dev.phantomwatch.ui.PlatformBackHandler
 import dev.phantomwatch.ui.PosterCard
-import dev.phantomwatch.ui.WorkSans
+import dev.phantomwatch.ui.Slate100
 import dev.phantomwatch.ui.Slate200
 import dev.phantomwatch.ui.Slate300
-import dev.phantomwatch.ui.Slate100
-import dev.phantomwatch.ui.Slate500
 import dev.phantomwatch.ui.Slate400
+import dev.phantomwatch.ui.Slate500
 import dev.phantomwatch.ui.SurfaceColor
 import dev.phantomwatch.ui.WebPlayer
+import dev.phantomwatch.ui.WorkSans
 import dev.phantomwatch.ui.fmt1
 import dev.phantomwatch.ui.isExpanded
 import kotlinx.browser.document
@@ -106,12 +130,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlin.math.roundToInt
-import kotlin.time.TimeSource
-import org.w3c.dom.events.Event
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.w3c.dom.events.Event
+import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 
 internal enum class PlayerPanel { None, Episodes, Plot }
 
@@ -217,7 +241,7 @@ internal fun EpisodeStrip(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stripW = minOf(
             maxWidth,
-            EpisodePad * 2 + (EpisodeChip + EpisodeGap) * EpisodesVisible + EpisodePeek,
+            EpisodePad * 2 + (EpisodeChip + EpisodeGap) * EPISODES_VISIBLE + EpisodePeek,
             if (episodes.isEmpty()) maxWidth
             else EpisodePad * 2 + (EpisodeChip + EpisodeGap) * episodes.size - EpisodeGap,
         )

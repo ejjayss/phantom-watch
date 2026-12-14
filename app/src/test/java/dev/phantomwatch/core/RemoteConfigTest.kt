@@ -43,5 +43,4 @@ class RemoteConfigTest {
         val c = JSONObject().put("version", 1).put("legs", o)
         assertTrue(RemoteConfig.acceptConfig(c))
     }
-
 }

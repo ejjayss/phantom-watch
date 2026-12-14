@@ -2,7 +2,6 @@ package dev.phantomwatch.subs
 
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
@@ -11,6 +10,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import org.json.JSONObject
+import java.util.concurrent.TimeUnit
 
 // built for this, unlike a multimodal model: interim text about a second behind, word-level
 // timestamps on every final
@@ -21,7 +21,9 @@ internal class DeepgramLive(
 ) {
     sealed interface Ev {
         data object Ready : Ev
+
         data class Final(val text: String, val start: Double, val end: Double) : Ev
+
         data class Failed(val why: String) : Ev
     }
 

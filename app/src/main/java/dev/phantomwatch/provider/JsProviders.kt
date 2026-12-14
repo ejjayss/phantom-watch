@@ -11,13 +11,6 @@ import android.webkit.WebViewClient
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.RemoteConfig
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -25,6 +18,13 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 object JsProviders {
     private val main = Handler(Looper.getMainLooper())
@@ -32,8 +32,10 @@ object JsProviders {
     private val voePool = Executors.newSingleThreadExecutor()
     private val seq = AtomicInteger()
     private val started = AtomicBoolean()
+
     @Volatile
     private var created = CompletableDeferred<Unit>()
+
     @Volatile
     private var ready = CompletableDeferred<Unit>()
     private val viewLock = Any()
@@ -42,12 +44,16 @@ object JsProviders {
 
     private var app: Context? = null
     private var script = ""
+
     @Volatile
     private var view: WebView? = null
+
     @Volatile
     private var evaluatedScript: String? = null
+
     @Volatile
     private var execView: WebView? = null
+
     @Volatile
     private var execReady = CountDownLatch(1)
     private val execLock = Any()
@@ -140,7 +146,8 @@ object JsProviders {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun build(): WebView? {
-        val ctx = app ?: run { engineDown = true; return null }
+        val ctx = app ?: run { engineDown = true
+            return null }
         val src = RemoteConfig.script() ?: script
         if (src.isEmpty()) {
             engineDown = true
@@ -280,6 +287,7 @@ object JsProviders {
         private fun reply(js: String) {
             main.post { runCatching { host.evaluateJavascript(js, null) } }
         }
+
         @JavascriptInterface
         fun http(id: String, reqJson: String) {
             pool.execute {

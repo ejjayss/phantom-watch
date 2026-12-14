@@ -60,12 +60,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -85,9 +85,9 @@ import dev.phantomwatch.ui.ReactionArt
 import dev.phantomwatch.ui.ReactionFiles
 import dev.phantomwatch.ui.Slate300
 import dev.phantomwatch.ui.WorkSans
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import kotlin.math.roundToInt
 
 private object ScreenOrigin : PopupPositionProvider {
     override fun calculatePosition(

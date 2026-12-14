@@ -20,8 +20,11 @@ internal object LanShare {
 
     sealed interface State {
         data object Idle : State
+
         data object Starting : State
+
         data class Running(val urls: List<String>) : State
+
         data class Failed(val why: String) : State
     }
 
