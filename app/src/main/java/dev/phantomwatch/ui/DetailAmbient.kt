@@ -1,7 +1,6 @@
 package dev.phantomwatch.ui
 
 import android.graphics.Bitmap
-import android.graphics.Color as AndroidColor
 import android.view.TextureView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -36,6 +35,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
+import android.graphics.Color as AndroidColor
 
 private const val STEPS = 96
 private const val DEAD_ZONE = 0.015f
@@ -202,10 +202,14 @@ internal fun DetailAmbient(
                 val amp1 = idle1 + bassEnv * 28.dp.toPx() + lvlEnv * 12.dp.toPx()
                 val amp2 = idle2 + midsEnv * 20.dp.toPx()
 
-                topStroke1.reset(); topFill1.reset()
-                topStroke2.reset(); topFill2.reset()
-                botStroke1.reset(); botFill1.reset()
-                botStroke2.reset(); botFill2.reset()
+                topStroke1.reset()
+                topFill1.reset()
+                topStroke2.reset()
+                topFill2.reset()
+                botStroke1.reset()
+                botFill1.reset()
+                botStroke2.reset()
+                botFill2.reset()
 
                 val straightW = (cw - 2f * cornerR).coerceAtLeast(0f)
                 val cornerArc = 0.5f * PI.toFloat() * cornerR
@@ -230,7 +234,10 @@ internal fun DetailAmbient(
                             val x = card.left + cornerR + cornerR * cosP
                             val y = card.top + cornerR - cornerR * sinP
                             FloatArray(4).apply {
-                                this[0] = x; this[1] = y; this[2] = cosP; this[3] = -sinP
+                                this[0] = x
+                                this[1] = y
+                                this[2] = cosP
+                                this[3] = -sinP
                             }
                         }
                         u <= uStraight -> {
@@ -238,7 +245,10 @@ internal fun DetailAmbient(
                             val x = card.left + cornerR + a * straightW
                             val y = card.top
                             FloatArray(4).apply {
-                                this[0] = x; this[1] = y; this[2] = 0f; this[3] = -1f
+                                this[0] = x
+                                this[1] = y
+                                this[2] = 0f
+                                this[3] = -1f
                             }
                         }
                         else -> {
@@ -249,7 +259,10 @@ internal fun DetailAmbient(
                             val x = card.right - cornerR + cornerR * cosP
                             val y = card.top + cornerR - cornerR * sinP
                             FloatArray(4).apply {
-                                this[0] = x; this[1] = y; this[2] = cosP; this[3] = -sinP
+                                this[0] = x
+                                this[1] = y
+                                this[2] = cosP
+                                this[3] = -sinP
                             }
                         }
                     }
@@ -265,7 +278,10 @@ internal fun DetailAmbient(
                             val x = card.left + cornerR + cornerR * cosP
                             val y = card.bottom - cornerR + cornerR * sinP
                             FloatArray(4).apply {
-                                this[0] = x; this[1] = y; this[2] = cosP; this[3] = sinP
+                                this[0] = x
+                                this[1] = y
+                                this[2] = cosP
+                                this[3] = sinP
                             }
                         }
                         u <= uStraight -> {
@@ -273,7 +289,10 @@ internal fun DetailAmbient(
                             val x = card.left + cornerR + a * straightW
                             val y = card.bottom
                             FloatArray(4).apply {
-                                this[0] = x; this[1] = y; this[2] = 0f; this[3] = 1f
+                                this[0] = x
+                                this[1] = y
+                                this[2] = 0f
+                                this[3] = 1f
                             }
                         }
                         else -> {
@@ -284,7 +303,10 @@ internal fun DetailAmbient(
                             val x = card.right - cornerR + cornerR * cosP
                             val y = card.bottom - cornerR + cornerR * sinP
                             FloatArray(4).apply {
-                                this[0] = x; this[1] = y; this[2] = cosP; this[3] = sinP
+                                this[0] = x
+                                this[1] = y
+                                this[2] = cosP
+                                this[3] = sinP
                             }
                         }
                     }
@@ -380,8 +402,10 @@ internal fun DetailAmbient(
                     botFill1.lineTo(bxB, byB)
                     botFill2.lineTo(bxB, byB)
                 }
-                topFill1.close(); topFill2.close()
-                botFill1.close(); botFill2.close()
+                topFill1.close()
+                topFill2.close()
+                botFill1.close()
+                botFill2.close()
 
                 val shift1 = (t * 20f) % cw
                 val shift2 = (-t * 26f) % cw

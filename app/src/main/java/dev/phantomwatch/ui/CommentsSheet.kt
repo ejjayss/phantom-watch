@@ -7,18 +7,16 @@ import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -86,27 +84,26 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
-import dev.phantomwatch.ui.settings.trashPainter
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onLongClick
@@ -127,25 +124,27 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.animation.core.spring
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import coil3.compose.AsyncImage
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
-import coil3.compose.AsyncImage
-import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
 import dev.phantomwatch.core.Push
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.social.MentionHandle
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.social.watchComments
-import java.text.NumberFormat
-import java.util.Locale
-import kotlin.math.roundToInt
+import dev.phantomwatch.ui.settings.trashPainter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.roundToInt
 
 internal val CommentsSheetCorner = 12.dp
 
@@ -571,274 +570,278 @@ internal fun CommentsSheet(
         exit = if (hostDriven) ExitTransition.None else slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it },
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        Column(
-            Modifier.widthIn(max = 600.dp).fillMaxHeight()
-                .offset { IntOffset(0, (dragBridge.slidePx + dragBridge.offsetPx).roundToInt()) }
-                .onGloballyPositioned { sheetHPx = it.size.height.toFloat() }
-                .clip(RoundedCornerShape(topStart = CommentsSheetCorner, topEnd = CommentsSheetCorner))
-                .background(SheetBg)
-                // host-driven is parent-positioned; standalone needs system insets
-                .then(when {
-                    hostDriven -> Modifier
-                    topInset -> Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
-                    else -> Modifier.windowInsetsPadding(WindowInsets.navigationBars)
-                })
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .nestedScroll(sheetNested),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp).then(drag),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                Modifier.widthIn(max = 600.dp).fillMaxHeight()
+                    .offset { IntOffset(0, (dragBridge.slidePx + dragBridge.offsetPx).roundToInt()) }
+                    .onGloballyPositioned { sheetHPx = it.size.height.toFloat() }
+                    .clip(RoundedCornerShape(topStart = CommentsSheetCorner, topEnd = CommentsSheetCorner))
+                    .background(SheetBg)
+                    // host-driven is parent-positioned; standalone needs system insets
+                    .then(when {
+                        hostDriven -> Modifier
+                        topInset -> Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
+                        else -> Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                    })
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .nestedScroll(sheetNested),
             ) {
-                Box(Modifier.size(24.dp))
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val total = page?.total ?: 0
-                        Text(
-                            pluralStringResource(
-                                R.plurals.comments_header, total,
-                                NumberFormat.getNumberInstance(Locale.US).format(total),
-                            ),
-                            color = BodyInk, fontSize = 15.sp, fontFamily = WorkSans,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.width(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 14.dp).then(drag),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(24.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val total = page?.total ?: 0
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.comments_header, total,
+                                    NumberFormat.getNumberInstance(Locale.US).format(total),
+                                ),
+                                color = BodyInk, fontSize = 15.sp, fontFamily = WorkSans,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sort),
+                                contentDescription = stringResource(R.string.comments_sort),
+                                tint = BodyInk, modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier.size(24.dp).clip(CircleShape).background(HandleInk)
+                            .clickable { if (hostDriven) closeSheet() else state.targetState = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_sort),
-                            contentDescription = stringResource(R.string.comments_sort),
-                            tint = BodyInk, modifier = Modifier.size(18.dp),
+                            painter = painterResource(R.drawable.ic_close),
+                            contentDescription = stringResource(R.string.comments_close),
+                            tint = BodyInk, modifier = Modifier.size(13.dp),
                         )
                     }
                 }
-                Box(
-                    Modifier.size(24.dp).clip(CircleShape).background(HandleInk)
-                        .clickable { if (hostDriven) closeSheet() else state.targetState = false },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.comments_close),
-                        tint = BodyInk, modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                val p = page
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize().graphicsLayer { alpha = listFade.value },
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-                ) {
-                    when {
-                        p == null && failed -> item {
-                            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(stringResource(R.string.comments_unavailable), color = Slate500, fontSize = 13.sp, fontFamily = WorkSans)
-                                    Text(
-                                        stringResource(R.string.comments_tap_retry), color = Cyan, fontSize = 12.sp, fontFamily = WorkSans,
-                                        modifier = Modifier.padding(top = 6.dp).clickable { attempt++ },
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    val p = page
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = listFade.value },
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
+                    ) {
+                        when {
+                            p == null && failed -> item {
+                                Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(stringResource(R.string.comments_unavailable), color = Slate500, fontSize = 13.sp, fontFamily = WorkSans)
+                                        Text(
+                                            stringResource(R.string.comments_tap_retry), color = Cyan, fontSize = 12.sp, fontFamily = WorkSans,
+                                            modifier = Modifier.padding(top = 6.dp).clickable { attempt++ },
+                                        )
+                                    }
+                                }
+                            }
+                            p == null -> item {
+                                Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = Cyan, modifier = Modifier.size(20.dp))
+                                }
+                            }
+                            p.items.isEmpty() -> item {
+                                Box(Modifier.fillParentMaxSize())
+                            }
+                            else -> {
+                                val roots = p.items.filter { it.parent == 0L }
+                                val kids = p.items.filter { it.parent != 0L }
+                                    .groupBy { it.parent }
+                                    .mapValues { (_, v) -> v.sortedBy { it.at } }
+                                val threadActions =
+                                    ThreadActions(startReply, { if (!it.pending) actionsTarget = it }, castComment, onBadge = { showBadge = true })
+                                items(roots, key = { it.id }) { root ->
+                                    ThreadNode(
+                                        comment = root,
+                                        depth = 0,
+                                        children = kids,
+                                        expanded = root.id in open,
+                                        onToggleRoot = { open = if (root.id in open) open - root.id else open + root.id },
+                                        actions = threadActions,
                                     )
                                 }
                             }
                         }
-                        p == null -> item {
-                            Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = Cyan, modifier = Modifier.size(20.dp))
-                            }
-                        }
-                        p.items.isEmpty() -> item {
-                            Box(Modifier.fillParentMaxSize())
-                        }
-                        else -> {
-                            val roots = p.items.filter { it.parent == 0L }
-                            val kids = p.items.filter { it.parent != 0L }
-                                .groupBy { it.parent }
-                                .mapValues { (_, v) -> v.sortedBy { it.at } }
-                            val threadActions = ThreadActions(startReply, { if (!it.pending) actionsTarget = it }, castComment, onBadge = { showBadge = true })
-                            items(roots, key = { it.id }) { root ->
-                                ThreadNode(
-                                    comment = root,
-                                    depth = 0,
-                                    children = kids,
-                                    expanded = root.id in open,
-                                    onToggleRoot = { open = if (root.id in open) open - root.id else open + root.id },
-                                    actions = threadActions,
-                                )
-                            }
-                        }
                     }
-                }
-                if (p?.items?.isEmpty() == true) {
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer { alpha = listFade.value },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            Modifier.offset(y = (-48).dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                    if (p?.items?.isEmpty() == true) {
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer { alpha = listFade.value },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(Modifier.graphicsLayer { alpha = if (imeVisible) 0f else 1f }) {
-                                SkullHero(160.dp)
-                            }
-                            if (!imeVisible) {
-                                Text(
-                                    stringResource(R.string.comments_empty),
-                                    color = Slate400, fontSize = 13.sp, fontFamily = Lilita,
-                                    modifier = Modifier.padding(top = 12.dp),
-                                )
-                                Text(
-                                    stringResource(R.string.comments_empty_first),
-                                    color = Slate500, fontSize = 12.sp, fontFamily = WorkSans,
-                                    modifier = Modifier.padding(top = 6.dp),
-                                )
+                            Column(
+                                Modifier.offset(y = (-48).dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(Modifier.graphicsLayer { alpha = if (imeVisible) 0f else 1f }) {
+                                    SkullHero(160.dp)
+                                }
+                                if (!imeVisible) {
+                                    Text(
+                                        stringResource(R.string.comments_empty),
+                                        color = Slate400, fontSize = 13.sp, fontFamily = Lilita,
+                                        modifier = Modifier.padding(top = 12.dp),
+                                    )
+                                    Text(
+                                        stringResource(R.string.comments_empty_first),
+                                        color = Slate500, fontSize = 12.sp, fontFamily = WorkSans,
+                                        modifier = Modifier.padding(top = 6.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (showBadge) InfoDialog(
-                title = stringResource(R.string.comments_dev_badge_title), body = stringResource(R.string.comments_dev_badge_body),
-                confirm = stringResource(R.string.common_close), onConfirm = { showBadge = false }, icon = painterResource(R.drawable.ic_developer_badge), iconSize = 72.dp, iconTint = Cyan,
-            )
-            deleteTarget?.let { comment ->
-                val hasReplies = page?.items?.any { it.parent == comment.id } == true
-                ConfirmDialog(
-                    title = stringResource(R.string.comments_delete_title),
-                    body = stringResource(
-                        if (hasReplies) R.string.comments_delete_body_replies else R.string.comments_delete_body,
-                    ),
-                    cancel = stringResource(R.string.common_cancel),
-                    confirm = stringResource(R.string.common_delete),
-                    onCancel = { deleteTarget = null },
-                    onConfirm = {
-                        deleteTarget = null
-                        val snapshot = page
-                        val shots = listOfNotNull(comment.image) +
-                            page?.items.orEmpty().filter { it.parent == comment.id }.mapNotNull { it.image }
-                        val removedIds = mutableSetOf<Long>()
-                        val byParent = page?.items.orEmpty().groupBy { it.parent }
-                        fun collect(cid: Long) {
-                            removedIds += cid
-                            byParent[cid].orEmpty().forEach { collect(it.id) }
-                        }
-                        collect(comment.id)
-                        if (snapshot != null) {
-                            page = snapshot.copy(
-                                items = snapshot.items.filter { it.id !in removedIds },
-                                total = (snapshot.total - removedIds.size).coerceAtLeast(0),
-                            )
-                        }
-                        scope.launch {
-                            if (Social.deleteComment(comment.id)) {
-                                shots.forEach { Social.deleteImage(it) }
-                                open = open - removedIds
-                                Social.comments(media.kind, id)?.let { page = it }
-                                Toast.makeText(ctx, R.string.comments_deleted, Toast.LENGTH_SHORT).show()
-                            } else {
-                                if (snapshot != null) page = snapshot
-                                actionError = R.string.comments_delete_failed to false
+                if (showBadge) InfoDialog(
+                    title = stringResource(R.string.comments_dev_badge_title), body = stringResource(R.string.comments_dev_badge_body),
+                    confirm = stringResource(R.string.common_close),
+                    onConfirm = { showBadge = false },
+                    icon = painterResource(R.drawable.ic_developer_badge), iconSize = 72.dp, iconTint = Cyan,
+                )
+                deleteTarget?.let { comment ->
+                    val hasReplies = page?.items?.any { it.parent == comment.id } == true
+                    ConfirmDialog(
+                        title = stringResource(R.string.comments_delete_title),
+                        body = stringResource(
+                            if (hasReplies) R.string.comments_delete_body_replies else R.string.comments_delete_body,
+                        ),
+                        cancel = stringResource(R.string.common_cancel),
+                        confirm = stringResource(R.string.common_delete),
+                        onCancel = { deleteTarget = null },
+                        onConfirm = {
+                            deleteTarget = null
+                            val snapshot = page
+                            val shots = listOfNotNull(comment.image) +
+                                page?.items.orEmpty().filter { it.parent == comment.id }.mapNotNull { it.image }
+                            val removedIds = mutableSetOf<Long>()
+                            val byParent = page?.items.orEmpty().groupBy { it.parent }
+                            fun collect(cid: Long) {
+                                removedIds += cid
+                                byParent[cid].orEmpty().forEach { collect(it.id) }
                             }
-                        }
-                    },
-                )
-            }
-            reportTarget?.let { comment ->
-                CommentReportDialog(
-                    onDismiss = { reportTarget = null },
-                    onReport = { reason ->
-                        reportTarget = null
-                        scope.launch {
-                            val ok = Social.reportComment(comment.id, reason)
-                            actionError = if (ok) R.string.comments_reported to true else R.string.comments_report_failed to false
-                        }
-                    },
-                )
-            }
-            actionError?.let { (message, ok) ->
-                Text(
-                    stringResource(message),
-                    color = if (ok) Cyan else Color(0xFFF87171),
-                    fontSize = 12.sp,
-                    fontFamily = WorkSans,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
-            Composer(
-                field = ComposerField(input, { v ->
-                    input = if (v.text.length <= 500) v else TextFieldValue(
-                        annotatedString = AnnotatedString(v.text.take(500)),
-                        selection = TextRange(500),
-                    )
-                }, sending, focus),
-                ui = ComposerUi(
-                    error?.let { stringResource(it) }, replyName, photoPreview,
-                    onCamera = photoShot, onGallery = photoPick, onRemovePhoto = { photo = null },
-                    onCancelReply = if (editingId > 0) cancelEdit else cancelReply, onSubmit = submit,
-                    editing = editingId > 0,
-                ),
-            )
-        }
-        if (actionsTarget != null) {
-            Dialog(
-                onDismissRequest = ::closeActions,
-                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    val actionScrimNow = actionScrim * (1f - (actionDragPx / closePx).coerceIn(0f, 1f))
-                    Box(
-                        Modifier.fillMaxSize().background(Color.Black.copy(alpha = actionScrimNow))
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                                closeActions()
-                            },
-                    )
-                    Box(Modifier.fillMaxSize()) {
-                        val context = LocalContext.current
-                        actionsTarget?.let { target ->
-                            Column(
-                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 600.dp)
-                                    .then(actionDrag)
-                                    .offset {
-                                        IntOffset(0, (actionSlide.dp.toPx() + actionDragPx).roundToInt())
-                                    }
-                                    .graphicsLayer { alpha = actionOut }
-                                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
-                                    .background(OptionBg)
-                                    .windowInsetsPadding(WindowInsets.navigationBars),
-                            ) {
-                                Box(
-                                    Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)
-                                        .size(width = 32.dp, height = 4.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(MetaInk.copy(alpha = 0.45f)),
+                            collect(comment.id)
+                            if (snapshot != null) {
+                                page = snapshot.copy(
+                                    items = snapshot.items.filter { it.id !in removedIds },
+                                    total = (snapshot.total - removedIds.size).coerceAtLeast(0),
                                 )
-                                ReactionRow { index ->
-                                    castComment(target, Social.reactionValue(index))
-                                    closeActions()
-                                }
-                                if (target.mine) {
-                                    ActionRow(R.drawable.ic_edit, stringResource(R.string.comments_edit)) {
-                                        closeActions()
-                                        startEdit(target)
-                                    }
-                                }
-                                ActionRow(R.drawable.ic_reply_arrow, stringResource(R.string.comments_reply)) {
-                                    closeActions()
-                                    startReply(target)
-                                }
-                                ActionRow(R.drawable.ic_copy, stringResource(R.string.comments_copy)) {
-                                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cb.setPrimaryClip(ClipData.newPlainText("comment", target.body))
-                                    closeActions()
-                                }
-                                if (target.mine) {
-                                    ActionRow(trashPainter(), stringResource(R.string.common_delete)) {
-                                        closeActions()
-                                        deleteTarget = target
-                                    }
+                            }
+                            scope.launch {
+                                if (Social.deleteComment(comment.id)) {
+                                    shots.forEach { Social.deleteImage(it) }
+                                    open = open - removedIds
+                                    Social.comments(media.kind, id)?.let { page = it }
+                                    Toast.makeText(ctx, R.string.comments_deleted, Toast.LENGTH_SHORT).show()
                                 } else {
-                                    ActionRow(R.drawable.ic_flag, stringResource(R.string.comments_report)) {
+                                    if (snapshot != null) page = snapshot
+                                    actionError = R.string.comments_delete_failed to false
+                                }
+                            }
+                        },
+                    )
+                }
+                reportTarget?.let { comment ->
+                    CommentReportDialog(
+                        onDismiss = { reportTarget = null },
+                        onReport = { reason ->
+                            reportTarget = null
+                            scope.launch {
+                                val ok = Social.reportComment(comment.id, reason)
+                                actionError = if (ok) R.string.comments_reported to true else R.string.comments_report_failed to false
+                            }
+                        },
+                    )
+                }
+                actionError?.let { (message, ok) ->
+                    Text(
+                        stringResource(message),
+                        color = if (ok) Cyan else Color(0xFFF87171),
+                        fontSize = 12.sp,
+                        fontFamily = WorkSans,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                Composer(
+                    field = ComposerField(input, { v ->
+                        input = if (v.text.length <= 500) v else TextFieldValue(
+                            annotatedString = AnnotatedString(v.text.take(500)),
+                            selection = TextRange(500),
+                        )
+                    }, sending, focus),
+                    ui = ComposerUi(
+                        error?.let { stringResource(it) }, replyName, photoPreview,
+                        onCamera = photoShot, onGallery = photoPick, onRemovePhoto = { photo = null },
+                        onCancelReply = if (editingId > 0) cancelEdit else cancelReply, onSubmit = submit,
+                        editing = editingId > 0,
+                    ),
+                )
+            }
+            if (actionsTarget != null) {
+                Dialog(
+                    onDismissRequest = ::closeActions,
+                    properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        val actionScrimNow = actionScrim * (1f - (actionDragPx / closePx).coerceIn(0f, 1f))
+                        Box(
+                            Modifier.fillMaxSize().background(Color.Black.copy(alpha = actionScrimNow))
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                                    closeActions()
+                                },
+                        )
+                        Box(Modifier.fillMaxSize()) {
+                            val context = LocalContext.current
+                            actionsTarget?.let { target ->
+                                Column(
+                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 600.dp)
+                                        .then(actionDrag)
+                                        .offset {
+                                            IntOffset(0, (actionSlide.dp.toPx() + actionDragPx).roundToInt())
+                                        }
+                                        .graphicsLayer { alpha = actionOut }
+                                        .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                        .background(OptionBg)
+                                        .windowInsetsPadding(WindowInsets.navigationBars),
+                                ) {
+                                    Box(
+                                        Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp)
+                                            .size(width = 32.dp, height = 4.dp)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(MetaInk.copy(alpha = 0.45f)),
+                                    )
+                                    ReactionRow { index ->
+                                        castComment(target, Social.reactionValue(index))
                                         closeActions()
-                                        reportTarget = target
+                                    }
+                                    if (target.mine) {
+                                        ActionRow(R.drawable.ic_edit, stringResource(R.string.comments_edit)) {
+                                            closeActions()
+                                            startEdit(target)
+                                        }
+                                    }
+                                    ActionRow(R.drawable.ic_reply_arrow, stringResource(R.string.comments_reply)) {
+                                        closeActions()
+                                        startReply(target)
+                                    }
+                                    ActionRow(R.drawable.ic_copy, stringResource(R.string.comments_copy)) {
+                                        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        cb.setPrimaryClip(ClipData.newPlainText("comment", target.body))
+                                        closeActions()
+                                    }
+                                    if (target.mine) {
+                                        ActionRow(trashPainter(), stringResource(R.string.common_delete)) {
+                                            closeActions()
+                                            deleteTarget = target
+                                        }
+                                    } else {
+                                        ActionRow(R.drawable.ic_flag, stringResource(R.string.comments_report)) {
+                                            closeActions()
+                                            reportTarget = target
+                                        }
                                     }
                                 }
                             }
@@ -848,7 +851,6 @@ internal fun CommentsSheet(
             }
         }
     }
-}
 }
 
 @Composable
@@ -906,5 +908,3 @@ internal data class ThreadActions(
     val actions: (Social.Comment) -> Unit,
     val vote: (Social.Comment, Int) -> Unit, val onBadge: () -> Unit = {},
 )
-
-

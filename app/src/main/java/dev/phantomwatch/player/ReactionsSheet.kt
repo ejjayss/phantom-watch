@@ -93,128 +93,128 @@ internal fun ReactionsSheet(
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
             )
             BoxWithConstraints(Modifier.fillMaxSize()) {
-            val cardH = minOf(360.dp, maxHeight * 0.75f)
-            val listMax = (cardH - 90.dp).coerceAtLeast(56.dp)
-            val listH = minOf(listMax, maxOf(56.dp, (reactors.orEmpty().size * 56 + 14).dp))
-            Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 360.dp)
-                    .padding(horizontal = 16.dp)
-                    .navigationBarsPadding()
-                    .padding(bottom = 16.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(ReactionsCardBg)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .heightIn(max = cardH)
-                    .graphicsLayer { alpha = fade.value },
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                val cardH = minOf(360.dp, maxHeight * 0.75f)
+                val listMax = (cardH - 90.dp).coerceAtLeast(56.dp)
+                val listH = minOf(listMax, maxOf(56.dp, (reactors.orEmpty().size * 56 + 14).dp))
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 360.dp)
+                        .padding(horizontal = 16.dp)
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ReactionsCardBg)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                        .heightIn(max = cardH)
+                        .graphicsLayer { alpha = fade.value },
                 ) {
-                    Text(
-                        stringResource(R.string.player_reactions), color = Color.White,
-                        fontSize = 20.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        Modifier.size(24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
-                            .clickable { onDismiss() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CloseIcon(contentDescription = stringResource(R.string.common_close), tint = Slate300, size = 12.dp)
-                    }
-                }
-                val listState = rememberLazyListState()
-                Box(Modifier.height(listH)) {
-                    when {
-                        reactors == null && !failed -> Box(
-                            Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(color = Cyan, modifier = Modifier.size(22.dp))
-                        }
-                        failed -> Box(
-                            Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                stringResource(R.string.player_reactions_failed),
-                                color = Slate400, fontSize = 15.sp, fontFamily = WorkSans,
-                            )
-                        }
-                        shown.isEmpty() -> Box(
-                            Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                stringResource(R.string.player_reactions_empty),
-                                color = Slate400, fontSize = 15.sp, fontFamily = WorkSans,
-                            )
-                        }
-                        else -> Box(Modifier.fillMaxSize()) {
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(0.dp),
-                            ) {
-                                items(shown, key = { it.userId }) { reactor ->
-                                    ReactorRow(reactor)
-                                }
-                            }
-                            if (listState.canScrollBackward) {
-                                Box(
-                                    Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
-                                        .background(Brush.verticalGradient(listOf(ReactionsCardBg, ReactionsCardBg.copy(alpha = 0f)))),
-                                )
-                            }
-                            if (listState.canScrollForward) {
-                                Box(
-                                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp)
-                                        .background(Brush.verticalGradient(listOf(ReactionsCardBg.copy(alpha = 0f), ReactionsCardBg))),
-                                )
-                            }
-                        }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                ) {
-                    Box(
-                        Modifier.height(28.dp)
-                            .clip(CircleShape)
-                            .background(if (filter == null) Color.White.copy(alpha = 0.14f) else Color.Transparent)
-                            .clickable { filter = null }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            stringResource(R.string.player_reactions_all),
-                            color = if (filter == null) Color.White else Slate400,
-                            fontSize = 12.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+                            stringResource(R.string.player_reactions), color = Color.White,
+                            fontSize = 20.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
                         )
+                        Box(
+                            Modifier.size(24.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+                                .clickable { onDismiss() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CloseIcon(contentDescription = stringResource(R.string.common_close), tint = Slate300, size = 12.dp)
+                        }
                     }
-                    counts.forEach { (reaction, count) ->
-                        Row(
+                    val listState = rememberLazyListState()
+                    Box(Modifier.height(listH)) {
+                        when {
+                            reactors == null && !failed -> Box(
+                                Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(color = Cyan, modifier = Modifier.size(22.dp))
+                            }
+                            failed -> Box(
+                                Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    stringResource(R.string.player_reactions_failed),
+                                    color = Slate400, fontSize = 15.sp, fontFamily = WorkSans,
+                                )
+                            }
+                            shown.isEmpty() -> Box(
+                                Modifier.fillMaxSize(), contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    stringResource(R.string.player_reactions_empty),
+                                    color = Slate400, fontSize = 15.sp, fontFamily = WorkSans,
+                                )
+                            }
+                            else -> Box(Modifier.fillMaxSize()) {
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                                ) {
+                                    items(shown, key = { it.userId }) { reactor ->
+                                        ReactorRow(reactor)
+                                    }
+                                }
+                                if (listState.canScrollBackward) {
+                                    Box(
+                                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(22.dp)
+                                            .background(Brush.verticalGradient(listOf(ReactionsCardBg, ReactionsCardBg.copy(alpha = 0f)))),
+                                    )
+                                }
+                                if (listState.canScrollForward) {
+                                    Box(
+                                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp)
+                                            .background(Brush.verticalGradient(listOf(ReactionsCardBg.copy(alpha = 0f), ReactionsCardBg))),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    ) {
+                        Box(
                             Modifier.height(28.dp)
                                 .clip(CircleShape)
-                                .background(if (filter == reaction) Color.White.copy(alpha = 0.14f) else Color.Transparent)
-                                .clickable { filter = reaction }
+                                .background(if (filter == null) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                                .clickable { filter = null }
                                 .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            contentAlignment = Alignment.Center,
                         ) {
-                            ReactionFiles.getOrNull(reaction - Social.REACTION)?.let { file ->
-                                ReactionArt(file, 18.dp, static = true)
-                            }
                             Text(
-                                compactCount(count), color = Slate300, fontSize = 13.sp,
-                                fontFamily = WorkSans, modifier = Modifier.padding(start = 6.dp),
+                                stringResource(R.string.player_reactions_all),
+                                color = if (filter == null) Color.White else Slate400,
+                                fontSize = 12.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
                             )
+                        }
+                        counts.forEach { (reaction, count) ->
+                            Row(
+                                Modifier.height(28.dp)
+                                    .clip(CircleShape)
+                                    .background(if (filter == reaction) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                                    .clickable { filter = reaction }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ReactionFiles.getOrNull(reaction - Social.REACTION)?.let { file ->
+                                    ReactionArt(file, 18.dp, static = true)
+                                }
+                                Text(
+                                    compactCount(count), color = Slate300, fontSize = 13.sp,
+                                    fontFamily = WorkSans, modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
                         }
                     }
                 }
-            }
             }
         }
     }
@@ -237,4 +237,3 @@ private fun ReactorRow(reactor: Social.Reactor) {
         }
     }
 }
-

@@ -15,8 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,7 +69,8 @@ fun ReactionArt(
     var introDone by remember { mutableStateOf(static) }
     LaunchedEffect(composition, static) {
         if (static) return@LaunchedEffect
-        composition?.let { delay((it.duration * 1000).toLong() + 120); introDone = true }
+        composition?.let { delay((it.duration * 1000).toLong() + 120)
+            introDone = true }
     }
     val hot = playing || (!static && !introDone)
     val anim by animateLottieCompositionAsState(
@@ -96,7 +97,7 @@ fun ReactionArt(
                     scaleY = box.scale * grow
                     translationX = -size.toPx() * box.dx * grow
                     translationY = size.toPx() * box.dy * grow
-                }
+                },
             ) {
                 val area = this.size
                 with(discPainter) { draw(size = area, colorFilter = ColorFilter.tint(disc)) }

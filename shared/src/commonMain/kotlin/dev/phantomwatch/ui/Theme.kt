@@ -5,7 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.lilita_one_regular
+import dev.phantomwatch.res.work_sans_bold
+import dev.phantomwatch.res.work_sans_medium
+import dev.phantomwatch.res.work_sans_regular
+import dev.phantomwatch.res.work_sans_semibold
 import org.jetbrains.compose.resources.Font
 
 val Bg = Color(0xFF121011)

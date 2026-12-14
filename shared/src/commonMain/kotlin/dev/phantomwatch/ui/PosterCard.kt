@@ -37,7 +37,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.core.Log
 import dev.phantomwatch.data.Title
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.ic_play_outline
 import org.jetbrains.compose.resources.painterResource
 
 @Composable
@@ -155,7 +156,8 @@ private fun TopTenWide(rank: Int, item: Title, width: Dp, height: Dp, onOpen: (T
                 )
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(Res.drawable.ic_play_outline), contentDescription = null, tint = Slate500, modifier = Modifier.size(maxOf(13.dp, width * 0.13f)))
+                    Icon(painterResource(Res.drawable.ic_play_outline), contentDescription = null, tint = Slate500, modifier = Modifier.size(maxOf(13.dp,
+                        width * 0.13f,)))
                 }
             }
         }
@@ -183,7 +185,8 @@ private fun TopTenTall(rank: Int, item: Title, width: Dp, height: Dp, onOpen: (T
                 AsyncImage(model = poster, contentDescription = item.title, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(Res.drawable.ic_play_outline), contentDescription = null, tint = Slate500, modifier = Modifier.size(maxOf(13.dp, width * 0.13f)))
+                    Icon(painterResource(Res.drawable.ic_play_outline), contentDescription = null, tint = Slate500, modifier = Modifier.size(maxOf(13.dp,
+                        width * 0.13f,)))
                 }
             }
         }

@@ -21,8 +21,10 @@ import org.json.JSONObject
 internal object PhantomDownload {
     private const val PHANTOM = "com.phantom.app"
     private const val ACTION = "com.phantom.app.action.DOWNLOAD_JOB"
+
     // private const val INSTALL_URL = "https://github.com/ejjays/phantom-dl/releases/latest"
     private const val INSTALL_URL = "https://github.com/ejjayss/phantom/releases/latest"
+
     // private const val DOWNLOADER_API = "https://api.github.com/repos/ejjays/phantom-dl/releases/latest"
     private const val DOWNLOADER_API = "https://api.github.com/repos/ejjayss/phantom/releases/latest"
     private const val SAVE_SUBDIR = "PhantomWatch"
@@ -106,7 +108,7 @@ internal object PhantomDownload {
                         .put("headers", fh)
                         .put("height", f.height)
                         .put("label", f.label.ifBlank { if (f.height > 0) "${f.height}p" else "Auto" })
-                        .put("isHls", f.isHls || f.url.contains(".m3u8", ignoreCase = true))
+                        .put("isHls", f.isHls || f.url.contains(".m3u8", ignoreCase = true)),
                 )
             }
             if (arr.length() > 0) job.put("formats", arr)
@@ -119,8 +121,8 @@ internal object PhantomDownload {
                     JSONObject()
                         .put("url", sub.url)
                         .put("lang", "en")
-                        .put("label", sub.label)
-                )
+                        .put("label", sub.label),
+                ),
             )
         }
         return job.toString().also { lastJob = it }
@@ -164,7 +166,7 @@ internal object PhantomDownload {
         try {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse(INSTALL_URL))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (_: Exception) {
         }
@@ -190,7 +192,7 @@ internal object PhantomDownload {
                                 .putExtra("size", release.size)
                                 .putExtra("packageName", PHANTOM)
                                 .putExtra("job", job)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     }
                 }

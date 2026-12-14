@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerControllerTest {
-
     @Test
     fun burstStartsAtOneStep() {
         assertEquals(10, burstSeconds(null, SeekSide.Right, 5_000L, 0, 10))

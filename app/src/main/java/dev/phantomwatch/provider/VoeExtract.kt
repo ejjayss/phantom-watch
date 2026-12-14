@@ -11,12 +11,12 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import dev.phantomwatch.core.AppLog
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import org.json.JSONArray
-import org.json.JSONObject
 
 // voe only hands out its media URL to a browser that passes /engine/update, so the page has to
 // run. no JS bridge, and the WebView dies with the answer
@@ -72,6 +72,7 @@ object VoeExtract {
         val out = AtomicReference<JSONObject>()
         private val host = AtomicReference("voe.sx")
         private val view = AtomicReference<WebView>()
+
         // path must end in the extension; jwplayer's ping carries a media URL in its query
         private val media = Regex("""https?://[^?#"'\s]+\.(?:m3u8|mp4)(?:[?#].*)?""")
 

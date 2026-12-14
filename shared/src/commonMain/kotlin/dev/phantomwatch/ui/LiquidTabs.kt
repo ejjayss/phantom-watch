@@ -6,19 +6,18 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.MutatorMutex
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +37,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -95,7 +95,7 @@ suspend fun PointerInputScope.inspectDragGestures(
     onDragStart: (down: PointerInputChange) -> Unit = {},
     onDragEnd: (change: PointerInputChange) -> Unit = {},
     onDragCancel: () -> Unit = {},
-    onDrag: (change: PointerInputChange, dragAmount: Offset) -> Unit
+    onDrag: (change: PointerInputChange, dragAmount: Offset) -> Unit,
 ) {
     awaitEachGesture {
         val initialDown = awaitFirstDown(false, PointerEventPass.Initial)
@@ -108,7 +108,7 @@ suspend fun PointerInputScope.inspectDragGestures(
         val upEvent =
             drag(
                 pointerId = drag.id,
-                onDrag = { onDrag(it, it.positionChange()) }
+                onDrag = { onDrag(it, it.positionChange()) },
             )
         if (upEvent == null) {
             onDragCancel()
@@ -120,7 +120,7 @@ suspend fun PointerInputScope.inspectDragGestures(
 
 private suspend inline fun AwaitPointerEventScope.drag(
     pointerId: PointerId,
-    onDrag: (PointerInputChange) -> Unit
+    onDrag: (PointerInputChange) -> Unit,
 ): PointerInputChange? {
     val isPointerUp = currentEvent.changes.fastFirstOrNull { it.id == pointerId }?.pressed != true
     if (isPointerUp) {
@@ -140,7 +140,7 @@ private suspend inline fun AwaitPointerEventScope.drag(
 }
 
 private suspend inline fun AwaitPointerEventScope.awaitDragOrUp(
-    pointerId: PointerId
+    pointerId: PointerId,
 ): PointerInputChange? {
     var pointer = pointerId
     while (true) {
@@ -174,7 +174,6 @@ class DampedDragAnimation(
     val onDragStopped: DampedDragAnimation.() -> Unit,
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
 ) {
-
     private val valueAnimationSpec =
         spring(1f, 1000f, visibilityThreshold)
     private val velocityAnimationSpec =
@@ -222,7 +221,7 @@ class DampedDragAnimation(
             onDragCancel = {
                 onDragStopped()
                 release()
-            }
+            },
         ) { change, dragAmount ->
             onDrag(size, dragAmount)
         }
@@ -276,7 +275,7 @@ class DampedDragAnimation(
     private fun updateVelocity() {
         velocityTracker.addPosition(
             Clock.System.now().toEpochMilliseconds(),
-            Offset(value, 0f)
+            Offset(value, 0f),
         )
         val targetVelocity = velocityTracker.calculateVelocity().x / (valueRange.endInclusive - valueRange.start)
         animationScope.launch { velocityAnimation.animateTo(targetVelocity, velocityAnimationSpec) }
@@ -285,9 +284,8 @@ class DampedDragAnimation(
 
 class InteractiveHighlight(
     val animationScope: CoroutineScope,
-    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset }
+    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
 ) {
-
     private val pressProgressAnimationSpec =
         spring(0.5f, 300f, 0.001f)
     private val positionAnimationSpec =
@@ -308,13 +306,13 @@ class InteractiveHighlight(
             if (progress > 0f) {
                 drawRect(
                     Color.White.copy(0.08f * progress),
-                    blendMode = BlendMode.Plus
+                    blendMode = BlendMode.Plus,
                 )
                 val radius = size.minDimension * 1.5f
                 val center = position(size, positionAnimation.value).let {
                     Offset(
                         it.x.fastCoerceIn(0f, size.width),
-                        it.y.fastCoerceIn(0f, size.height)
+                        it.y.fastCoerceIn(0f, size.height),
                     )
                 }
                 drawRect(
@@ -323,9 +321,9 @@ class InteractiveHighlight(
                         0.5f to Color.White.copy(0.15f * progress),
                         1.0f to Color.Transparent,
                         center = center,
-                        radius = radius
+                        radius = radius,
                     ),
-                    blendMode = BlendMode.Plus
+                    blendMode = BlendMode.Plus,
                 )
             }
 
@@ -353,7 +351,7 @@ class InteractiveHighlight(
                         launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
                         launch { positionAnimation.animateTo(startPosition, positionAnimationSpec) }
                     }
-                }
+                },
             ) { change, _ ->
                 animationScope.launch { positionAnimation.snapTo(change.position) }
             }
@@ -370,7 +368,7 @@ internal val LocalLiquidBottomTabTinted = staticCompositionLocalOf { false }
 fun RowScope.LiquidBottomTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val scale = LocalLiquidBottomTabScale.current
     Column(
@@ -379,7 +377,7 @@ fun RowScope.LiquidBottomTab(
                 interactionSource = null,
                 indication = null,
                 role = Role.Tab,
-                onClick = onClick
+                onClick = onClick,
             )
             .fillMaxHeight()
             .weight(1f)
@@ -390,7 +388,7 @@ fun RowScope.LiquidBottomTab(
             },
         verticalArrangement = Arrangement.spacedBy(2f.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
-        content = content
+        content = content,
     )
 }
 
@@ -406,7 +404,7 @@ fun LiquidBottomTabs(
     containerColor: Color = Color(0xFF121212).copy(0.4f),
     showGlass: Boolean = true,
     borderColor: Color = Color.Transparent,
-    content: @Composable RowScope.() -> Unit
+    content: @Composable RowScope.() -> Unit,
 ) {
     val density = LocalDensity.current
     val animationScope = rememberCoroutineScope()
@@ -415,7 +413,7 @@ fun LiquidBottomTabs(
     }
     BoxWithConstraints(
         modifier,
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.CenterStart,
     ) {
         val tabWidth = with(density) {
             (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
@@ -434,34 +432,34 @@ fun LiquidBottomTabs(
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
         val dampedDragAnimation = remember(animationScope) {
             DampedDragAnimation(
-            animationScope = animationScope,
-            initialValue = selectedTabIndex().toFloat(),
-            valueRange = 0f..(tabsCount - 1).toFloat(),
-            visibilityThreshold = 0.001f,
-            initialScale = 1f,
-            pressedScale = 78f / 56f,
-            onDragStarted = {},
-            onDragStopped = {
-                val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
-                currentIndex = targetIndex
-                animateToValue(targetIndex.toFloat())
-                animationScope.launch {
-                    offsetAnimation.animateTo(
-                        0f,
-                        spring(1f, 300f, 0.5f)
+                animationScope = animationScope,
+                initialValue = selectedTabIndex().toFloat(),
+                valueRange = 0f..(tabsCount - 1).toFloat(),
+                visibilityThreshold = 0.001f,
+                initialScale = 1f,
+                pressedScale = 78f / 56f,
+                onDragStarted = {},
+                onDragStopped = {
+                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    currentIndex = targetIndex
+                    animateToValue(targetIndex.toFloat())
+                    animationScope.launch {
+                        offsetAnimation.animateTo(
+                            0f,
+                            spring(1f, 300f, 0.5f),
+                        )
+                    }
+                },
+                onDrag = { _, dragAmount ->
+                    updateValue(
+                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                            .fastCoerceIn(0f, (tabsCount - 1).toFloat()),
                     )
-                }
-            },
-            onDrag = { _, dragAmount ->
-                updateValue(
-                    (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                )
-                animationScope.launch {
-                    offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
-                }
-            }
-        )
+                    animationScope.launch {
+                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
+                    }
+                },
+            )
         }
         LaunchedEffect(selectedTabIndex) {
             snapshotFlow { selectedTabIndex() }
@@ -485,9 +483,9 @@ fun LiquidBottomTabs(
                     Offset(
                         if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
                         else size.width - (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset,
-                        size.height / 2f
+                        size.height / 2f,
                     )
-                }
+                },
             )
         }
 
@@ -529,14 +527,14 @@ fun LiquidBottomTabs(
                                     scaleX = scale
                                     scaleY = scale
                                 },
-                                onDrawSurface = { drawRect(containerColor) }
+                                onDrawSurface = { drawRect(containerColor) },
                             )
                         } else {
                             Modifier
                                 .clip(Capsule())
                                 .background(containerColor)
                                 .border(1.dp, borderColor, Capsule())
-                        }
+                        },
                     )
                     .then(interactiveHighlight.modifier)
                     .height(64f.dp)
@@ -547,7 +545,7 @@ fun LiquidBottomTabs(
                 CompositionLocalProvider(
                     LocalLiquidBottomTabScale provides {
                         lerp(1f, 1.1f, dampedDragAnimation.pressProgress)
-                    }
+                    },
                 ) {
                     content()
                 }
@@ -558,7 +556,7 @@ fun LiquidBottomTabs(
                     LocalLiquidBottomTabScale provides {
                         lerp(1f, 1.1f, dampedDragAnimation.pressProgress)
                     },
-                    LocalLiquidBottomTabTinted provides true
+                    LocalLiquidBottomTabTinted provides true,
                 ) {
                     Row(
                         Modifier
@@ -577,14 +575,14 @@ fun LiquidBottomTabs(
                                     blur(8f.dp.toPx())
                                     lens(
                                         24f.dp.toPx() * progress,
-                                        24f.dp.toPx() * progress
+                                        24f.dp.toPx() * progress,
                                     )
                                 },
                                 highlight = {
                                     val progress = dampedDragAnimation.pressProgress
                                     Highlight.Default.copy(alpha = progress)
                                 },
-                                onDrawSurface = { drawRect(containerColor) }
+                                onDrawSurface = { drawRect(containerColor) },
                             )
                             .then(interactiveHighlight.modifier)
                             .height(56f.dp)
@@ -592,7 +590,7 @@ fun LiquidBottomTabs(
                             .padding(horizontal = 4f.dp)
                             .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
                         verticalAlignment = Alignment.CenterVertically,
-                        content = content
+                        content = content,
                     )
                 }
             }
@@ -615,14 +613,14 @@ fun LiquidBottomTabs(
                                     lens(
                                         10f.dp.toPx() * progress,
                                         14f.dp.toPx() * progress,
-                                        chromaticAberration = true
+                                        chromaticAberration = true,
                                     )
                                 },
                                 highlight = {
                                     val progress = dampedDragAnimation.pressProgress
                                     // lens() is dead without RuntimeShader so rim carries glass look at rest
                                     Highlight.Default.copy(
-                                        alpha = if (noLens) progress.coerceAtLeast(0.35f) else progress
+                                        alpha = if (noLens) progress.coerceAtLeast(0.35f) else progress,
                                     )
                                 },
                                 shadow = {
@@ -633,7 +631,7 @@ fun LiquidBottomTabs(
                                     val progress = dampedDragAnimation.pressProgress
                                     InnerShadow(
                                         radius = 8f.dp * (if (noLens) 1f else progress),
-                                        alpha = if (noLens) progress.coerceAtLeast(0.25f) else progress
+                                        alpha = if (noLens) progress.coerceAtLeast(0.25f) else progress,
                                     )
                                 },
                                 layerBlock = {
@@ -647,19 +645,19 @@ fun LiquidBottomTabs(
                                     val progress = dampedDragAnimation.pressProgress
                                     drawRect(
                                         Color.White.copy(0.1f),
-                                        alpha = 1f - progress
+                                        alpha = 1f - progress,
                                     )
                                     drawRect(Color.Black.copy(alpha = 0.03f * progress))
-                                }
+                                },
                             )
                         } else {
                             Modifier
                                 .clip(Capsule())
                                 .background(Color.White.copy(alpha = 0.12f))
-                        }
+                        },
                     )
                     .height(56f.dp)
-                    .fillMaxWidth(1f / tabsCount)
+                    .fillMaxWidth(1f / tabsCount),
             )
         }
     }

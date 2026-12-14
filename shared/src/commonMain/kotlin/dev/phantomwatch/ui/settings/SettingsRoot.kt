@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,7 +38,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.ic_cat_notifications
+import dev.phantomwatch.res.you_profile_anonymous
+import dev.phantomwatch.res.you_profile_note
+import dev.phantomwatch.res.you_section_general
+import dev.phantomwatch.res.you_section_notifications
+import dev.phantomwatch.res.you_section_playback
+import dev.phantomwatch.res.you_title_settings
 import dev.phantomwatch.ui.Badge
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita

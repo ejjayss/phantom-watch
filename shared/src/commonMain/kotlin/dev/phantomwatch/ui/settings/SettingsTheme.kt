@@ -13,11 +13,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.Cyan
-import dev.phantomwatch.ui.WorkSans
 import dev.phantomwatch.ui.Slate100
 import dev.phantomwatch.ui.Slate400
 import dev.phantomwatch.ui.Slate500
 import dev.phantomwatch.ui.SurfaceColor
+import dev.phantomwatch.ui.WorkSans
 
 val SettingsCanvas = Bg
 val SettingsSurface = SurfaceColor

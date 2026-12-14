@@ -1,15 +1,15 @@
 package dev.phantomwatch.core
 
-import java.net.Inet4Address
-import java.net.InetAddress
-import java.util.concurrent.TimeUnit
-import okhttp3.Dns
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import dev.phantomwatch.json.JSONObject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 
 object Http {
     const val UA = BROWSER_UA

@@ -27,6 +27,7 @@ class ProvidersTest {
         assertFalse(Providers.isTopTier(noSub))
         assertFalse(Providers.isTopTier(p720))
     }
+
     private fun legJson(vararg formats: String): JSONObject {
         val arr = JSONArray()
         formats.forEach { arr.put(JSONObject(it)) }

@@ -32,7 +32,8 @@ object MediaEnhance {
                     } else {
                         AppLog.d("enh downloading models")
                         c.installModule(installLog).addOnSuccessListener { done(it == true) }
-                            .addOnFailureListener { AppLog.d("enh install fail $it"); done(false) }
+                            .addOnFailureListener { AppLog.d("enh install fail $it")
+                                done(false) }
                     }
                 }.addOnFailureListener { done(false) }
             }.addOnFailureListener { done(false) }

@@ -21,15 +21,15 @@ import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.UpdateNotice
 import dev.phantomwatch.player.PhantomDownload
 import dev.phantomwatch.player.Pip
-import dev.phantomwatch.provider.JsProviders
 import dev.phantomwatch.player.Playback
+import dev.phantomwatch.provider.JsProviders
 import dev.phantomwatch.ui.PhantomTypography
 
 class MainActivity : ComponentActivity() {
     // android 13+ blocks notification until granted, killing media card while service runs, media read for MediaStore downloads as uri grants die on restart
     private val appPerms =
         registerForActivityResult(
-            androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
+            androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
         ) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {

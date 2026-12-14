@@ -53,10 +53,10 @@ import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.Cyan
-import dev.phantomwatch.ui.WorkSans
 import dev.phantomwatch.ui.Slate100
 import dev.phantomwatch.ui.Slate400
 import dev.phantomwatch.ui.Slate500
+import dev.phantomwatch.ui.WorkSans
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

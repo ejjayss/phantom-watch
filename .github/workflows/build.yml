@@ -44,6 +44,11 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v5
+      - name: Ktlint
+        run: |
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -sL -o ktlint.jar https://repo1.maven.org/maven2/io/github/ktlint/core/ktlint-cli/2.0.0/ktlint-cli-2.0.0-all.jar
+          echo "e1c8a7ca9432485887e9f788e272a949f08b3a0c26fb5f3cef49697cb46e4b1f  ktlint.jar" | sha256sum -c -
+          git ls-files '*.kt' '*.kts' | xargs java -jar ktlint.jar
       - name: Detekt
         run: ./gradlew :app:detekt -PcompileSdk=36 -PtargetSdk=36 -Pandroid.experimental.disableCompileSdkChecks=true
       - name: Wasm shell

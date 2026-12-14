@@ -2,14 +2,6 @@ package dev.phantomwatch.subs
 
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
-import java.io.File
-import java.net.URL
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
-import javax.crypto.Cipher
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.SecretKeySpec
-import kotlin.math.ceil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -22,6 +14,14 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okio.Buffer
 import org.json.JSONObject
+import java.io.File
+import java.net.URL
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import kotlin.math.ceil
 
 // one pass over the whole episode's HLS audio, ahead of the playhead: the live stream only
 // covers the opening minute, this replaces it with exact timing for everything after
@@ -49,6 +49,7 @@ internal object PreRecorded {
     }
 
     private class Part(val url: String, val seq: Long, val encrypted: Boolean)
+
     private class Playlist(val map: Part?, val parts: List<Part>, val keyUrl: String?, val iv: ByteArray?)
 
     suspend fun transcribe(

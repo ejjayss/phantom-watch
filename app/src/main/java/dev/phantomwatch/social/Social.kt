@@ -2,14 +2,12 @@ package dev.phantomwatch.social
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.ui.graphics.ImageBitmap
 import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
-import androidx.compose.ui.graphics.ImageBitmap
 import dev.phantomwatch.data.Account
-import java.time.OffsetDateTime
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +27,8 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.OffsetDateTime
+import java.util.concurrent.TimeUnit
 
 internal object Social {
     const val LIKE = 1
@@ -49,13 +49,16 @@ internal object Social {
 
         fun toggled(value: Int): Stats {
             fun up(v: Int) = if (v > 0) 1 else 0
+
             fun down(v: Int) = if (v < 0) 1 else 0
             val counts = reactionCounts.toMutableMap()
+
             fun dec(v: Int) {
                 if (v !in REACTION..8) return
                 val n = (counts[v] ?: 0) - 1
                 if (n > 0) counts[v] = n else counts.remove(v)
             }
+
             fun inc(v: Int) {
                 if (v in REACTION..8) counts[v] = (counts[v] ?: 0) + 1
             }
@@ -107,8 +110,12 @@ internal object Social {
     )
 
     enum class ReportReason(val wire: String) {
-        SPAM("spam"), HARASSMENT("harassment"), SPOILER("spoiler"), OTHER("other"),
+        SPAM("spam"),
+        HARASSMENT("harassment"),
+        SPOILER("spoiler"),
+        OTHER("other"),
     }
+
     data class Page(val items: List<Comment>, val total: Int)
 
     internal class Resp(val code: Int, val body: String, val headers: Map<String, String>)
@@ -332,7 +339,11 @@ internal object Social {
         countFetchedAt.clear()
         pageCache.clear()
         StatsCodec.clearReactors()
-        prefs?.edit()?.apply { prefs?.all?.keys?.filter { it.startsWith("stats_") || it.startsWith("reactors_") || it.startsWith("page_") }?.forEach { remove(it) } }?.apply()
+        prefs?.edit()?.apply {
+            prefs?.all?.keys?.filter {
+                it.startsWith("stats_") || it.startsWith("reactors_") || it.startsWith("page_")
+            }?.forEach { remove(it) }
+        }?.apply()
     }
 
     internal fun validCommentBody(body: String): Boolean = body.isNotBlank() && body.trim().length <= 500
@@ -397,7 +408,8 @@ internal object Social {
         return merged
     }
 
-    fun preloadReactors(kind: String, id: Int) { if (enabled && id > 0 && StatsCodec.cachedReactors(kind, id) == null) bgScope.launch { titleReactors(kind, id) } }
+    fun preloadReactors(kind: String, id: Int) { if (enabled && id > 0 &&
+        StatsCodec.cachedReactors(kind, id) == null) bgScope.launch { titleReactors(kind, id) } }
 
     suspend fun titleReactors(kind: String, id: Int): List<Reactor>? {
         if (kind !in setOf("movie", "tv") || id <= 0) return null
@@ -417,7 +429,8 @@ internal object Social {
                 uid to v
             }
         }.getOrNull() ?: return null
-        if (raw.isEmpty()) { StatsCodec.putReactors(kind, id, emptyList()); return emptyList() }
+        if (raw.isEmpty()) { StatsCodec.putReactors(kind, id, emptyList())
+            return emptyList() }
         val profiles = profileBits(raw.map { it.first }.distinct())
         val result = raw.map { (uid, v) ->
             Reactor(
@@ -467,6 +480,7 @@ internal object Social {
     }
 
     fun cachedPage(kind: String, id: Int): Page? = pageCache["$kind:$id"] ?: StatsCodec.storedPage(kind, id)?.also { pageCache["$kind:$id"] = it }
+
     fun preloadComments(kind: String, id: Int) { if (enabled && id > 0 && cachedPage(kind, id) == null) bgScope.launch { comments(kind, id) } }
 
     suspend fun comments(kind: String, id: Int): Page? {
@@ -504,7 +518,8 @@ internal object Social {
         commentsCache["$kind:$id"] = total
         countFetchedAt["$kind:$id"] = android.os.SystemClock.elapsedRealtime()
         (statsCache["$kind:$id"] ?: loadStats("$kind:$id"))?.let { putStats("$kind:$id", it.copy(comments = total)) }
-        return Page(items, total).also { pageCache["$kind:$id"] = it; StatsCodec.storePage(kind, id, it) }
+        return Page(items, total).also { pageCache["$kind:$id"] = it
+            StatsCodec.storePage(kind, id, it) }
     }
 
     private fun commentItems(
@@ -648,7 +663,8 @@ internal object Social {
 
     private fun bumpCommentCount(kind: String, id: Int) {
         val key = "$kind:$id"
-        commentsCache[key]?.let { n -> commentsCache[key] = n + 1; statsCache[key]?.let { putStats(key, it.copy(comments = n + 1)) } }
+        commentsCache[key]?.let { n -> commentsCache[key] = n + 1
+            statsCache[key]?.let { putStats(key, it.copy(comments = n + 1)) } }
     }
 
     private fun postError(r: Resp): Int? = when {
@@ -682,7 +698,9 @@ internal object Social {
         )
         if (r.code !in 200..299) return false
         val gone = r.body.isBlank() || r.body.trim() != "[]"
-        if (gone) { commentsCache.clear(); pageCache.clear(); statsCache.keys.toList().forEach { k -> statsCache[k]?.let { putStats(k, it.copy(comments = 0)) } } }
+        if (gone) { commentsCache.clear()
+            pageCache.clear()
+            statsCache.keys.toList().forEach { k -> statsCache[k]?.let { putStats(k, it.copy(comments = 0)) } } }
         return gone
     }
 

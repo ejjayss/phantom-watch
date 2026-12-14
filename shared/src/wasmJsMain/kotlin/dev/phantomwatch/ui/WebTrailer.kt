@@ -18,10 +18,10 @@ import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
 import kotlinx.browser.document
 import kotlinx.coroutines.delay
-import kotlin.js.toJsString
 import org.w3c.dom.HTMLButtonElement
-import org.w3c.dom.HTMLIFrameElement
 import org.w3c.dom.HTMLElement
+import org.w3c.dom.HTMLIFrameElement
+import kotlin.js.toJsString
 
 private const val BUTTON_PX = 32
 private const val BUTTON_INSET = 12

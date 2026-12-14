@@ -53,9 +53,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.data.Recent
-import dev.phantomwatch.res.*
-import org.jetbrains.compose.resources.stringResource
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.history_empty_body
+import dev.phantomwatch.res.history_empty_title
+import dev.phantomwatch.res.history_removed
+import dev.phantomwatch.res.history_title
+import dev.phantomwatch.res.history_undo
+import dev.phantomwatch.res.library_downloaded
+import dev.phantomwatch.res.library_title
+import dev.phantomwatch.res.rail_continue
+import dev.phantomwatch.res.season_episode
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
 @Composable

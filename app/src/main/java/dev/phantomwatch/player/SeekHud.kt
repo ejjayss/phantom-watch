@@ -63,6 +63,7 @@ internal data class StageAt(
     val position: Long,
 ) {
     private fun has(range: LongRange?) = range != null && duration > 0 && position in range && !Pip.inPip
+
     val inRecap: Boolean get() = has(recap)
     val inIntro: Boolean get() = !inRecap && has(intro)
     val inOutro: Boolean get() = !inIntro && has(outro)

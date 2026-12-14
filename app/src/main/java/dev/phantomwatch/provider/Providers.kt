@@ -6,10 +6,10 @@ import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.core.Telemetry
 import dev.phantomwatch.data.Dub
 import dev.phantomwatch.data.Stream
-import dev.phantomwatch.data.withDub
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
+import dev.phantomwatch.data.withDub
 import dev.phantomwatch.provider.DeadHosts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -23,7 +23,22 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class VideoFormat(val url: String, val isHls: Boolean, val label: String, val height: Int, val english: Boolean = true, val referer: String = "", val enSubs: Boolean = false, val enAudio: Boolean = false, val headers: Map<String, String> = emptyMap(), val intro: LongRange? = null, val dub: String? = null, val subs: List<Sub> = emptyList(), val outro: LongRange? = null, val recap: LongRange? = null)
+data class VideoFormat(
+    val url: String,
+    val isHls: Boolean,
+    val label: String,
+    val height: Int,
+    val english: Boolean = true,
+    val referer: String = "",
+    val enSubs: Boolean = false,
+    val enAudio: Boolean = false,
+    val headers: Map<String, String> = emptyMap(),
+    val intro: LongRange? = null,
+    val dub: String? = null,
+    val subs: List<Sub> = emptyList(),
+    val outro: LongRange? = null,
+    val recap: LongRange? = null,
+)
 
 // every leg runs in providers.js, this object only talks to that engine
 object Providers {

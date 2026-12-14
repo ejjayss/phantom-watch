@@ -4,8 +4,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.text.selection.LocalTextSelectionColors
-import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +25,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -51,7 +51,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.anonymous_avatar
+import dev.phantomwatch.res.common_cancel
+import dev.phantomwatch.res.ic_lock_filled
+import dev.phantomwatch.res.ic_pen
+import dev.phantomwatch.res.ic_row_logout
+import dev.phantomwatch.res.you_logout_title
+import dev.phantomwatch.res.you_profile_anonymous
+import dev.phantomwatch.res.you_profile_email_address
+import dev.phantomwatch.res.you_profile_full_name
+import dev.phantomwatch.res.you_profile_logout
+import dev.phantomwatch.res.you_profile_logout_note
+import dev.phantomwatch.res.you_profile_title
 import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.PlatformBackHandler
 import dev.phantomwatch.ui.WorkSans
@@ -89,7 +101,8 @@ fun ProfileScreen(
     var confirmLogout by remember { mutableStateOf(false) }
     var nameDraft by remember(name) { mutableStateOf(name) }
     val focus = LocalFocusManager.current
-    val pickAvatar = { focus.clearFocus(); onPickAvatar() }
+    val pickAvatar = { focus.clearFocus()
+        onPickAvatar() }
     val closeWithSave = {
         val next = nameDraft.trim()
         if (busy) Unit

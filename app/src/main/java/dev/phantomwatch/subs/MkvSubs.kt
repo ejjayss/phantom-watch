@@ -1,10 +1,12 @@
 package dev.phantomwatch.subs
 
 import dev.phantomwatch.core.AppLog
+
 object MkvSubs {
     data class Track(val codec: String, val cues: List<SubtitleCue>)
 
     internal data class Raw(val start: Long, val dur: Long, val bytes: ByteArray)
+
     private data class Elem(val id: Long, val data: Long, val end: Long)
 
     fun extract(path: String): List<Track> {
@@ -251,12 +253,11 @@ object MkvSubs {
         return clamp(cues.sortedBy { it.start })
     }
 
-    internal fun clamp(cues: List<SubtitleCue>): List<SubtitleCue> {
-        return cues.mapIndexed { i, c ->
+    internal fun clamp(cues: List<SubtitleCue>): List<SubtitleCue> =
+        cues.mapIndexed { i, c ->
             val next = cues.getOrNull(i + 1)?.start ?: (c.start + 4000)
             c.copy(end = minOf(c.end, next, c.start + 8000))
         }.filter { it.end > it.start && it.text.isNotEmpty() }
-    }
 
     private fun resync(f: java.io.RandomAccessFile, from: Long, limit: Long): Long? {
         try {

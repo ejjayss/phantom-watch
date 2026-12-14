@@ -1,11 +1,11 @@
-import java.io.FileInputStream
-import java.util.Properties
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
+import java.io.FileInputStream
+import java.util.Properties
 
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
@@ -148,6 +148,7 @@ android {
 // second hand maintained definition, app res keeps platform only text
 abstract class SyncSharedStrings : DefaultTask() {
     @get:InputFile abstract val source: RegularFileProperty
+
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction

@@ -14,6 +14,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,10 +34,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -53,9 +55,9 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -67,60 +69,70 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.phantomwatch.res.*
-import org.jetbrains.compose.resources.StringResource
+import dev.phantomwatch.core.Log
+import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.ioDispatcher
 import dev.phantomwatch.core.nowMs
-import dev.phantomwatch.core.SplashGate
-import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.data.Aliases
 import dev.phantomwatch.data.Chart
 import dev.phantomwatch.data.Recent
 import dev.phantomwatch.data.Search
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
+import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.json.JSONArray
 import dev.phantomwatch.json.JSONObject
-import dev.phantomwatch.core.Log
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.browse_all_pages
+import dev.phantomwatch.res.browse_explore_more
+import dev.phantomwatch.res.browse_no_results
+import dev.phantomwatch.res.browse_nothing_found
+import dev.phantomwatch.res.browse_recent_search
+import dev.phantomwatch.res.browse_results_for
+import dev.phantomwatch.res.browse_search_hint
+import dev.phantomwatch.res.browse_search_prompt
+import dev.phantomwatch.res.browse_searching
+import dev.phantomwatch.res.browse_see_all
+import dev.phantomwatch.res.browse_tap_retry
+import dev.phantomwatch.res.browse_tmdb_failed
+import dev.phantomwatch.res.browse_try_another
+import dev.phantomwatch.res.common_retry
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
-
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 private fun railTitle(title: StringResource, arg: String?): String =
     if (arg != null) stringResource(title, arg) else stringResource(title)
 
 private val RuleEdge = Color.White.copy(alpha = 0.16f)
-
 
 @Composable
 fun HomeScreen(
@@ -453,7 +465,8 @@ fun HomeScreen(
                                 onGridEnd = gridEnd,
                                 onRetry = retryBrowse,
                             )
-                            BrowseHeader(scrolled = scrolled, onSearch = { browse.nav.push(Route.Search) }, onNotifications = onOpenNotifications, unread = unreadCount)
+                            BrowseHeader(scrolled = scrolled, onSearch = { browse.nav.push(Route.Search) }, onNotifications = onOpenNotifications,
+                                unread = unreadCount,)
                         }
                     }
                 }
@@ -706,7 +719,13 @@ private fun RailSection(
         val cells: LazyListScope.() -> Unit = {
             val shown = if (ranked) rail.items.take(10) else rail.items
             // same show can chart twice by season, rank keeps key unique
-            itemsIndexed(shown, key = { i, it -> if (ranked) "${it.kind}-${it.id}-${rail.ranks.getOrNull(i) ?: i}" else "${it.kind}-${it.id}" }, contentType = { _, _ -> "poster" }) { i, item ->
+            itemsIndexed(
+                shown,
+                key = { i, it ->
+                    if (ranked) "${it.kind}-${it.id}-${rail.ranks.getOrNull(i) ?: i}" else "${it.kind}-${it.id}"
+                },
+                contentType = { _, _ -> "poster" },
+            ) { i, item ->
                 if (ranked) {
                     TopTenCard(rail.ranks.getOrNull(i) ?: i + 1, item, railW, railH, onOpen)
                 } else {
@@ -786,7 +805,8 @@ private fun SearchBody(
         }
     } else if (recents.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
-            Text(stringResource(Res.string.browse_recent_search), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(stringResource(Res.string.browse_recent_search), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),)
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(recents, key = { "${it.kind}-${it.id}" }) { item ->
                     PosterCard(item = item, width = 120.dp, height = 160.dp, onOpen = onOpen)
@@ -811,7 +831,8 @@ private fun SearchBody(
                     searchGhost(ghost, run)
                 }
                 Spacer(Modifier.height(20.dp))
-                Text(stringResource(Res.string.browse_search_prompt), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(Res.string.browse_search_prompt), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans,
+                    fontWeight = FontWeight.SemiBold,)
             }
         }
     }

@@ -15,8 +15,6 @@ import dev.phantomwatch.subs.DeepgramLive
 import dev.phantomwatch.subs.PreRecorded
 import dev.phantomwatch.subs.SubtitleCue
 import dev.phantomwatch.subs.Subtitles
-import java.io.File
-import java.util.concurrent.ConcurrentLinkedQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
 
 // streams the player's own audio to a streaming ASR: the provider does its own endpointing,
 // so cue times come from its word timestamps
@@ -48,10 +48,12 @@ internal object LiveSubs {
     private const val EXPERIMENTAL = false
 
     private const val GRACE_MS = 700L
+
     // the lag: 1s cuts measured 1.2s behind at 93% recall, 6s cuts put every line up to 6s behind
     private const val FINALIZE_FRAMES = 10
     private const val SESSION_MS = 9 * 60_000L
     private const val RETRY_MS = 10_000L
+
     // v6: spoken-language output; older caches hold English-only fragments of foreign audio
     private const val CACHE_VER = 6
 
@@ -65,6 +67,7 @@ internal object LiveSubs {
     private var job: Job? = null
     private var batch: Job? = null
     private var batchFor: File? = null
+
     // a feature-length batch must outlive the player screen, or closing the film throws it away
     private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var listener: Player.Listener? = null
@@ -172,7 +175,8 @@ internal object LiveSubs {
     private fun maybeStart() {
         if (!enabled || !available) return
         val s = scope ?: return
-        if (ticker == null) ticker = s.launch { while (isActive) { overlay(); delay(100) } }
+        if (ticker == null) ticker = s.launch { while (isActive) { overlay()
+            delay(100) } }
         if (job != null || cacheFile?.isFile == true) return
         job = s.launch(Dispatchers.IO) { stream() }
     }
@@ -369,5 +373,4 @@ internal object LiveSubs {
             AppLog.d("ai subs show=${next.take(30)}")
         }
     }
-
 }

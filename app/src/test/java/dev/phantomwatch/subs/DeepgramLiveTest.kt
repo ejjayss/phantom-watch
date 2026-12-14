@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeepgramLiveTest {
-
     @Test
     fun metadataMeansConnected() {
         assertTrue(DeepgramLive.parseEvent(JSONObject("""{"type":"Metadata","request_id":"x"}""")) is DeepgramLive.Ev.Ready)

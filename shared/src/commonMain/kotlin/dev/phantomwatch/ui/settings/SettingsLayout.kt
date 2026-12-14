@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.dp
 
 enum class SettingsPane { Compact, Medium, Expanded, Large }
 
-const val OverviewIndex = -1
+const val OVERVIEW_INDEX = -1
 
 fun settingsPane(width: Dp): SettingsPane = when {
     width < 600.dp -> SettingsPane.Compact

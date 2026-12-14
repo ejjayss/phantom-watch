@@ -19,7 +19,6 @@ import kotlin.math.sqrt
 
 // taps decoded PCM for the detail wall's spectrum; volume is a post-decode gain, so this works muted
 internal class TrailerAudio : BaseAudioProcessor() {
-
     @Volatile
     var level = 0f
         private set

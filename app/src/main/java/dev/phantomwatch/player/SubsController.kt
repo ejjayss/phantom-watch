@@ -13,14 +13,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.core.AppLog
-import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
-import dev.phantomwatch.subs.TranslateSubs
 import dev.phantomwatch.subs.MkvSubs
 import dev.phantomwatch.subs.OsSubs
 import dev.phantomwatch.subs.SubtitleCue
 import dev.phantomwatch.subs.Subtitles
+import dev.phantomwatch.subs.TranslateSubs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
