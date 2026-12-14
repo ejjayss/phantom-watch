@@ -540,11 +540,6 @@ internal fun AppRoot() {
                             autoRelease = false
                             screen = Route.Sources(s.media, s.season, s.episode)
                         },
-                        onPickList = {
-                            forward = false
-                            autoRelease = false
-                            screen = Route.Sources(s.media, s.season, s.episode)
-                        },
                         onEpisode = { seas, ep ->
                             forward = true
                             instant = true

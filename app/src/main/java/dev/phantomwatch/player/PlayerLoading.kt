@@ -5,8 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +33,7 @@ import dev.phantomwatch.data.Title
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun PlayerFailedOverlay(show: Boolean, onPick: () -> Unit, onBack: () -> Unit) {
+internal fun PlayerFailedOverlay(show: Boolean, offline: Boolean, onRetry: () -> Unit, onBack: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(show) {
         if (!show) {
@@ -47,19 +44,15 @@ internal fun PlayerFailedOverlay(show: Boolean, onPick: () -> Unit, onBack: () -
         failed = true
     }
     if (!failed) return
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.player_playback_failed), color = Color.White, fontSize = 15.sp, fontFamily = WorkSans)
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onPick) { Text(stringResource(R.string.player_choose_source)) }
-                TextButton(onClick = onBack) { Text(stringResource(R.string.common_back)) }
-            }
-        }
-    }
+    ConfirmDialog(
+        title = stringResource(if (offline) R.string.player_connection_lost_title else R.string.player_playback_failed),
+        body = stringResource(R.string.player_playback_stopped_body),
+        cancel = stringResource(R.string.player_no_stream_back),
+        confirm = stringResource(R.string.common_retry),
+        onCancel = onBack,
+        onConfirm = onRetry,
+        icon = painterResource(R.drawable.ic_no_stream),
+    )
 }
 
 @Composable

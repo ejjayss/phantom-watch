@@ -56,12 +56,13 @@
 <string name="next_up_playing_in">Up next in %1$ds</string>
 <string name="next_up_autoplay">Autoplay</string>
 <string name="next_up_stay">Stay on this episode</string>
-<string name="player_choose_source">Choose source</string>
 <string name="player_build_failed">Player failed: %1$s</string>
 <string name="player_choose">Choose</string>
 <string name="player_no_stream_title">No available stream</string>
 <string name="player_no_stream_body">No stream available for this title right now. Try another one instead.</string>
 <string name="player_no_stream_back">Go back</string>
+<string name="player_connection_lost_title">Connection lost</string>
+<string name="player_playback_stopped_body">Check your connection and try again.</string>
 <string name="player_mute">Mute</string>
 <string name="player_unmute">Unmute</string>
 <string name="player_enter_fullscreen">Enter fullscreen</string>

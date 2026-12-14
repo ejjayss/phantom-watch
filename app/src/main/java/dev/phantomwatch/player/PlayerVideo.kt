@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,7 +38,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
@@ -49,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -86,6 +90,44 @@ fun PlayerVideo(
     modifier: Modifier = Modifier,
 ) {
     var videoSurface by remember { mutableStateOf<SurfaceView?>(null) }
+    // last good frame grabbed while buffering, the surface itself clears on terminal error
+    var frozen by remember { mutableStateOf<Bitmap?>(null) }
+    var hadFrame by remember { mutableStateOf(false) }
+    DisposableEffect(exo) {
+        val live = Handler(Looper.getMainLooper())
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(state: Int) {
+                when (state) {
+                    Player.STATE_READY -> {
+                        hadFrame = true
+                        frozen = null
+                    }
+                    Player.STATE_BUFFERING -> {
+                        val sv = videoSurface ?: return
+                        if (!hadFrame || sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) return
+                        val w = 720
+                        val h = (w.toFloat() * sv.height / sv.width).toInt().coerceIn(1, 1280)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        PixelCopy.request(sv, bmp, { r ->
+                            if (r == PixelCopy.SUCCESS) frozen = bmp
+                        }, live)
+                    }
+                }
+            }
+
+            override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    frozen = null
+                    hadFrame = false
+                }
+            }
+        }
+        exo.addListener(listener)
+        onDispose {
+            exo.removeListener(listener)
+            frozen = null
+        }
+    }
     val hostCtx = LocalContext.current
     val hdrPanel = remember(hostCtx) { hdrPanelOf(hostCtx) }
     val fullscreen = PlayerUi.fullscreen
@@ -190,6 +232,13 @@ fun PlayerVideo(
                 modifier = Modifier.requiredSize(vw, vh).offset(x = shift),
             )
         }
+        frozen?.let { bmp ->
+            Image(
+                bmp.asImageBitmap(), contentDescription = null,
+                modifier = Modifier.requiredSize(vw, vh).offset(x = shift),
+                contentScale = ContentScale.Crop,
+            )
+        }
         val swipeAt = LocalSeekSwipe.current
         val swipePreview = LocalVideoPreview.current
         if (swipeAt != null && swipePreview != null) {
@@ -257,7 +306,7 @@ private fun SubtitleLayer(cues: String, style: Pair<Float, Float>?, topPx: Float
 @Composable
 private fun OutlinedSubtitleText(cues: String, textPx: Float, lift: Float) {
     val d = LocalDensity.current
-    val stroke = maxOf(2.4f, textPx * 0.085f)
+    val stroke = maxOf(1.8f, textPx * 0.055f)
     val size = with(d) { textPx.toSp() }
     val leading = with(d) { (textPx * 1.2f).toSp() }
     Box(
@@ -268,7 +317,7 @@ private fun OutlinedSubtitleText(cues: String, textPx: Float, lift: Float) {
             TextStyle(
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
-                shadow = Shadow(Color.Black, blurRadius = textPx * 0.45f, offset = Offset(0f, textPx * 0.16f)),
+                shadow = Shadow(Color.Black.copy(alpha = 0.95f), blurRadius = textPx * 0.42f, offset = Offset(0f, textPx * 0.15f)),
             ),
         ).forEach { look ->
             Text(
