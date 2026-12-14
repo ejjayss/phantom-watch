@@ -123,15 +123,25 @@ internal object Social {
     private val json = "application/json".toMediaType()
     private val lock = Mutex()
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val statsCache = HashMap<String, Stats>()
-    private val statsSeq = HashMap<String, Int>()
-    private val commentsCache = HashMap<String, Int>()
-    private val pageCache = object : LinkedHashMap<String, Page>(16, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Page>?): Boolean = size > 8 }
+    private val statsCache = java.util.concurrent.ConcurrentHashMap<String, Stats>()
+    private val statsSeq = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val commentsCache = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val statsFetchedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val countFetchedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val pageCache: MutableMap<String, Page> = java.util.Collections.synchronizedMap(
+        object : LinkedHashMap<String, Page>(16, 0.75f, true) {
+            override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Page>?): Boolean {
+                if (size <= 8) return false
+                e?.key?.let { StatsCodec.evictStoredPage(it) }
+                return true
+            }
+        },
+    )
     internal var prefs: SharedPreferences? = null
 
     private fun putStats(key: String, s: Stats) {
         statsCache[key] = s
+        statsFetchedAt[key] = android.os.SystemClock.elapsedRealtime()
         prefs?.edit()?.putString("stats_$key", StatsCodec.toJson(s))?.apply()
     }
 
@@ -321,11 +331,13 @@ internal object Social {
         }
         prefs?.edit()
             ?.remove("at")?.remove("rt")?.remove("uid")?.remove("exp")
-            ?.remove("name")?.remove("email")?.remove("display_name")
+            ?.remove("name")?.remove("email")?.remove("display_name")?.remove("role")
             ?.remove("push_token")?.remove("push_uid")?.apply()
         statsCache.clear()
         statsSeq.clear()
         commentsCache.clear()
+        statsFetchedAt.clear()
+        countFetchedAt.clear()
         pageCache.clear()
         StatsCodec.clearReactors()
         prefs?.edit()?.apply { prefs?.all?.keys?.filter { it.startsWith("stats_") || it.startsWith("reactors_") || it.startsWith("page_") }?.forEach { remove(it) } }?.apply()
@@ -355,6 +367,10 @@ internal object Social {
 
     suspend fun stats(kind: String, id: Int): Stats? {
         val key = "$kind:$id"
+        val at0 = statsFetchedAt[key]
+        if (at0 != null && android.os.SystemClock.elapsedRealtime() - at0 < 60_000L) {
+            cachedStats(kind, id)?.let { return it }
+        }
         val seq0 = statsSeq[key] ?: 0
         val (at, _) = session() ?: return null
         val r = call(
@@ -436,7 +452,10 @@ internal object Social {
 
     suspend fun commentCount(kind: String, id: Int): Int? {
         if (kind !in setOf("movie", "tv") || id <= 0) return null
-        commentsCache["$kind:$id"]?.let { return it }
+        val cat = countFetchedAt["$kind:$id"]
+        if (cat != null && android.os.SystemClock.elapsedRealtime() - cat < 60_000L) {
+            commentsCache["$kind:$id"]?.let { return it }
+        }
         val (at, _) = session() ?: return null
         val r = call(
             "/rest/v1/comments?kind=eq.$kind&tmdb_id=eq.$id&hidden=eq.false&moderation_status=eq.visible&select=id&limit=0",
@@ -447,6 +466,7 @@ internal object Social {
             ?: if (r.body == "[]") 0 else null
         if (total != null) {
             commentsCache["$kind:$id"] = total
+            countFetchedAt["$kind:$id"] = android.os.SystemClock.elapsedRealtime()
             (statsCache["$kind:$id"] ?: loadStats("$kind:$id"))?.let { putStats("$kind:$id", it.copy(comments = total)) }
         }
         return total
@@ -488,6 +508,7 @@ internal object Social {
         // a fresh fetch knows the real total, so the cached count refreshed here
         // instead of staying stale on player and clips until restart
         commentsCache["$kind:$id"] = total
+        countFetchedAt["$kind:$id"] = android.os.SystemClock.elapsedRealtime()
         (statsCache["$kind:$id"] ?: loadStats("$kind:$id"))?.let { putStats("$kind:$id", it.copy(comments = total)) }
         return Page(items, total).also { pageCache["$kind:$id"] = it; StatsCodec.storePage(kind, id, it) }
     }
