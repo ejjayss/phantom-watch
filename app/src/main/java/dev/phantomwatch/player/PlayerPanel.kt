@@ -211,9 +211,8 @@ fun PlayerPanel(
         }
         loadingEpisodes = true
         val list = withContext(Dispatchers.IO) {
-            runCatching { Tmdb.season(key, media.id, playingSeason) }.getOrDefault(emptyList())
+            Tmdb.seasonEpisodes(media.kind, key, media.id, playingSeason)
         }
-        if (list.isNotEmpty()) DetailCache.putEpisodes(media.kind, media.id, playingSeason, list)
         episodes = list
         loadingEpisodes = false
     }

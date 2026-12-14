@@ -383,6 +383,13 @@ object Tmdb {
         }
     }
 
+    suspend fun seasonEpisodes(kind: String, apiKey: String, tvId: String, season: Int): List<Episode> {
+        DetailCache.episodes(kind, tvId, season)?.let { return it }
+        val list = runCatching { season(apiKey, tvId, season) }.getOrDefault(emptyList())
+        if (list.isNotEmpty()) DetailCache.putEpisodes(kind, tvId, season, list)
+        return list
+    }
+
     // clip feed wants a key per title, no full detail call needed
     suspend fun clipKey(apiKey: String, kind: String, id: String): String? = try {
         val path = if (kind == "movie") "movie" else "tv"

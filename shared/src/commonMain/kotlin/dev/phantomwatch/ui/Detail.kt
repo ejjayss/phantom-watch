@@ -499,7 +499,7 @@ fun EpisodesScreen(
         var result = emptyList<Episode>()
         try {
             result = withContext(ioDispatcher) {
-                Tmdb.season(key, d.id, n)
+                Tmdb.seasonEpisodes(d.kind, key, d.id, n)
             }
         } catch (_: Exception) {
             result = emptyList()
@@ -517,7 +517,6 @@ fun EpisodesScreen(
         }
         episodes = result
         loading = false
-        if (result.isNotEmpty()) DetailCache.putEpisodes(d.kind, d.id, n, result)
         Log.d("ep applied +${ms()}ms n=${result.size}")
     }
 

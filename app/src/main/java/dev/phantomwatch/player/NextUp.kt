@@ -54,8 +54,7 @@ internal suspend fun findNextUp(id: String, season: String, episode: String): Ne
     val s = season.toIntOrNull() ?: return null
     val e = episode.toIntOrNull() ?: return null
     val key = RemoteConfig.tmdbKey()
-    val eps = DetailCache.episodes("tv", id, s)
-        ?: Tmdb.season(key, id, s).also { if (it.isNotEmpty()) DetailCache.putEpisodes("tv", id, s, it) }
+    val eps = Tmdb.seasonEpisodes("tv", key, id, s)
     // no season data is unknown not no next episode, without target pill and end
     // card both vanish and episode only advances by hand
     if (eps.isEmpty()) {
@@ -65,8 +64,7 @@ internal suspend fun findNextUp(id: String, season: String, episode: String): Ne
     val n = nextInSeason(eps.map { it.n }, e)
     if (n != null) return NextUp(s.toString(), n.toString(), eps.firstOrNull { it.n == n }?.name.orEmpty())
     val next = DetailCache.detail("tv", id)?.seasons?.firstOrNull { it.number > s } ?: return null
-    val more = DetailCache.episodes("tv", id, next.number)
-        ?: Tmdb.season(key, id, next.number).also { if (it.isNotEmpty()) DetailCache.putEpisodes("tv", id, next.number, it) }
+    val more = Tmdb.seasonEpisodes("tv", key, id, next.number)
     val first = more.firstOrNull() ?: return null
     return NextUp(next.number.toString(), first.n.toString(), first.name)
 }

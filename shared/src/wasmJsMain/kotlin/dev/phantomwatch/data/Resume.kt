@@ -11,9 +11,6 @@ import kotlinx.browser.localStorage
 // tab, continue rail and a reload all read one list
 object Resume {
     private const val STORE = "phantom_resume"
-    private const val MIN_MS = 10_000L
-    private const val END_SLACK_MS = 30_000L
-    private const val RECENT_MAX = 12
 
     // the player saves after home has read the list, so the list follows the store not a load once
     var rev by mutableIntStateOf(0)
@@ -22,12 +19,11 @@ object Resume {
     private fun key(kind: String, id: String, season: String, episode: String) =
         "$kind|$id|$season|$episode"
 
-    // a position at the very end reopens the episode from the start
     private fun shouldClear(positionMs: Long, durationMs: Long): Boolean =
-        positionMs < MIN_MS || (durationMs > 0 && positionMs >= durationMs - END_SLACK_MS)
+        ResumePolicy.shouldClear(positionMs, durationMs)
 
     fun startAt(positionMs: Long, durationMs: Long): Long =
-        if (shouldClear(positionMs, durationMs)) 0L else positionMs
+        ResumePolicy.startAt(positionMs, durationMs)
 
     private fun read(): JSONObject =
         runCatching { JSONObject(localStorage.getItem(STORE) ?: "{}") }.getOrDefault(JSONObject())
@@ -37,40 +33,11 @@ object Resume {
         rev++
     }
 
-    private fun entries(doc: JSONObject): List<Recent> {
-        val arr = doc.optJSONArray("recent") ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            Recent(
-                kind = o.optString("kind"),
-                id = o.optString("id"),
-                title = o.optString("title"),
-                poster = o.optString("poster").ifBlank { null },
-                season = o.optString("s"),
-                episode = o.optString("e"),
-                positionMs = o.optLong("pos"),
-                durationMs = o.optLong("dur"),
-            )
-        }
-    }
+    private fun entries(doc: JSONObject): List<Recent> =
+        ResumePolicy.decodeEntries(doc.optJSONArray("recent"))
 
-    private fun encode(list: List<Recent>): JSONArray {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(
-                JSONObject()
-                    .put("kind", it.kind)
-                    .put("id", it.id)
-                    .put("title", it.title)
-                    .put("poster", it.poster.orEmpty())
-                    .put("s", it.season)
-                    .put("e", it.episode)
-                    .put("pos", it.positionMs)
-                    .put("dur", it.durationMs),
-            )
-        }
-        return arr
-    }
+    private fun encode(list: List<Recent>): JSONArray =
+        ResumePolicy.encodeEntries(list)
 
     private fun positions(doc: JSONObject): JSONObject = doc.optJSONObject("pos") ?: JSONObject()
 
@@ -95,7 +62,7 @@ object Resume {
         }
         val entry = Recent(media.kind, media.id, media.title, media.poster, season, episode, positionMs, durationMs)
         pos.put(k, positionMs)
-        doc.put("recent", encode((listOf(entry) + kept).take(RECENT_MAX)))
+        doc.put("recent", encode(ResumePolicy.mergeRecent(list, entry)))
         doc.put("pos", pos)
         write(doc)
     }
@@ -105,9 +72,7 @@ object Resume {
         val pos = positions(doc)
         pos.remove(key(kind, id, season, episode))
         doc.put("pos", pos)
-        doc.put("recent", encode(entries(doc).filterNot {
-            it.kind == kind && it.id == id && it.season == season && it.episode == episode
-        }))
+        doc.put("recent", encode(ResumePolicy.dropRecent(entries(doc), kind, id, season, episode)))
         write(doc)
     }
 

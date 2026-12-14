@@ -4,16 +4,10 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import org.json.JSONArray
-import org.json.JSONObject
-
 // remembers where each title and episode was left
 object Resume {
     private const val PREFS = "phantom_resume"
-    private const val MIN_MS = 10_000L
-    private const val END_SLACK_MS = 30_000L
     private const val RECENT = "recent"
-    private const val RECENT_MAX = 12
 
     // player saves on dispose after home read the list so the list has
     // to follow the store not load once
@@ -26,15 +20,14 @@ object Resume {
     private fun key(kind: String, id: String, season: String, episode: String) =
         "$kind|$id|$season|$episode"
 
-    // position at the very end reopens the episode at STATE_ENDED
     internal fun shouldClear(positionMs: Long, durationMs: Long): Boolean =
-        positionMs < MIN_MS || (durationMs > 0 && positionMs >= durationMs - END_SLACK_MS)
+        ResumePolicy.shouldClear(positionMs, durationMs)
 
     internal fun startAt(positionMs: Long, durationMs: Long): Long =
-        if (shouldClear(positionMs, durationMs)) 0L else positionMs
+        ResumePolicy.startAt(positionMs, durationMs)
 
     internal fun mergeRecent(list: List<Recent>, entry: Recent): List<Recent> =
-        (listOf(entry) + list.filterNot { it.kind == entry.kind && it.id == entry.id }).take(RECENT_MAX)
+        ResumePolicy.mergeRecent(list, entry)
 
     internal fun dropRecent(
         list: List<Recent>,
@@ -43,42 +36,13 @@ object Resume {
         season: String,
         episode: String,
     ): List<Recent> =
-        list.filterNot { it.kind == kind && it.id == id && it.season == season && it.episode == episode }
+        ResumePolicy.dropRecent(list, kind, id, season, episode)
 
-    private fun encode(list: List<Recent>): String {
-        val arr = JSONArray()
-        list.forEach {
-            arr.put(
-                JSONObject()
-                    .put("kind", it.kind)
-                    .put("id", it.id)
-                    .put("title", it.title)
-                    .put("poster", it.poster.orEmpty())
-                    .put("s", it.season)
-                    .put("e", it.episode)
-                    .put("pos", it.positionMs)
-                    .put("dur", it.durationMs),
-            )
-        }
-        return arr.toString()
-    }
+    private fun encode(list: List<Recent>): String =
+        ResumePolicy.encodeEntries(list).toString()
 
-    internal fun decode(raw: String?): List<Recent> = runCatching {
-        val arr = JSONArray(raw ?: return emptyList())
-        (0 until arr.length()).mapNotNull { i ->
-            val o = arr.optJSONObject(i) ?: return@mapNotNull null
-            Recent(
-                kind = o.optString("kind"),
-                id = o.optString("id"),
-                title = o.optString("title"),
-                poster = o.optString("poster").ifBlank { null },
-                season = o.optString("s"),
-                episode = o.optString("e"),
-                positionMs = o.optLong("pos"),
-                durationMs = o.optLong("dur"),
-            )
-        }
-    }.getOrDefault(emptyList())
+    internal fun decode(raw: String?): List<Recent> =
+        ResumePolicy.decodeEntries(raw)
 
     internal fun recent(ctx: Context): List<Recent> =
         decode(prefs(ctx).getString(RECENT, null))

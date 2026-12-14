@@ -84,9 +84,8 @@ internal fun EpisodesSidebar(
             return@LaunchedEffect
         }
         val list = withContext(Dispatchers.IO) {
-            runCatching { Tmdb.season(RemoteConfig.tmdbKey(), d.id, seasonNo) }.getOrDefault(emptyList())
+            Tmdb.seasonEpisodes(d.kind, RemoteConfig.tmdbKey(), d.id, seasonNo)
         }
-        if (list.isNotEmpty()) DetailCache.putEpisodes(d.kind, d.id, seasonNo, list)
         episodes = list
     }
 
