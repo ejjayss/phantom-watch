@@ -235,12 +235,18 @@ internal fun AppRoot() {
     // key on the account identity: a boolean stays true across an anonymous
     // to google switch, so the load below would never run for the new account
     LaunchedEffect(account?.email ?: meUid) {
+        val dev = withContext(Dispatchers.IO) { Social.loadRole() }
+        if (dev != isDev) {
+            isDev = dev
+            youRev++
+        }
         if (account == null && !signedIn) return@LaunchedEffect
         val local = Social.avatarKey()
         val remote = withContext(Dispatchers.IO) { Social.loadAvatarKey() }
         if (Social.avatarKey() != local) return@LaunchedEffect
         if (local != null && (Social.avatarPending() || remote == null)) {
-            if (withContext(Dispatchers.IO) { Social.saveAvatarKey(local) }) Social.setAvatarPending(false)
+            val saved = withContext(Dispatchers.IO) { Social.saveAvatarKey(local) }
+            if (saved && Social.avatarKey() == local) Social.setAvatarPending(false)
         } else if (remote != null && remote != local) {
             Social.setAvatarKey(remote)
             youRev++
@@ -258,13 +264,6 @@ internal fun AppRoot() {
             youRev++
         }
         dev.phantomwatch.core.Push.refreshRegistration()
-    }
-    LaunchedEffect(Unit) {
-        val dev = withContext(Dispatchers.IO) { Social.loadRole() }
-        if (dev != isDev) {
-            isDev = dev
-            youRev++
-        }
     }
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) { WhatsNews.load(context) }
@@ -674,7 +673,7 @@ internal fun AppRoot() {
                     youRev++
                     showAvatarPicker = false
                     scope.launch {
-                        if (withContext(Dispatchers.IO) { Social.saveAvatarKey(key) }) {
+                        if (withContext(Dispatchers.IO) { Social.saveAvatarKey(key) } && Social.avatarKey() == key) {
                             Social.setAvatarPending(false)
                         }
                     }
