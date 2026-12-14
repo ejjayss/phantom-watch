@@ -109,7 +109,7 @@ fun PlayerVideo(
                         val h = (w.toFloat() * sv.height / sv.width).toInt().coerceIn(1, 1280)
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                         PixelCopy.request(sv, bmp, { r ->
-                            if (r == PixelCopy.SUCCESS) frozen = bmp
+                            if (r == PixelCopy.SUCCESS && hadFrame && exo.playbackState == Player.STATE_BUFFERING) frozen = bmp
                         }, live)
                     }
                 }
