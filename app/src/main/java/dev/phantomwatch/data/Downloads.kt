@@ -209,7 +209,9 @@ object Downloads {
         val name = c.getString(c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)).orEmpty()
         val parsed = phantomDownload(name) ?: return
         val known = posters[normalize(parsed.first)]
-        val prior = existing[uri]
+        val canonical = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videoId).toString()
+        val prior = existing[uri] ?: existing[canonical]
+            ?: existing.values.firstOrNull { it.localUri.orEmpty().substringAfterLast('/') == videoId.toString() }
         if (prior == null) {
             add(ctx, "phantom:$uri", parsed.first, known ?: thumbnail(ctx, videoId), parsed.second, parsed.third, uri)
             return
