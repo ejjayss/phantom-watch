@@ -9,7 +9,7 @@ One signed APK. Debug and release install side by side
 
 The .github/workflows/build-release.yml workflow is the release path. It runs on
 `workflow_dispatch` from `main` and takes a `tag` plus a `publish` flag that
-defaults to false. The tag must contain `git rev-list --count HEAD`, so a stale
+defaults to false. The tag must contain the commit count plus 93, so a stale
 tag fails before the build.
 
 The workflow writes keys into `local.properties`, decodes the keystore from
@@ -53,8 +53,9 @@ Then:
 
 ## Versioning
 
-`versionCode` is the number of commits in the repository. Use a full clone:
-a shallow clone or a source zip reports `1`, which is a downgrade from any
+`versionCode` is the number of commits in the repository plus 93. The offset
+keeps codes monotonic past the pre-rewrite build 587. Use a full clone:
+a shallow clone or a source zip reports `94`, which is a downgrade from any
 installed build. Keep history linear: squashing or rebasing can lower the
 count. `versionName` stays `1.0`.
 
