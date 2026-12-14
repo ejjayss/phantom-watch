@@ -240,7 +240,8 @@ internal fun PlayerSettingsMenu(
                             if (dubs.isNotEmpty()) {
                                 val base = dubs.firstOrNull { it.base }?.let { dubLabel(it.label) }
                                     ?: stringResource(R.string.player_settings_sub)
-                                SettingsRow(stringResource(R.string.player_settings_dubs), current?.let(::dubLabel) ?: base, R.drawable.ic_dubs, chevron = true) {
+                                SettingsRow(stringResource(R.string.player_settings_dubs), current?.let(::dubLabel) ?: base, R.drawable.ic_dubs,
+                                    chevron = true,) {
                                     page = 2
                                     AppLog.d("settings dubs=${dubs.size} current=${current ?: "sub"}")
                                 }

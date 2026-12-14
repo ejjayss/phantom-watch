@@ -54,7 +54,16 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.ic_kind_movie
+import dev.phantomwatch.res.drawable.ic_kind_series
+import dev.phantomwatch.res.drawable.ic_play_filled
+import dev.phantomwatch.res.drawable.ic_star
+import dev.phantomwatch.res.string.common_play
+import dev.phantomwatch.res.string.hero_details
+import dev.phantomwatch.res.string.hero_kind_movie
+import dev.phantomwatch.res.string.hero_kind_series
+import dev.phantomwatch.res.string.hero_runtime_hm
+import dev.phantomwatch.res.string.hero_runtime_m
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
@@ -277,7 +286,8 @@ private fun HeroActions(item: Title, onOpen: (Title) -> Unit, scale: Float = 1f)
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(Res.string.hero_details), color = Color.White, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold, fontSize = 14.sp * scale)
+            Text(stringResource(Res.string.hero_details), color = Color.White, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp * scale,)
         }
     }
 }
@@ -365,7 +375,8 @@ private fun TabletBillboard(
                     val desc = item.overview ?: detail?.overview
                     if (!desc.isNullOrBlank()) {
                         Spacer(Modifier.height(6.dp * s))
-                        Text(desc, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp * s, lineHeight = 18.sp * s, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(desc, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp * s, lineHeight = 18.sp * s, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,)
                     }
                     Spacer(Modifier.height(14.dp * s))
                     HeroActions(item, onOpen, s)

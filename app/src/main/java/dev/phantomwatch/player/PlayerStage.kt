@@ -596,7 +596,8 @@ fun PlayerStage(
                         ) {
                             Icon(
                                 painterResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
-                                contentDescription = if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
+                                contentDescription =
+                                    if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
                                 tint = Color.White, modifier = Modifier.size(ctrlIcon),
                             )
                         }
@@ -622,9 +623,11 @@ fun PlayerStage(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isPlaying) {
-                        Icon(painterResource(R.drawable.ic_pause), contentDescription = stringResource(R.string.player_pause), tint = Color.White, modifier = Modifier.size(26.dp))
+                        Icon(painterResource(R.drawable.ic_pause), contentDescription = stringResource(R.string.player_pause), tint = Color.White,
+                            modifier = Modifier.size(26.dp),)
                     } else {
-                        Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.common_play), tint = Color.White, modifier = Modifier.size(30.dp))
+                        Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.common_play), tint = Color.White,
+                            modifier = Modifier.size(30.dp),)
                     }
                 }
             }

@@ -121,7 +121,7 @@ internal fun SourcesScreen(
             loading = false
         }
     }
-    if ((autoplay && loading || gone) && err == null) {
+    if (((autoplay && loading) || gone) && err == null) {
         val cfg = LocalConfiguration.current
         val stageH = (minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() * 9 / 16).dp
         Column(Modifier.fillMaxSize().background(Color.Black)) {

@@ -53,7 +53,20 @@ private const val PHANTOM = "https://github.com/ejjayss/phantom"
 // player positions stage from canvas bounds so moving canvas moves picture off chrome, zero on
 // android and desktop
 @OptIn(ExperimentalWasmJsInterop::class)
-@JsFun("() => { var d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.appendChild(d); var c = getComputedStyle(d); var r = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map(function (x) { return parseFloat(x) || 0; }).join(','); d.remove(); return r; }")
+@JsFun(
+    """() => {
+        var d = document.createElement('div');
+        d.style.cssText =
+            'position:fixed;left:0;top:0;width:0;height:0;padding:env(safe-area-inset-top) ' +
+            'env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+        document.body.appendChild(d);
+        var c = getComputedStyle(d);
+        var r = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft]
+            .map(function (x) { return parseFloat(x) || 0; }).join(',');
+        d.remove();
+        return r;
+    }""",
+)
 private external fun safeAreaCss(): String
 
 @Composable

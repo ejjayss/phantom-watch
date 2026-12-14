@@ -13,11 +13,29 @@ import kotlin.js.ExperimentalWasmJsInterop
 private external fun regionName(code: String): String
 
 @OptIn(ExperimentalWasmJsInterop::class)
-@JsFun("(url) => { try { const x = new XMLHttpRequest(); x.open('GET', url, false); x.send(); return x.status === 200 ? x.responseText : ''; } catch (e) { return ''; } }")
+@JsFun(
+    """(url) => {
+        try {
+            const x = new XMLHttpRequest();
+            x.open('GET', url, false);
+            x.send();
+            return x.status === 200 ? x.responseText : '';
+        } catch (e) { return ''; }
+    }""",
+)
 private external fun geoJson(url: String): String
 
 @OptIn(ExperimentalWasmJsInterop::class)
-@JsFun("(url) => { try { const x = new XMLHttpRequest(); x.open('GET', url, false); x.send(); return x.status === 200 ? x.responseText : ''; } catch (e) { return ''; } }")
+@JsFun(
+    """(url) => {
+        try {
+            const x = new XMLHttpRequest();
+            x.open('GET', url, false);
+            x.send();
+            return x.status === 200 ? x.responseText : '';
+        } catch (e) { return ''; }
+    }""",
+)
 private external fun geoText(url: String): String
 
 // async lookup before first composition, edge trace then browser ip apis, never proxy which reports proxy country, then timezone locale, result cached

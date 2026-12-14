@@ -698,7 +698,9 @@ internal fun CommentsSheet(
                 }
                 if (showBadge) InfoDialog(
                     title = stringResource(R.string.comments_dev_badge_title), body = stringResource(R.string.comments_dev_badge_body),
-                    confirm = stringResource(R.string.common_close), onConfirm = { showBadge = false }, icon = painterResource(R.drawable.ic_developer_badge), iconSize = 72.dp, iconTint = Cyan,
+                    confirm = stringResource(R.string.common_close),
+                    onConfirm = { showBadge = false },
+                    icon = painterResource(R.drawable.ic_developer_badge), iconSize = 72.dp, iconTint = Cyan,
                 )
                 deleteTarget?.let { comment ->
                     val hasReplies = page?.items?.any { it.parent == comment.id } == true

@@ -85,7 +85,30 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.ic_chevron_right
+import dev.phantomwatch.res.drawable.ic_close
+import dev.phantomwatch.res.drawable.ic_comment
+import dev.phantomwatch.res.drawable.ic_dislike
+import dev.phantomwatch.res.drawable.ic_like
+import dev.phantomwatch.res.drawable.ic_play_outline
+import dev.phantomwatch.res.drawable.ic_share
+import dev.phantomwatch.res.string.comments_title
+import dev.phantomwatch.res.string.common_back
+import dev.phantomwatch.res.string.common_close
+import dev.phantomwatch.res.string.common_retry
+import dev.phantomwatch.res.string.common_share
+import dev.phantomwatch.res.string.episodes_title
+import dev.phantomwatch.res.string.player_all_episodes
+import dev.phantomwatch.res.string.player_dislike
+import dev.phantomwatch.res.string.player_episode_no
+import dev.phantomwatch.res.string.player_like
+import dev.phantomwatch.res.string.player_more_like_this
+import dev.phantomwatch.res.string.player_no_episodes
+import dev.phantomwatch.res.string.player_season
+import dev.phantomwatch.res.string.player_story_plot
+import dev.phantomwatch.res.string.stat_rating
+import dev.phantomwatch.res.string.stat_released
+import dev.phantomwatch.res.string.stat_votes
 import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
@@ -217,7 +240,7 @@ internal fun EpisodeStrip(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val stripW = minOf(
             maxWidth,
-            EpisodePad * 2 + (EpisodeChip + EpisodeGap) * EpisodesVisible + EpisodePeek,
+            EpisodePad * 2 + (EpisodeChip + EpisodeGap) * EPISODES_VISIBLE + EpisodePeek,
             if (episodes.isEmpty()) maxWidth
             else EpisodePad * 2 + (EpisodeChip + EpisodeGap) * episodes.size - EpisodeGap,
         )

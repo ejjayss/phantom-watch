@@ -339,7 +339,11 @@ internal object Social {
         countFetchedAt.clear()
         pageCache.clear()
         StatsCodec.clearReactors()
-        prefs?.edit()?.apply { prefs?.all?.keys?.filter { it.startsWith("stats_") || it.startsWith("reactors_") || it.startsWith("page_") }?.forEach { remove(it) } }?.apply()
+        prefs?.edit()?.apply {
+            prefs?.all?.keys?.filter {
+                it.startsWith("stats_") || it.startsWith("reactors_") || it.startsWith("page_")
+            }?.forEach { remove(it) }
+        }?.apply()
     }
 
     internal fun validCommentBody(body: String): Boolean = body.isNotBlank() && body.trim().length <= 500

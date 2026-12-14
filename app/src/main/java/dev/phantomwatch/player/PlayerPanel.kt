@@ -135,7 +135,7 @@ private val EpisodeChip = 46.dp
 private val EpisodeGap = 8.dp
 private val EpisodePad = 20.dp
 private val EpisodePeek = 12.dp
-private const val EpisodesVisible = 10
+private const val EPISODES_VISIBLE = 10
 
 private object EpisodeStripScroll {
     var key: String? = null
@@ -601,7 +601,7 @@ private fun PlayerInfo(
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val stripW = minOf(
                     maxWidth,
-                    EpisodePad * 2 + (EpisodeChip + EpisodeGap) * EpisodesVisible + EpisodePeek,
+                    EpisodePad * 2 + (EpisodeChip + EpisodeGap) * EPISODES_VISIBLE + EpisodePeek,
                     if (episodes.isEmpty()) maxWidth
                     else EpisodePad * 2 + (EpisodeChip + EpisodeGap) * episodes.size - EpisodeGap,
                 )

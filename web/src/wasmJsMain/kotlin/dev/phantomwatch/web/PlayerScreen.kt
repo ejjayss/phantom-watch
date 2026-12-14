@@ -85,7 +85,10 @@ import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.json.JSONObject
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.string.player_more_like_this
+import dev.phantomwatch.res.string.player_no_streams
+import dev.phantomwatch.res.string.player_playback_failed
+import dev.phantomwatch.res.string.player_resolve_failed
 import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
@@ -120,7 +123,7 @@ internal val EpisodeChip = 46.dp
 internal val EpisodeGap = 8.dp
 internal val EpisodePad = 20.dp
 internal val EpisodePeek = 12.dp
-internal const val EpisodesVisible = 10
+internal const val EPISODES_VISIBLE = 10
 
 // words built during composition, string read before bundle loads came back blank
 private enum class Fail { Generic, NoStreams, Playback }

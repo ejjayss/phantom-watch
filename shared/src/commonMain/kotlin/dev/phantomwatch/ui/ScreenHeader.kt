@@ -18,7 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.ic_back
+import dev.phantomwatch.res.string.common_back
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -32,7 +33,8 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)?, lilita: Boolean = false) 
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack, modifier = Modifier.size(44.dp)) {
-                Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White,
+                    modifier = Modifier.size(20.dp),)
             }
             Spacer(Modifier.width(4.dp))
         }

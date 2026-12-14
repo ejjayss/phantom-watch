@@ -103,7 +103,15 @@ import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.json.JSONArray
 import dev.phantomwatch.json.JSONObject
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.string.rail_action
+import dev.phantomwatch.res.string.rail_anime
+import dev.phantomwatch.res.string.rail_chart
+import dev.phantomwatch.res.string.rail_family
+import dev.phantomwatch.res.string.rail_local
+import dev.phantomwatch.res.string.rail_popular
+import dev.phantomwatch.res.string.rail_top
+import dev.phantomwatch.res.string.rail_tv_popular
+import dev.phantomwatch.res.string.rail_tv_top
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged

@@ -61,7 +61,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.data.SettingsKeys
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.anonymous_avatar
+import dev.phantomwatch.res.drawable.guest_avatar
+import dev.phantomwatch.res.drawable.ic_check
+import dev.phantomwatch.res.drawable.ic_chevron_right
+import dev.phantomwatch.res.drawable.ic_google_g
+import dev.phantomwatch.res.drawable.ic_pen
+import dev.phantomwatch.res.string.you_edit_avatar
+import dev.phantomwatch.res.string.you_sign_in_google
+import dev.phantomwatch.res.string.you_subs_style_sample
 import dev.phantomwatch.ui.Badge
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource

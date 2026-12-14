@@ -38,7 +38,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.ic_cat_notifications
+import dev.phantomwatch.res.string.you_profile_anonymous
+import dev.phantomwatch.res.string.you_profile_note
+import dev.phantomwatch.res.string.you_section_general
+import dev.phantomwatch.res.string.you_section_notifications
+import dev.phantomwatch.res.string.you_section_playback
+import dev.phantomwatch.res.string.you_title_settings
 import dev.phantomwatch.ui.Badge
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita

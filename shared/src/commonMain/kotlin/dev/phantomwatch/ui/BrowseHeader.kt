@@ -103,7 +103,12 @@ import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.json.JSONArray
 import dev.phantomwatch.json.JSONObject
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.ic_cat_notifications
+import dev.phantomwatch.res.drawable.ic_search
+import dev.phantomwatch.res.drawable.phantom_logo
+import dev.phantomwatch.res.string.browse_brand
+import dev.phantomwatch.res.string.tab_search
+import dev.phantomwatch.res.string.you_section_notifications
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -145,12 +150,14 @@ internal fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit, onNotificatio
                 modifier = Modifier.size(if (isExpanded(screenW)) 24.dp else 22.dp),
             )
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(Res.string.browse_brand), color = Color.White, fontSize = if (isExpanded(screenW)) 24.sp else 20.sp, fontFamily = Lilita, fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f))
+            Text(stringResource(Res.string.browse_brand), color = Color.White, fontSize = if (isExpanded(screenW)) 24.sp else 20.sp, fontFamily = Lilita,
+                fontWeight = FontWeight.Normal, modifier = Modifier.weight(1f),)
             Box(
                 Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onSearch),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.tab_search), tint = Slate200, modifier = Modifier.size(21.dp))
+                Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.tab_search), tint = Slate200,
+                    modifier = Modifier.size(21.dp),)
             }
             // no callback means the host has no inbox (web), so no dead bell
             if (onNotifications != null) {
@@ -159,7 +166,8 @@ internal fun BrowseHeader(scrolled: Boolean, onSearch: () -> Unit, onNotificatio
                     Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onNotifications),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(Res.drawable.ic_cat_notifications), contentDescription = stringResource(Res.string.you_section_notifications), tint = Slate200, modifier = Modifier.size(24.dp))
+                    Icon(painterResource(Res.drawable.ic_cat_notifications), contentDescription = stringResource(Res.string.you_section_notifications),
+                        tint = Slate200, modifier = Modifier.size(24.dp),)
                     if (unread > 0) {
                         Box(
                             Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp)

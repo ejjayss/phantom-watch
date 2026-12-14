@@ -40,7 +40,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.phantom_logo
+import dev.phantomwatch.res.string.common_cancel
+import dev.phantomwatch.res.string.exit_body
+import dev.phantomwatch.res.string.exit_confirm
+import dev.phantomwatch.res.string.exit_title
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 

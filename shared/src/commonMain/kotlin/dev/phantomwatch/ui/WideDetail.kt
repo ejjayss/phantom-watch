@@ -39,7 +39,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.ic_back
+import dev.phantomwatch.res.string.common_back
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -86,7 +87,8 @@ fun WideDetail(
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 8.dp)
                     .clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)),
             ) {
-                Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White,
+                    modifier = Modifier.size(22.dp),)
             }
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {

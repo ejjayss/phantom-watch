@@ -103,7 +103,20 @@ import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.json.JSONArray
 import dev.phantomwatch.json.JSONObject
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.string.browse_all_pages
+import dev.phantomwatch.res.string.browse_explore_more
+import dev.phantomwatch.res.string.browse_no_results
+import dev.phantomwatch.res.string.browse_nothing_found
+import dev.phantomwatch.res.string.browse_recent_search
+import dev.phantomwatch.res.string.browse_results_for
+import dev.phantomwatch.res.string.browse_search_hint
+import dev.phantomwatch.res.string.browse_search_prompt
+import dev.phantomwatch.res.string.browse_searching
+import dev.phantomwatch.res.string.browse_see_all
+import dev.phantomwatch.res.string.browse_tap_retry
+import dev.phantomwatch.res.string.browse_tmdb_failed
+import dev.phantomwatch.res.string.browse_try_another
+import dev.phantomwatch.res.string.common_retry
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -451,7 +464,8 @@ fun HomeScreen(
                                 onGridEnd = gridEnd,
                                 onRetry = retryBrowse,
                             )
-                            BrowseHeader(scrolled = scrolled, onSearch = { browse.nav.push(Route.Search) }, onNotifications = onOpenNotifications, unread = unreadCount)
+                            BrowseHeader(scrolled = scrolled, onSearch = { browse.nav.push(Route.Search) }, onNotifications = onOpenNotifications,
+                                unread = unreadCount,)
                         }
                     }
                 }
@@ -704,7 +718,13 @@ private fun RailSection(
         val cells: LazyListScope.() -> Unit = {
             val shown = if (ranked) rail.items.take(10) else rail.items
             // same show can chart twice by season, rank keeps key unique
-            itemsIndexed(shown, key = { i, it -> if (ranked) "${it.kind}-${it.id}-${rail.ranks.getOrNull(i) ?: i}" else "${it.kind}-${it.id}" }, contentType = { _, _ -> "poster" }) { i, item ->
+            itemsIndexed(
+                shown,
+                key = { i, it ->
+                    if (ranked) "${it.kind}-${it.id}-${rail.ranks.getOrNull(i) ?: i}" else "${it.kind}-${it.id}"
+                },
+                contentType = { _, _ -> "poster" },
+            ) { i, item ->
                 if (ranked) {
                     TopTenCard(rail.ranks.getOrNull(i) ?: i + 1, item, railW, railH, onOpen)
                 } else {
@@ -784,7 +804,8 @@ private fun SearchBody(
         }
     } else if (recents.isNotEmpty()) {
         Column(Modifier.fillMaxSize()) {
-            Text(stringResource(Res.string.browse_recent_search), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Text(stringResource(Res.string.browse_recent_search), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),)
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(recents, key = { "${it.kind}-${it.id}" }) { item ->
                     PosterCard(item = item, width = 120.dp, height = 160.dp, onOpen = onOpen)
@@ -809,7 +830,8 @@ private fun SearchBody(
                     searchGhost(ghost, run)
                 }
                 Spacer(Modifier.height(20.dp))
-                Text(stringResource(Res.string.browse_search_prompt), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(Res.string.browse_search_prompt), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans,
+                    fontWeight = FontWeight.SemiBold,)
             }
         }
     }

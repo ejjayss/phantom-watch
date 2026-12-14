@@ -129,7 +129,16 @@ private const val PREFETCH_LEAD_MS = 30_000L
 
 @OptIn(UnstableApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun PlayerScreen(title: String, media: Title, initial: Stream?, season: String, episode: String, onBack: () -> Unit, onGiveUp: (String?) -> Unit, onEpisode: (String, String) -> Unit = { _, _ -> }, onOpenTitle: (Title) -> Unit = {}, startFullscreen: Boolean = false) {
+internal fun PlayerScreen(title: String,
+    media: Title,
+    initial: Stream?,
+    season: String,
+    episode: String,
+    onBack: () -> Unit,
+    onGiveUp: (String?) -> Unit,
+    onEpisode: (String, String) -> Unit = { _, _ -> },
+    onOpenTitle: (Title) -> Unit = {},
+    startFullscreen: Boolean = false,) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
     val token = remember { PlayerUi.token }

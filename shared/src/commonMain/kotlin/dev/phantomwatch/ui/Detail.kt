@@ -77,7 +77,41 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
-import dev.phantomwatch.res.*
+import dev.phantomwatch.res.drawable.ic_back
+import dev.phantomwatch.res.drawable.ic_kind_movie
+import dev.phantomwatch.res.drawable.ic_kind_series
+import dev.phantomwatch.res.drawable.ic_play_filled
+import dev.phantomwatch.res.drawable.ic_play_outline
+import dev.phantomwatch.res.drawable.ic_search
+import dev.phantomwatch.res.drawable.ic_star
+import dev.phantomwatch.res.string.common_back
+import dev.phantomwatch.res.string.common_close
+import dev.phantomwatch.res.string.common_retry
+import dev.phantomwatch.res.string.common_search
+import dev.phantomwatch.res.string.detail_cast
+import dev.phantomwatch.res.string.detail_director
+import dev.phantomwatch.res.string.detail_episode
+import dev.phantomwatch.res.string.detail_episode_air
+import dev.phantomwatch.res.string.detail_kind_movie
+import dev.phantomwatch.res.string.detail_kind_series
+import dev.phantomwatch.res.string.detail_load_failed
+import dev.phantomwatch.res.string.detail_matches
+import dev.phantomwatch.res.string.detail_no_episodes
+import dev.phantomwatch.res.string.detail_no_matches
+import dev.phantomwatch.res.string.detail_playing
+import dev.phantomwatch.res.string.detail_runtime_min
+import dev.phantomwatch.res.string.detail_search_hint
+import dev.phantomwatch.res.string.detail_story_plot
+import dev.phantomwatch.res.string.detail_unavailable
+import dev.phantomwatch.res.string.detail_value_none
+import dev.phantomwatch.res.string.detail_view_all_episodes
+import dev.phantomwatch.res.string.detail_votes
+import dev.phantomwatch.res.string.detail_votes_none
+import dev.phantomwatch.res.string.detail_watch_now
+import dev.phantomwatch.res.string.episodes_title
+import dev.phantomwatch.res.string.stat_rating
+import dev.phantomwatch.res.string.stat_released
+import dev.phantomwatch.res.string.stat_runtime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,7 +189,11 @@ fun DetailScreen(
         }
         val elapsed = nowMs() - start
         val dd = result
-        Log.d("detail fetch end +${elapsed}ms null=${dd == null} genres=${dd?.genres?.size ?: 0} cast=${dd?.cast?.size ?: 0} ov=${dd?.overview?.length ?: 0} heroSame=${(dd?.backdrop ?: dd?.poster) == (item.backdrop ?: item.poster)}")
+        Log.d(
+            "detail fetch end +${elapsed}ms null=${dd == null} genres=${dd?.genres?.size ?: 0} " +
+                "cast=${dd?.cast?.size ?: 0} ov=${dd?.overview?.length ?: 0} " +
+                "heroSame=${(dd?.backdrop ?: dd?.poster) == (item.backdrop ?: item.poster)}",
+        )
         val precache = ((dd?.cast.orEmpty()) + listOfNotNull(dd?.director)).mapNotNull { it.photo }.take(9)
         if (precache.isNotEmpty()) {
             precacheImages(precache)
@@ -222,7 +260,9 @@ fun DetailScreen(
                     ) {
                         val hero = (item.backdrop ?: item.poster) ?: (d.backdrop ?: d.poster)
                         if (hero != null) {
-                            AsyncImage(model = hero, contentDescription = null, modifier = Modifier.fillMaxWidth().height(heroH), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, onSuccess = { Log.d("detail hero ok +${ms()}ms") }, onError = { Log.d("detail hero err +${ms()}ms") })
+                            AsyncImage(model = hero, contentDescription = null, modifier = Modifier.fillMaxWidth().height(heroH),
+                                contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, onSuccess = { Log.d("detail hero ok +${ms()}ms") },
+                                onError = { Log.d("detail hero err +${ms()}ms") },)
                         } else {
                             Spacer(Modifier.fillMaxWidth().height(120.dp))
                         }
@@ -244,7 +284,8 @@ fun DetailScreen(
                     onClick = onClose,
                     modifier = Modifier.statusBarsPadding().padding(start = 16.dp, top = 8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)),
                 ) {
-                    Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White, modifier = Modifier.size(22.dp))
+                    Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White,
+                        modifier = Modifier.size(22.dp),)
                 }
                 WatchBar(
                     isTv = d.kind != "movie",
@@ -302,7 +343,8 @@ private fun MetaCell(label: String, value: String) {
 @Composable
 private fun Avatar(person: Person, size: androidx.compose.ui.unit.Dp, loadPhoto: Boolean = true) {
     if (person.photo != null && loadPhoto) {
-        AsyncImage(model = person.photo, contentDescription = person.name, modifier = Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop, onSuccess = { Log.d("detail img ok ${person.name}") }, onError = { Log.d("detail img err ${person.name}") })
+        AsyncImage(model = person.photo, contentDescription = person.name, modifier = Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop,
+            onSuccess = { Log.d("detail img ok ${person.name}") }, onError = { Log.d("detail img err ${person.name}") },)
     } else {
         val initials = person.name.split(" ").mapNotNull { it.firstOrNull()?.uppercase() }.take(2).joinToString("")
         Box(Modifier.size(size).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
@@ -402,7 +444,8 @@ internal fun EpisodeRow(ep: Episode, fallbackStill: String?, playing: Boolean = 
     ) {
         val thumb = ep.still ?: fallbackStill
         if (thumb != null) {
-            AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.size(120.dp, 68.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+            AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.size(120.dp, 68.dp).clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Crop,)
         } else {
             Box(Modifier.size(120.dp, 68.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) {
                 Icon(painterResource(Res.drawable.ic_play_outline), contentDescription = null, tint = Slate200, modifier = Modifier.size(18.dp))
@@ -415,7 +458,8 @@ internal fun EpisodeRow(ep: Episode, fallbackStill: String?, playing: Boolean = 
                     ?: stringResource(Res.string.detail_episode, ep.n),
                 color = if (playing) Cyan else Slate500, fontSize = 11.sp, fontFamily = WorkSans,
             )
-            Text(ep.name, color = Slate100, fontSize = 14.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ep.name, color = Slate100, fontSize = 14.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis,)
         }
         if (playing) {
             Box(
@@ -449,7 +493,8 @@ fun WatchBar(isTv: Boolean, checking: Boolean, onWatch: () -> Unit, modifier: Mo
                 } else {
                     Icon(painterResource(Res.drawable.ic_play_filled), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (isTv) stringResource(Res.string.episodes_title) else stringResource(Res.string.detail_watch_now), color = Color.White, fontSize = 15.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                    Text(if (isTv) stringResource(Res.string.episodes_title) else stringResource(Res.string.detail_watch_now), color = Color.White,
+                        fontSize = 15.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,)
                 }
             }
         }
@@ -538,7 +583,8 @@ fun EpisodesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onClose, modifier = Modifier.size(38.dp)) {
-                    Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(Res.drawable.ic_back), contentDescription = stringResource(Res.string.common_back), tint = Color.White,
+                        modifier = Modifier.size(20.dp),)
                 }
                 Spacer(Modifier.width(6.dp))
                 if (searching) {
@@ -550,7 +596,8 @@ fun EpisodesScreen(
                         singleLine = true,
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
-                                if (query.isEmpty()) Text(stringResource(Res.string.detail_search_hint), color = Slate500, fontSize = 15.sp, fontFamily = WorkSans)
+                                if (query.isEmpty()) Text(stringResource(Res.string.detail_search_hint), color = Slate500, fontSize = 15.sp,
+                                    fontFamily = WorkSans,)
                                 inner()
                             }
                         },
@@ -560,9 +607,11 @@ fun EpisodesScreen(
                         CloseIcon(contentDescription = stringResource(Res.string.common_close), tint = Slate200, size = 20.dp)
                     }
                 } else {
-                    Text(stringResource(Res.string.episodes_title), color = Color.White, fontSize = 18.sp, fontFamily = WorkSans, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(stringResource(Res.string.episodes_title), color = Color.White, fontSize = 18.sp, fontFamily = WorkSans, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),)
                     IconButton(onClick = { searching = true }) {
-                        Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.common_search), tint = Color.White, modifier = Modifier.size(22.dp))
+                        Icon(painterResource(Res.drawable.ic_search), contentDescription = stringResource(Res.string.common_search), tint = Color.White,
+                            modifier = Modifier.size(22.dp),)
                     }
                 }
             }
@@ -577,7 +626,8 @@ fun EpisodesScreen(
                                 .padding(horizontal = 16.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(seasons[i].name, color = if (active) Color.White else Slate400, fontSize = 13.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium)
+                            Text(seasons[i].name, color = if (active) Color.White else Slate400, fontSize = 13.sp, fontFamily = WorkSans,
+                                fontWeight = FontWeight.Medium,)
                         }
                     }
                 }
@@ -598,11 +648,13 @@ fun EpisodesScreen(
                     }
                 }
                 shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(if (query.isNotEmpty()) stringResource(Res.string.detail_no_matches, query) else stringResource(Res.string.detail_no_episodes), color = Slate200, fontSize = 15.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                    Text(if (query.isNotEmpty()) stringResource(Res.string.detail_no_matches, query) else stringResource(Res.string.detail_no_episodes),
+                        color = Slate200, fontSize = 15.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,)
                 }
                 else -> {
                     if (query.isNotEmpty()) {
-                        Text(stringResource(Res.string.detail_matches, shown.size), color = Slate500, fontSize = 11.sp, fontFamily = WorkSans, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                        Text(stringResource(Res.string.detail_matches, shown.size), color = Slate500, fontSize = 11.sp, fontFamily = WorkSans,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),)
                     }
                     LazyColumn(modifier = Modifier.imePadding(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) {
                         items(shown, key = { it.n }) { ep ->
@@ -615,14 +667,18 @@ fun EpisodesScreen(
                                 val thumb = ep.still ?: (detail?.backdrop ?: detail?.poster)
                                 Box(Modifier.width(thumbW).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.05f))) {
                                     if (thumb != null) {
-                                        AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop, onSuccess = { Log.d("ep still ok E${ep.n}") }, onError = { Log.d("ep still err E${ep.n}") })
+                                        AsyncImage(model = thumb, contentDescription = null, modifier = Modifier.matchParentSize(),
+                                            contentScale = ContentScale.Crop, onSuccess = { Log.d("ep still ok E${ep.n}") },
+                                            onError = { Log.d("ep still err E${ep.n}") },)
                                     } else {
-                                        Icon(painterResource(Res.drawable.ic_play_outline), contentDescription = null, tint = Slate200, modifier = Modifier.align(Alignment.Center).size(18.dp))
+                                        Icon(painterResource(Res.drawable.ic_play_outline), contentDescription = null, tint = Slate200,
+                                            modifier = Modifier.align(Alignment.Center).size(18.dp),)
                                     }
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(ep.name, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    Text(ep.name, color = Color.White, fontSize = 16.sp, lineHeight = 21.sp, fontFamily = WorkSans,
+                                        fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis,)
                                     Spacer(Modifier.height(4.dp))
                                     Text(
                                         ep.air?.let { stringResource(Res.string.detail_episode_air, ep.n, airLabel(it)) }
@@ -653,11 +709,13 @@ fun DetailBody(
     Column(modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             if ((item.poster ?: d.poster) != null) {
-                AsyncImage(model = item.poster ?: d.poster, contentDescription = null, modifier = Modifier.size(120.dp, 176.dp).clip(RoundedCornerShape(20.dp)), contentScale = ContentScale.Crop, onSuccess = { Log.d("detail poster ok") }, onError = { Log.d("detail poster err") })
+                AsyncImage(model = item.poster ?: d.poster, contentDescription = null, modifier = Modifier.size(120.dp, 176.dp).clip(RoundedCornerShape(20.dp)),
+                    contentScale = ContentScale.Crop, onSuccess = { Log.d("detail poster ok") }, onError = { Log.d("detail poster err") },)
                 Spacer(Modifier.width(12.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(d.title, color = Color.White, fontSize = 20.sp, lineHeight = 28.sp, fontFamily = Lilita, fontWeight = FontWeight.Normal, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(d.title, color = Color.White, fontSize = 20.sp, lineHeight = 28.sp, fontFamily = Lilita, fontWeight = FontWeight.Normal, maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,)
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     d.year?.let { Text(it, color = Slate400, fontSize = 12.sp, fontFamily = WorkSans) }
@@ -672,7 +730,10 @@ fun DetailBody(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(if (d.kind ==
-                                "movie") stringResource(Res.string.detail_kind_movie) else stringResource(Res.string.detail_kind_series), color = Slate300, fontSize = 10.sp, fontFamily = WorkSans)
+                                "movie") stringResource(Res.string.detail_kind_movie) else stringResource(Res.string.detail_kind_series),
+                                color = Slate300,
+                                fontSize = 10.sp,
+                                fontFamily = WorkSans,)
                         }
                     }
                     d.cert?.let { cert ->
@@ -798,7 +859,8 @@ fun DetailBody(
                         Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Avatar(person = p, size = 60.dp, loadPhoto = photosReady)
                             Spacer(Modifier.height(6.dp))
-                            Text(p.name, color = Slate200, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 28.dp))
+                            Text(p.name, color = Slate200, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 28.dp),)
                         }
                     }
                 }
