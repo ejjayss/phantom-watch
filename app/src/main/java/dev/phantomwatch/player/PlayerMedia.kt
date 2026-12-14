@@ -2,9 +2,9 @@ package dev.phantomwatch.player
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -31,9 +31,9 @@ import dev.phantomwatch.core.Http
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.lan.LanShare
+import dev.phantomwatch.provider.DeadHosts
 import dev.phantomwatch.subs.SubtitleCue
 import dev.phantomwatch.subs.Subtitles
-import dev.phantomwatch.provider.DeadHosts
 import java.util.concurrent.TimeUnit
 
 internal fun trackName(f: Format): String {
@@ -55,8 +55,8 @@ internal fun pickEmbedOverride(exo: ExoPlayer, group: TrackGroup?, idx: Int, why
     }
 }
 
-internal fun configsFor(subs: List<Sub>, firstUri: Uri? = null): List<MediaItem.SubtitleConfiguration> {
-    return Subtitles.englishFirst(subs).mapIndexed { i, sub ->
+internal fun configsFor(subs: List<Sub>, firstUri: Uri? = null): List<MediaItem.SubtitleConfiguration> =
+    Subtitles.englishFirst(subs).mapIndexed { i, sub ->
         val uri = if (i == 0 && firstUri != null) firstUri else Uri.parse(sub.url)
         MediaItem.SubtitleConfiguration.Builder(uri)
             .setMimeType(Subtitles.mimeOf(uri.toString()))
@@ -69,7 +69,6 @@ internal fun configsFor(subs: List<Sub>, firstUri: Uri? = null): List<MediaItem.
             }
             .build()
     }
-}
 
 @OptIn(UnstableApi::class)
 internal fun itemFor(

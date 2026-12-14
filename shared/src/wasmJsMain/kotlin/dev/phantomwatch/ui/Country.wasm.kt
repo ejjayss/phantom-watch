@@ -3,10 +3,10 @@ package dev.phantomwatch.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import dev.phantomwatch.json.JSONObject
-import kotlin.js.ExperimentalWasmJsInterop
 import kotlinx.browser.document
 import kotlinx.browser.window
 import org.w3c.dom.events.Event
+import kotlin.js.ExperimentalWasmJsInterop
 
 @OptIn(ExperimentalWasmJsInterop::class)
 @JsFun("(code) => new Intl.DisplayNames(['en'], { type: 'region' }).of(code)")

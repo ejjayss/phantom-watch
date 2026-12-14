@@ -14,6 +14,7 @@ internal suspend fun Social.registerPushToken(token: String) {
         syncHandle()
         return
     }
+
     suspend fun postToken() = call(
         "/rest/v1/device_tokens", "POST", at,
         JSONObject()
@@ -64,6 +65,7 @@ internal suspend fun Social.syncHandle() {
     val name = prefs?.getString("display_name", null)?.trim().orEmpty()
     val fallback = AnonNames.forId(uid) + "_" + uid.take(4)
     val h = if (MentionHandle.matches(name)) name else fallback
+
     suspend fun postHandle(handle: String) = call(
         "/rest/v1/profiles", "POST", at,
         JSONObject().put("user_id", uid).put("handle", handle).toString(),
@@ -138,7 +140,7 @@ internal suspend fun Social.fetchNotifications(limit: Int = 60): List<InboxItem>
             title = o.optString("title"),
             body = o.optString("body"),
             avatarKey = if (o.isNull("actor_avatar")) null
-                else o.optString("actor_avatar").takeIf { it.isNotEmpty() },
+            else o.optString("actor_avatar").takeIf { it.isNotEmpty() },
             mediaKind = o.optString("media_kind"),
             tmdbId = o.optInt("tmdb_id"),
             commentId = o.optLong("comment_id"),

@@ -24,24 +24,24 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -52,12 +52,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,8 +100,8 @@ import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Dub
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
-import dev.phantomwatch.ui.WorkSans
 import dev.phantomwatch.ui.Slate200
+import dev.phantomwatch.ui.WorkSans
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -201,6 +201,7 @@ fun PlayerStage(
     var ownSettings by remember { mutableStateOf(false) }
     val settings = settingsOpen ?: ownSettings
     val hostedSettings = settingsOpen != null
+
     fun setSettings(open: Boolean) {
         if (!hostedSettings) ownSettings = open
         onSettingsOpenChange(open)
@@ -248,6 +249,7 @@ fun PlayerStage(
     var seekBack by remember { mutableStateOf<Long?>(null) }
     var seekBackJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
+
     fun seekBarTo(f: Float) {
         if (durationMs > 0) seekBack = positionMs
         seekBackJob?.cancel()
@@ -257,6 +259,7 @@ fun PlayerStage(
         }
         onSeek(f)
     }
+
     fun endSeekSwipe() {
         val f = seekSwipe
         seekSwipe = null
@@ -268,6 +271,7 @@ fun PlayerStage(
     }
     // second finger makes pinch, first finger drag would seek under it or change brightness
     val pinch = remember { intArrayOf(0) }
+
     fun dropSeekSwipe() {
         seekSwipe = null
         onScrub(null)
@@ -324,7 +328,7 @@ fun PlayerStage(
                         seekZone = liveControls.value && !fromEdge && it.y >= size.height - (
                             8.dp.toPx() + maxOf(seekInset, bottomPad).toPx() +
                                 (if (seekBar) 24.dp.toPx() else 12.dp.toPx()) + ctrlBox.toPx()
-                            )
+                        )
                         vel.resetTracking()
                     },
                     onDragEnd = {
@@ -509,94 +513,95 @@ fun PlayerStage(
             exit = fadeOut(tween(250, easing = FastOutSlowInEasing)),
         ) {
             Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
-                    .offset { IntOffset(0, headerH.roundToInt()) },
-            )
-            Column(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                    .padding(horizontal = 16.dp).padding(bottom = 8.dp + maxOf(seekInset, bottomPad))
-                    .windowInsetsPadding(edgeSides),
-            ) {
-                if (seekBar) {
-                    PlayerSeekBar(
-                        positionMs = positionMs,
-                        durationMs = durationMs,
-                        bufferedMs = bufferedMs,
-                        slim = false,
-                        locked = locked,
-                        thumb = true,
-                        onSeek = ::seekBarTo,
-                        onInteract = onInteract,
-                        onScrub = { f -> scrubbing = f != null; onScrub(f) },
-                        preview = preview,
-                        modifier = Modifier.zIndex(1f),
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ctrlGap),
-                    verticalAlignment = Alignment.CenterVertically,
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
+                        .offset { IntOffset(0, headerH.roundToInt()) },
+                )
+                Column(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .offset { IntOffset(0, -shiftPx().roundToInt()) }
+                        .padding(horizontal = 16.dp).padding(bottom = 8.dp + maxOf(seekInset, bottomPad))
+                        .windowInsetsPadding(edgeSides),
                 ) {
-                    Text(
-                        "${playerClock(positionMs)} / ${playerClock(durationMs)}",
-                        color = Slate200, fontSize = clockSize, fontFamily = WorkSans,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (fullscreen && landscapePhone && canEpisodes) {
-                        Row(
-                            Modifier.height(ctrlBox).widthIn(min = ctrlBox)
-                                .clip(RoundedCornerShape(28.dp))
-                                .focusRing(RoundedCornerShape(28.dp)).clickable(
+                    if (seekBar) {
+                        PlayerSeekBar(
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            bufferedMs = bufferedMs,
+                            slim = false,
+                            locked = locked,
+                            thumb = true,
+                            onSeek = ::seekBarTo,
+                            onInteract = onInteract,
+                            onScrub = { f -> scrubbing = f != null
+                                onScrub(f) },
+                            preview = preview,
+                            modifier = Modifier.zIndex(1f),
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ctrlGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${playerClock(positionMs)} / ${playerClock(durationMs)}",
+                            color = Slate200, fontSize = clockSize, fontFamily = WorkSans,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (fullscreen && landscapePhone && canEpisodes) {
+                            Row(
+                                Modifier.height(ctrlBox).widthIn(min = ctrlBox)
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .focusRing(RoundedCornerShape(28.dp)).clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                                    ) { onEpisodes() }
+                                    .padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    stringResource(R.string.player_episodes_short),
+                                    color = Color.White, fontSize = 12.sp, fontFamily = WorkSans,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    painterResource(R.drawable.ic_episodes),
+                                    contentDescription = stringResource(R.string.player_episodes),
+                                    tint = Color.White, modifier = Modifier.size(ctrlIcon),
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                            ) { onEpisodes() }
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
+                            ) { onToggleMute() },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                stringResource(R.string.player_episodes_short),
-                                color = Color.White, fontSize = 12.sp, fontFamily = WorkSans,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.width(6.dp))
                             Icon(
-                                painterResource(R.drawable.ic_episodes),
-                                contentDescription = stringResource(R.string.player_episodes),
+                                painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
+                                contentDescription = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
+                                tint = Color.White, modifier = Modifier.size(ctrlIcon),
+                            )
+                        }
+                        Box(
+                            Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                            ) { onFullscreen() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
+                                contentDescription = if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
                                 tint = Color.White, modifier = Modifier.size(ctrlIcon),
                             )
                         }
                     }
-                    Box(
-                        Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                        ) { onToggleMute() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
-                            contentDescription = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
-                            tint = Color.White, modifier = Modifier.size(ctrlIcon),
-                        )
-                    }
-                    Box(
-                        Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                    ) { onFullscreen() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painterResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
-                            contentDescription = if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
-                            tint = Color.White, modifier = Modifier.size(ctrlIcon),
-                        )
-                    }
                 }
-            }
             }
         }
         AnimatedVisibility(
@@ -694,44 +699,44 @@ fun PlayerStage(
                         },
                     ),
             ) {
-            PlayerTopBar(
-                title = title,
-                fullscreen = fullscreen,
-                titleBelow = titleBelow,
-                canSettings = canSettings,
-                topGap = if (landscapePhone) 2.dp else 8.dp,
-                large = fullscreen && seekBar && !titleBelow && LocalConfiguration.current.smallestScreenWidthDp >= 600,
-                subsOn = subsOn,
-                canSubs = canSubs,
-                settingsOn = settings,
-                onSettings = {
-                    setSettings(!settings)
-                    onInteract()
-                    AppLog.d(if (!settings) "settings open" else "settings close")
-                },
-                onBack = onBack,
-                onFullscreen = onFullscreen,
-                onToggleSubs = onToggleSubs,
-            )
+                PlayerTopBar(
+                    title = title,
+                    fullscreen = fullscreen,
+                    titleBelow = titleBelow,
+                    canSettings = canSettings,
+                    topGap = if (landscapePhone) 2.dp else 8.dp,
+                    large = fullscreen && seekBar && !titleBelow && LocalConfiguration.current.smallestScreenWidthDp >= 600,
+                    subsOn = subsOn,
+                    canSubs = canSubs,
+                    settingsOn = settings,
+                    onSettings = {
+                        setSettings(!settings)
+                        onInteract()
+                        AppLog.d(if (!settings) "settings open" else "settings close")
+                    },
+                    onBack = onBack,
+                    onFullscreen = onFullscreen,
+                    onToggleSubs = onToggleSubs,
+                )
             }
         }
         if (!seekBar || (!controlsVisible && !fullscreen)) {
-        PlayerSeekBar(
-            positionMs = positionMs,
-            durationMs = durationMs,
-            bufferedMs = bufferedMs,
-            slim = !controlsVisible,
-            locked = locked,
-            thumb = false,
-            onSeek = onSeek,
-            onInteract = onInteract,
-            onScrub = onScrub,
-            preview = preview,
-            modifier = Modifier.align(Alignment.BottomStart)
-                .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                .padding(bottom = maxOf(seekInset, bottomPad))
-                .windowInsetsPadding(edgeSides),
-        )
+            PlayerSeekBar(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                bufferedMs = bufferedMs,
+                slim = !controlsVisible,
+                locked = locked,
+                thumb = false,
+                onSeek = onSeek,
+                onInteract = onInteract,
+                onScrub = onScrub,
+                preview = preview,
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .offset { IntOffset(0, -shiftPx().roundToInt()) }
+                    .padding(bottom = maxOf(seekInset, bottomPad))
+                    .windowInsetsPadding(edgeSides),
+            )
         }
         if (flash != null) {
             Text(

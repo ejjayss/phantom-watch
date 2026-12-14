@@ -32,15 +32,15 @@ import dev.phantomwatch.res.ic_clips
 import dev.phantomwatch.res.ic_tab_home
 import dev.phantomwatch.res.ic_tab_library
 import dev.phantomwatch.res.ic_tab_you
+import dev.phantomwatch.res.tab_clips
 import dev.phantomwatch.res.tab_home
 import dev.phantomwatch.res.tab_library
-import dev.phantomwatch.res.tab_clips
 import dev.phantomwatch.res.tab_you
-import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kotlin.math.roundToInt
 
 private val TabAccent = Color(0xFF00BCD4)
 private val TabDim = Color(0xFFB4BCC5)
@@ -86,19 +86,23 @@ fun HomeLiquidTabs(
         ) {
             // glass bar paints accent with tinted copy of whole row, flat bar has no copy so selected tab colours own icon and label
             fun tint(index: Int) = if (!showGlass && tab == index) TabAccent else TabDim
-            LiquidBottomTab(onClick = { tab = 0; onSelect(0) }) {
+            LiquidBottomTab(onClick = { tab = 0
+                onSelect(0) }) {
                 TabIcon(Res.drawable.ic_tab_home, tint(0))
                 TabLabel(Res.string.tab_home, tint(0))
             }
-            LiquidBottomTab(onClick = { tab = 1; onSelect(1) }) {
+            LiquidBottomTab(onClick = { tab = 1
+                onSelect(1) }) {
                 TabIcon(Res.drawable.ic_clips, tint(1))
                 TabLabel(Res.string.tab_clips, tint(1))
             }
-            LiquidBottomTab(onClick = { tab = 2; onSelect(2) }) {
+            LiquidBottomTab(onClick = { tab = 2
+                onSelect(2) }) {
                 TabIcon(Res.drawable.ic_tab_library, tint(2))
                 TabLabel(Res.string.tab_library, tint(2))
             }
-            LiquidBottomTab(onClick = { tab = 3; onSelect(3) }) {
+            LiquidBottomTab(onClick = { tab = 3
+                onSelect(3) }) {
                 TabIcon(Res.drawable.ic_tab_you, tint(3), onBounds = { youIcon = it })
                 TabLabel(Res.string.tab_you, tint(3))
             }

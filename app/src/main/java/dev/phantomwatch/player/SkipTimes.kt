@@ -3,9 +3,9 @@ package dev.phantomwatch.player
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.data.Stream
+import dev.phantomwatch.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import dev.phantomwatch.json.JSONObject
 
 // aniskip keys on mal episode + runtime so it fits any provider's cut
 object SkipTimes {
@@ -55,6 +55,7 @@ object SkipTimes {
         withContext(Dispatchers.IO) {
             val s = season.toIntOrNull()
             val e = episode.toIntOrNull()
+
             fun fits(w: LongRange?) = w?.takeIf { it.first in 1 until durationMs }
             val tv = if (s != null && e != null) introDb(imdb, s, e) else null
             val anime = if (fits(tv) == null) aniSkip(tmdbId, episode, durationMs, "types[]=ed", listOf("ed")) else null
@@ -97,7 +98,7 @@ object SkipTimes {
         val start = if (o.has("start_ms")) o.optLong("start_ms") else (o.optDouble("start_sec") * 1000).toLong()
         val end = if (o.has("end_ms")) o.optLong("end_ms") else (o.optDouble("end_sec") * 1000).toLong()
         if (end <= start) return null
-        AppLog.d("introdb outro tt$id s${season}e${episode} ${start / 1000}-${end / 1000}s")
+        AppLog.d("introdb outro tt$id s${season}e$episode ${start / 1000}-${end / 1000}s")
         return start..end
     }
 
@@ -114,7 +115,7 @@ object SkipTimes {
         val start = if (o.has("start_ms")) o.optLong("start_ms") else (o.optDouble("start_sec") * 1000).toLong()
         val end = if (o.has("end_ms")) o.optLong("end_ms") else (o.optDouble("end_sec") * 1000).toLong()
         if (end <= start) return null
-        AppLog.d("introdb recap tt$id s${season}e${episode} ${start / 1000}-${end / 1000}s")
+        AppLog.d("introdb recap tt$id s${season}e$episode ${start / 1000}-${end / 1000}s")
         return start..end
     }
 

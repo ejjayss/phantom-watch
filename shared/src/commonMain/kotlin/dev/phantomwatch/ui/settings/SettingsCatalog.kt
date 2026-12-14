@@ -3,12 +3,12 @@ package dev.phantomwatch.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
 import dev.phantomwatch.data.SettingsKeys
-import dev.phantomwatch.res.Res
 import dev.phantomwatch.res.*
+import dev.phantomwatch.res.Res
 import dev.phantomwatch.ui.countryChoiceCode
 import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
 
 sealed interface SettingItem {
     val title: StringResource
@@ -212,30 +212,30 @@ fun settingsCatalog(
             }
             addAll(
                 listOf(
-            SettingItem.Toggle(
-                SettingsKeys.NOTIFY_ALL,
-                Res.string.you_notify_all,
-                Res.drawable.ic_cat_notifications,
-                Res.string.you_notify_all_note,
-            ),
-            SettingItem.Toggle(
-                SettingsKeys.NOTIFY_REPLIES,
-                Res.string.you_notify_replies,
-                Res.drawable.ic_comment,
-                Res.string.you_notify_replies_note,
-            ),
-            SettingItem.Toggle(
-                SettingsKeys.NOTIFY_MENTIONS,
-                Res.string.you_notify_mentions,
-                Res.drawable.ic_row_mention,
-                Res.string.you_notify_mentions_note,
-            ),
-            SettingItem.Toggle(
-                SettingsKeys.NOTIFY_RELEASES,
-                Res.string.you_notify_releases,
-                Res.drawable.ic_row_tag,
-                Res.string.you_notify_releases_note,
-            ),
+                    SettingItem.Toggle(
+                        SettingsKeys.NOTIFY_ALL,
+                        Res.string.you_notify_all,
+                        Res.drawable.ic_cat_notifications,
+                        Res.string.you_notify_all_note,
+                    ),
+                    SettingItem.Toggle(
+                        SettingsKeys.NOTIFY_REPLIES,
+                        Res.string.you_notify_replies,
+                        Res.drawable.ic_comment,
+                        Res.string.you_notify_replies_note,
+                    ),
+                    SettingItem.Toggle(
+                        SettingsKeys.NOTIFY_MENTIONS,
+                        Res.string.you_notify_mentions,
+                        Res.drawable.ic_row_mention,
+                        Res.string.you_notify_mentions_note,
+                    ),
+                    SettingItem.Toggle(
+                        SettingsKeys.NOTIFY_RELEASES,
+                        Res.string.you_notify_releases,
+                        Res.drawable.ic_row_tag,
+                        Res.string.you_notify_releases_note,
+                    ),
                 ),
             )
         },

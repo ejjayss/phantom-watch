@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -67,13 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.core.Log
-import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.core.ioDispatcher
 import dev.phantomwatch.core.nowMs
-import dev.phantomwatch.res.*
-import kotlin.math.abs
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.resources.stringResource
 import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.data.Episode
 import dev.phantomwatch.data.Person
@@ -81,9 +76,14 @@ import dev.phantomwatch.data.Search
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
+import dev.phantomwatch.data.TmdbHost
+import dev.phantomwatch.res.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import kotlin.math.abs
 
 @Composable
 private fun ShimmerBox(modifier: Modifier = Modifier) {
@@ -129,6 +129,7 @@ fun DetailScreen(
     PlatformBackHandler(enabled = true) { onClose() }
 
     val t0 = remember(item.id, item.kind) { nowMs() }
+
     fun ms() = nowMs() - t0
     LaunchedEffect(item.id, item.kind) {
         Log.d("detail open ${item.kind}/${item.id} ${item.title}")
@@ -478,6 +479,7 @@ fun EpisodesScreen(
     PlatformBackHandler(enabled = true) { onClose() }
 
     val t0 = remember(detail?.id) { nowMs() }
+
     fun ms() = nowMs() - t0
     LaunchedEffect(detail?.id) {
         detail?.let { Log.d("ep open ${it.kind}/${it.id} ${it.title}") }
@@ -553,7 +555,8 @@ fun EpisodesScreen(
                             }
                         },
                     )
-                    IconButton(onClick = { searching = false; query = "" }) {
+                    IconButton(onClick = { searching = false
+                        query = "" }) {
                         CloseIcon(contentDescription = stringResource(Res.string.common_close), tint = Slate200, size = 20.dp)
                     }
                 } else {
@@ -581,17 +584,17 @@ fun EpisodesScreen(
             }
             when {
                 loading -> LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp)) {
-                    items(6) {                                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.Top) {
-                            ShimmerBox(Modifier.width(thumbW).aspectRatio(16f / 9f))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                ShimmerBox(Modifier.fillMaxWidth(0.95f).height(16.dp))
-                                Spacer(Modifier.height(6.dp))
-                                ShimmerBox(Modifier.fillMaxWidth(0.7f).height(16.dp))
-                                Spacer(Modifier.height(8.dp))
-                                ShimmerBox(Modifier.fillMaxWidth(0.4f).height(12.dp))
-                            }
+                    items(6) { Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.Top) {
+                        ShimmerBox(Modifier.width(thumbW).aspectRatio(16f / 9f))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            ShimmerBox(Modifier.fillMaxWidth(0.95f).height(16.dp))
+                            Spacer(Modifier.height(6.dp))
+                            ShimmerBox(Modifier.fillMaxWidth(0.7f).height(16.dp))
+                            Spacer(Modifier.height(8.dp))
+                            ShimmerBox(Modifier.fillMaxWidth(0.4f).height(12.dp))
                         }
+                    }
                     }
                 }
                 shown.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -668,7 +671,8 @@ fun DetailBody(
                                 modifier = Modifier.size(11.dp),
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(if (d.kind == "movie") stringResource(Res.string.detail_kind_movie) else stringResource(Res.string.detail_kind_series), color = Slate300, fontSize = 10.sp, fontFamily = WorkSans)
+                            Text(if (d.kind ==
+                                "movie") stringResource(Res.string.detail_kind_movie) else stringResource(Res.string.detail_kind_series), color = Slate300, fontSize = 10.sp, fontFamily = WorkSans)
                         }
                     }
                     d.cert?.let { cert ->
@@ -695,122 +699,123 @@ fun DetailBody(
         }
         Spacer(Modifier.height(20.dp))
         Column {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            MetaCell(stringResource(Res.string.stat_rating), if (d.rating > 0) fmt1(d.rating) else stringResource(Res.string.detail_value_none))
-            MetaCell(stringResource(Res.string.stat_runtime), if (d.runtime > 0) stringResource(Res.string.detail_runtime_min, d.runtime) else stringResource(Res.string.detail_value_none))
-            MetaCell(stringResource(Res.string.stat_released), d.year ?: stringResource(Res.string.detail_value_none))
-        }
-        if (d.genres.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                d.genres.take(6).forEach { g ->
-                    Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                        Text(g, color = Slate100, fontSize = 12.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium, maxLines = 1)
-                    }
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MetaCell(stringResource(Res.string.stat_rating), if (d.rating > 0) fmt1(d.rating) else stringResource(Res.string.detail_value_none))
+                MetaCell(stringResource(Res.string.stat_runtime), if (d.runtime >
+                    0) stringResource(Res.string.detail_runtime_min, d.runtime) else stringResource(Res.string.detail_value_none))
+                MetaCell(stringResource(Res.string.stat_released), d.year ?: stringResource(Res.string.detail_value_none))
             }
-        } else if (pending) {
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ShimmerBox(Modifier.size(72.dp, 30.dp))
-                ShimmerBox(Modifier.size(90.dp, 30.dp))
-                ShimmerBox(Modifier.size(64.dp, 30.dp))
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(stringResource(Res.string.detail_story_plot), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        if (d.overview.isNotEmpty()) {
-            Text(d.overview, color = Slate300, fontSize = 14.sp, lineHeight = 24.sp, fontFamily = WorkSans)
-        } else if (pending) {
-            ShimmerBox(Modifier.fillMaxWidth().height(14.dp))
-            Spacer(Modifier.height(8.dp))
-            ShimmerBox(Modifier.fillMaxWidth(0.9f).height(14.dp))
-            Spacer(Modifier.height(8.dp))
-            ShimmerBox(Modifier.fillMaxWidth(0.8f).height(14.dp))
-            Spacer(Modifier.height(8.dp))
-            ShimmerBox(Modifier.fillMaxWidth(0.7f).height(14.dp))
-            Spacer(Modifier.height(8.dp))
-            ShimmerBox(Modifier.fillMaxWidth(0.5f).height(14.dp))
-        }
-        if (d.kind != "movie") {
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(Res.string.episodes_title), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            if (d.seasons.isNotEmpty()) {
-                SeasonPreview(
-                    detail = d,
-                    start = photosReady,
-                    onEpisode = onEpisode,
-                    onViewAll = onViewAll,
-                )
-            } else if (pending) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShimmerBox(Modifier.size(90.dp, 36.dp))
-                    ShimmerBox(Modifier.size(90.dp, 36.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-                repeat(3) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ShimmerBox(Modifier.size(120.dp, 68.dp))
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            ShimmerBox(Modifier.fillMaxWidth(0.3f).height(12.dp))
-                            Spacer(Modifier.height(6.dp))
-                            ShimmerBox(Modifier.fillMaxWidth(0.8f).height(14.dp))
+            if (d.genres.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    d.genres.take(6).forEach { g ->
+                        Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(g, color = Slate100, fontSize = 12.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium, maxLines = 1)
                         }
                     }
+                }
+            } else if (pending) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShimmerBox(Modifier.size(72.dp, 30.dp))
+                    ShimmerBox(Modifier.size(90.dp, 30.dp))
+                    ShimmerBox(Modifier.size(64.dp, 30.dp))
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(Res.string.detail_story_plot), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            if (d.overview.isNotEmpty()) {
+                Text(d.overview, color = Slate300, fontSize = 14.sp, lineHeight = 24.sp, fontFamily = WorkSans)
+            } else if (pending) {
+                ShimmerBox(Modifier.fillMaxWidth().height(14.dp))
+                Spacer(Modifier.height(8.dp))
+                ShimmerBox(Modifier.fillMaxWidth(0.9f).height(14.dp))
+                Spacer(Modifier.height(8.dp))
+                ShimmerBox(Modifier.fillMaxWidth(0.8f).height(14.dp))
+                Spacer(Modifier.height(8.dp))
+                ShimmerBox(Modifier.fillMaxWidth(0.7f).height(14.dp))
+                Spacer(Modifier.height(8.dp))
+                ShimmerBox(Modifier.fillMaxWidth(0.5f).height(14.dp))
+            }
+            if (d.kind != "movie") {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(Res.string.episodes_title), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                if (d.seasons.isNotEmpty()) {
+                    SeasonPreview(
+                        detail = d,
+                        start = photosReady,
+                        onEpisode = onEpisode,
+                        onViewAll = onViewAll,
+                    )
+                } else if (pending) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ShimmerBox(Modifier.size(90.dp, 36.dp))
+                        ShimmerBox(Modifier.size(90.dp, 36.dp))
+                    }
                     Spacer(Modifier.height(8.dp))
-                }
-            }
-        }
-        val dir = d.director
-        if (dir != null) {
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(Res.string.detail_director), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(person = dir, size = 44.dp, loadPhoto = photosReady)
-                Spacer(Modifier.width(10.dp))
-                Text(dir.name, color = Slate300, fontSize = 14.sp, fontFamily = WorkSans)
-            }
-        } else if (pending) {
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(Res.string.detail_director), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ShimmerBox(Modifier.size(44.dp))
-                Spacer(Modifier.width(10.dp))
-                ShimmerBox(Modifier.fillMaxWidth(0.4f).height(14.dp))
-            }
-        }
-        if (photosReady && d.cast.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(Res.string.detail_cast), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(d.cast.take(8), key = { it.name }) { p ->
-                    Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Avatar(person = p, size = 60.dp, loadPhoto = photosReady)
-                        Spacer(Modifier.height(6.dp))
-                        Text(p.name, color = Slate200, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 28.dp))
+                    repeat(3) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ShimmerBox(Modifier.size(120.dp, 68.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                ShimmerBox(Modifier.fillMaxWidth(0.3f).height(12.dp))
+                                Spacer(Modifier.height(6.dp))
+                                ShimmerBox(Modifier.fillMaxWidth(0.8f).height(14.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
-        } else if (pending || !photosReady) {
-            Spacer(Modifier.height(12.dp))
-            Text(stringResource(Res.string.detail_cast), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                repeat(8) {
-                    Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        ShimmerBox(Modifier.size(60.dp))
-                        Spacer(Modifier.height(6.dp))
-                        ShimmerBox(Modifier.fillMaxWidth(0.8f).height(10.dp))
+            val dir = d.director
+            if (dir != null) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(Res.string.detail_director), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Avatar(person = dir, size = 44.dp, loadPhoto = photosReady)
+                    Spacer(Modifier.width(10.dp))
+                    Text(dir.name, color = Slate300, fontSize = 14.sp, fontFamily = WorkSans)
+                }
+            } else if (pending) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(Res.string.detail_director), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ShimmerBox(Modifier.size(44.dp))
+                    Spacer(Modifier.width(10.dp))
+                    ShimmerBox(Modifier.fillMaxWidth(0.4f).height(14.dp))
+                }
+            }
+            if (photosReady && d.cast.isNotEmpty()) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(Res.string.detail_cast), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(d.cast.take(8), key = { it.name }) { p ->
+                        Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Avatar(person = p, size = 60.dp, loadPhoto = photosReady)
+                            Spacer(Modifier.height(6.dp))
+                            Text(p.name, color = Slate200, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = WorkSans, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.heightIn(min = 28.dp))
+                        }
+                    }
+                }
+            } else if (pending || !photosReady) {
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(Res.string.detail_cast), color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(8) {
+                        Column(Modifier.width(80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            ShimmerBox(Modifier.size(60.dp))
+                            Spacer(Modifier.height(6.dp))
+                            ShimmerBox(Modifier.fillMaxWidth(0.8f).height(10.dp))
+                        }
                     }
                 }
             }
-        }
         }
         Spacer(Modifier.height(16.dp))
     }

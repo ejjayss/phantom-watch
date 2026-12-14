@@ -39,15 +39,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -78,27 +78,27 @@ import dev.phantomwatch.core.resolveSources
 import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.data.Episode
 import dev.phantomwatch.data.Resume
-import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.SeasonInfo
+import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
-import dev.phantomwatch.json.JSONObject
 import dev.phantomwatch.data.TmdbHost
+import dev.phantomwatch.json.JSONObject
 import dev.phantomwatch.res.*
 import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
 import dev.phantomwatch.ui.PlatformBackHandler
 import dev.phantomwatch.ui.PosterCard
-import dev.phantomwatch.ui.WorkSans
+import dev.phantomwatch.ui.Slate100
 import dev.phantomwatch.ui.Slate200
 import dev.phantomwatch.ui.Slate300
-import dev.phantomwatch.ui.Slate100
-import dev.phantomwatch.ui.Slate500
 import dev.phantomwatch.ui.Slate400
+import dev.phantomwatch.ui.Slate500
 import dev.phantomwatch.ui.SurfaceColor
 import dev.phantomwatch.ui.WebPlayer
+import dev.phantomwatch.ui.WorkSans
 import dev.phantomwatch.ui.fmt1
 import dev.phantomwatch.ui.isExpanded
 import kotlinx.browser.document
@@ -106,12 +106,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlin.math.roundToInt
-import kotlin.time.TimeSource
-import org.w3c.dom.events.Event
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.w3c.dom.events.Event
+import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 
 private val RailColor = Color(0xFF0A0A0B)
 
@@ -150,7 +150,6 @@ private fun playerConfig(tmdb: String, episode: String, language: String?): Stri
     .put("autoplay", WebSettings.on(SettingsKeys.AUTOPLAY))
     .put("nextCount", WebSettings.on(SettingsKeys.NEXT_COUNT, 1))
     .toString()
-
 
 @Composable
 fun PlayerScreen(

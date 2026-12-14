@@ -19,16 +19,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,8 +59,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,9 +68,9 @@ import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Dub
 import dev.phantomwatch.ui.Cyan
+import dev.phantomwatch.ui.Slate400
 import dev.phantomwatch.ui.SurfaceColor
 import dev.phantomwatch.ui.WorkSans
-import dev.phantomwatch.ui.Slate400
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -81,7 +81,7 @@ private const val CLOSE_MS = 150L
 // "English · HiAnime" reads as just "English" here; the leg name is noise for a viewer
 private fun dubLabel(l: String): String = l.substringBefore(" · ")
 
-internal fun speedLabel(s: Float): String = if (s == s.toInt().toFloat()) "${s.toInt()}×" else "${s}×"
+internal fun speedLabel(s: Float): String = if (s == s.toInt().toFloat()) "${s.toInt()}×" else "$s×"
 
 @Composable
 internal fun PlayerSettingsMenu(
@@ -103,6 +103,7 @@ internal fun PlayerSettingsMenu(
     var shown by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { shown = true }
+
     fun close() {
         if (!shown) {
             onDismiss()
@@ -129,10 +130,10 @@ internal fun PlayerSettingsMenu(
         Modifier.fillMaxSize()
             .drawBehind { if (floating) drawRect(Color.Black.copy(alpha = 0.35f * enter)) }
             .focusProperties { canFocus = false }.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = { close() },
-        ),
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { close() },
+            ),
     ) {
         val corner = if (floating) 16.dp else 12.dp
         val shell = if (floating) {
@@ -172,80 +173,81 @@ internal fun PlayerSettingsMenu(
                 },
                 label = "settingsPage",
             ) { p ->
-            Column(Modifier.fillMaxWidth()) {
-            when (p) {
-                1 -> {
-                    SettingsHeader(stringResource(R.string.player_settings_quality)) { page = 0 }
-                    // one rung means auto and that rung are the same choice, so auto is noise
-                    if (qualities.size > 1) {
-                        SettingsRow(stringResource(R.string.player_settings_auto), if (quality <= 0) qualityNow else null, 0, chevron = false, selected = quality <= 0) {
-                            AppLog.d("quality auto")
-                            onPickQuality(0)
-                            close()
+                Column(Modifier.fillMaxWidth()) {
+                    when (p) {
+                        1 -> {
+                            SettingsHeader(stringResource(R.string.player_settings_quality)) { page = 0 }
+                            // one rung means auto and that rung are the same choice, so auto is noise
+                            if (qualities.size > 1) {
+                                SettingsRow(stringResource(R.string.player_settings_auto), if (quality <=
+                                    0) qualityNow else null, 0, chevron = false, selected = quality <= 0) {
+                                    AppLog.d("quality auto")
+                                    onPickQuality(0)
+                                    close()
+                                }
+                            }
+                            qualities.forEach { r ->
+                                val only = qualities.size == 1 && quality <= 0
+                                SettingsRow(r.label, null, 0, chevron = false, selected = only || r.height == quality) {
+                                    AppLog.d("quality ${r.label} h=${r.height}")
+                                    onPickQuality(r.height)
+                                    close()
+                                }
+                            }
                         }
-                    }
-                    qualities.forEach { r ->
-                        val only = qualities.size == 1 && quality <= 0
-                        SettingsRow(r.label, null, 0, chevron = false, selected = only || r.height == quality) {
-                            AppLog.d("quality ${r.label} h=${r.height}")
-                            onPickQuality(r.height)
-                            close()
+                        3 -> {
+                            SettingsHeader(stringResource(R.string.player_settings_speed)) { page = 0 }
+                            SPEEDS.forEach { s ->
+                                SettingsRow(
+                                    speedLabel(s), null, 0, chevron = false, selected = s == speed,
+                                    note = if (s == 1f) stringResource(R.string.player_settings_normal) else null,
+                                ) {
+                                    AppLog.d("speed ${speedLabel(s)}")
+                                    onPickSpeed(s)
+                                    close()
+                                }
+                            }
+                        }
+                        2 -> {
+                            SettingsHeader(stringResource(R.string.player_settings_dubs)) { page = 0 }
+                            dubs.forEach { d ->
+                                val playing = if (d.base) current == null else d.label == current
+                                SettingsRow(dubLabel(d.label), null, 0, chevron = false, selected = playing) {
+                                    AppLog.d("settings pick ${d.label}")
+                                    onPick(d)
+                                    close()
+                                }
+                            }
+                        }
+                        else -> {
+                            if (qualities.isNotEmpty()) {
+                                val pinned = if (quality > 0) qualities.firstOrNull { it.height == quality }?.label else null
+                                val autoLabel = if (qualityNow != null && !phone) {
+                                    stringResource(R.string.player_settings_auto_now, qualityNow)
+                                } else {
+                                    stringResource(R.string.player_settings_auto)
+                                }
+                                val qVal = pinned ?: qualities.singleOrNull()?.label ?: autoLabel
+                                SettingsRow(stringResource(R.string.player_settings_quality), qVal, R.drawable.ic_quality, chevron = true) {
+                                    page = 1
+                                    AppLog.d("settings quality ${qualities.joinToString { it.label }}")
+                                }
+                            }
+                            SettingsRow(stringResource(R.string.player_settings_speed), speedLabel(speed), R.drawable.ic_speed, chevron = true) {
+                                page = 3
+                                AppLog.d("settings speed ${speedLabel(speed)}")
+                            }
+                            if (dubs.isNotEmpty()) {
+                                val base = dubs.firstOrNull { it.base }?.let { dubLabel(it.label) }
+                                    ?: stringResource(R.string.player_settings_sub)
+                                SettingsRow(stringResource(R.string.player_settings_dubs), current?.let(::dubLabel) ?: base, R.drawable.ic_dubs, chevron = true) {
+                                    page = 2
+                                    AppLog.d("settings dubs=${dubs.size} current=${current ?: "sub"}")
+                                }
+                            }
                         }
                     }
                 }
-                3 -> {
-                    SettingsHeader(stringResource(R.string.player_settings_speed)) { page = 0 }
-                    SPEEDS.forEach { s ->
-                        SettingsRow(
-                            speedLabel(s), null, 0, chevron = false, selected = s == speed,
-                            note = if (s == 1f) stringResource(R.string.player_settings_normal) else null,
-                        ) {
-                            AppLog.d("speed ${speedLabel(s)}")
-                            onPickSpeed(s)
-                            close()
-                        }
-                    }
-                }
-                2 -> {
-                    SettingsHeader(stringResource(R.string.player_settings_dubs)) { page = 0 }
-                    dubs.forEach { d ->
-                        val playing = if (d.base) current == null else d.label == current
-                        SettingsRow(dubLabel(d.label), null, 0, chevron = false, selected = playing) {
-                            AppLog.d("settings pick ${d.label}")
-                            onPick(d)
-                            close()
-                        }
-                    }
-                }
-                else -> {
-                    if (qualities.isNotEmpty()) {
-                        val pinned = if (quality > 0) qualities.firstOrNull { it.height == quality }?.label else null
-                        val autoLabel = if (qualityNow != null && !phone) {
-                            stringResource(R.string.player_settings_auto_now, qualityNow)
-                        } else {
-                            stringResource(R.string.player_settings_auto)
-                        }
-                        val qVal = pinned ?: qualities.singleOrNull()?.label ?: autoLabel
-                        SettingsRow(stringResource(R.string.player_settings_quality), qVal, R.drawable.ic_quality, chevron = true) {
-                            page = 1
-                            AppLog.d("settings quality ${qualities.joinToString { it.label }}")
-                        }
-                    }
-                    SettingsRow(stringResource(R.string.player_settings_speed), speedLabel(speed), R.drawable.ic_speed, chevron = true) {
-                        page = 3
-                        AppLog.d("settings speed ${speedLabel(speed)}")
-                    }
-                    if (dubs.isNotEmpty()) {
-                        val base = dubs.firstOrNull { it.base }?.let { dubLabel(it.label) }
-                            ?: stringResource(R.string.player_settings_sub)
-                        SettingsRow(stringResource(R.string.player_settings_dubs), current?.let(::dubLabel) ?: base, R.drawable.ic_dubs, chevron = true) {
-                            page = 2
-                            AppLog.d("settings dubs=${dubs.size} current=${current ?: "sub"}")
-                        }
-                    }
-                }
-            }
-            }
             }
         }
     }

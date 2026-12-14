@@ -34,16 +34,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
-import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.core.RemoteConfig
+import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
-import dev.phantomwatch.provider.Providers
-import dev.phantomwatch.provider.VideoFormat
 import dev.phantomwatch.provider.DeadHosts
 import dev.phantomwatch.provider.DeadReleases
+import dev.phantomwatch.provider.Providers
+import dev.phantomwatch.provider.VideoFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -104,7 +104,7 @@ internal fun SourcesScreen(
                             referer = best.referer, sampleMp4 = null,
                             imdb = imdbDigits, headers = best.headers, enSubs = best.enSubs,
                             intro = best.intro, recap = best.recap,
-                            dub = best.dub, dubs = Providers.dubsOf(live, best, Providers.subsFor(best, all.second), lang) ,
+                            dub = best.dub, dubs = Providers.dubsOf(live, best, Providers.subsFor(best, all.second), lang),
                         ),
                     )
                     return@LaunchedEffect
@@ -127,7 +127,8 @@ internal fun SourcesScreen(
         Column(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.fillMaxWidth().statusBarsPadding().height(stageH)) {
                 PlayerStage(
-                    title = if (season.isNotEmpty() && episode.isNotEmpty()) stringResource(R.string.title_season_episode, title.title, season, episode) else title.title,
+                    title = if (season.isNotEmpty() &&
+                        episode.isNotEmpty()) stringResource(R.string.title_season_episode, title.title, season, episode) else title.title,
                     fullscreen = false, isPlaying = false, stalled = true,
                     positionMs = 0, durationMs = 0, bufferedMs = 0, controlsVisible = true,
                     flash = null, seekMark = null, seekInset = 0.dp, locked = false,

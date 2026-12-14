@@ -34,13 +34,13 @@ import androidx.media3.exoplayer.ExoPlayer
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.RemoteConfig
+import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.ui.Cyan
-import dev.phantomwatch.data.DetailCache
-import dev.phantomwatch.ui.WorkSans
 import dev.phantomwatch.ui.Slate300
 import dev.phantomwatch.ui.Slate400
+import dev.phantomwatch.ui.WorkSans
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext

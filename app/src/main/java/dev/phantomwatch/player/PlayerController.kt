@@ -27,13 +27,13 @@ import dev.phantomwatch.data.Dub
 import dev.phantomwatch.data.DubPref
 import dev.phantomwatch.data.Resume
 import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.Stream
+import dev.phantomwatch.data.Sub
+import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.withDub
 import dev.phantomwatch.lan.LanShare
-import dev.phantomwatch.data.Stream
-import dev.phantomwatch.data.Sub
-import dev.phantomwatch.data.Title
 import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.provider.JsProviders
 import dev.phantomwatch.provider.Providers
@@ -47,8 +47,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 private const val SEEK_SETTLE_MS = 250L
 
@@ -283,7 +283,7 @@ internal class PlayerController(
             val streamSubs = Providers.subsFor(best, bundle.subs).cached(context, best.url, best.headers, best.referer)
             AppLog.d(
                 "direct play provider=${Providers.providerName(best)} label=${best.label} " +
-                    "height=${best.height} hls=${best.isHls} enSubs=${best.enSubs} enAudio=${best.enAudio} streamSubs=${streamSubs.size}"
+                    "height=${best.height} hls=${best.isHls} enSubs=${best.enSubs} enAudio=${best.enAudio} streamSubs=${streamSubs.size}",
             )
             val base = Stream(
                 best.url, best.isHls, streamSubs, best.referer, null, imdb = bundle.imdb,
@@ -361,7 +361,9 @@ internal class PlayerController(
             val mg = grp.mediaTrackGroup
             (0 until mg.length).map { i -> Triple(mg, i, trackName(mg.getFormat(i))) }
         }
-        if (flat.isEmpty()) { embedNames = emptyList(); embedGroup = null; return }
+        if (flat.isEmpty()) { embedNames = emptyList()
+            embedGroup = null
+            return }
         val names = flat.map { it.third }
         var wi = rankEmbed(names)
         if (subs.osTrack != null) {
@@ -481,7 +483,8 @@ internal class PlayerController(
         val exo = exoOrNull ?: return
         LanShare.stop()
         val mine = exo.currentMediaItem?.localConfiguration?.uri?.toString() == current.url
-        if (mine) { Pip.active = false; if (Pip.player === exo) Pip.player = null }
+        if (mine) { Pip.active = false
+            if (Pip.player === exo) Pip.player = null }
         if (mine && (stats.startup > 0 || stats.err.isNotEmpty())) {
             Telemetry.send(
                 JSONObject()
@@ -548,7 +551,9 @@ internal class PlayerController(
         override fun onPlaybackStateChanged(state: Int) {
             val exo = exoOrNull ?: return
             if (exo.currentMediaItem?.localConfiguration?.uri?.toString() != current.url) return
-            if (state == Player.STATE_READY) { netErr = false; directErrs = 0; swaps = 0 }
+            if (state == Player.STATE_READY) { netErr = false
+                directErrs = 0
+                swaps = 0 }
             val now = SystemClock.elapsedRealtime()
             if (state == Player.STATE_READY) {
                 if (stats.startup == 0L && stats.attachAt > 0) stats.startup = now - stats.attachAt
@@ -600,7 +605,7 @@ internal class PlayerController(
             }
             AppLog.d(
                 "player error ${error.errorCodeName} http=${cause?.responseCode} " +
-                    "pos=${exo.currentPosition / 1000}s buf=${exo.bufferedPosition / 1000}s dur=${exo.duration / 1000}s"
+                    "pos=${exo.currentPosition / 1000}s buf=${exo.bufferedPosition / 1000}s dur=${exo.duration / 1000}s",
             )
             AppLog.d("player cause $chain")
             AppLog.d("player stack ${android.util.Log.getStackTraceString(error).take(3000)}")
@@ -677,7 +682,8 @@ internal class PlayerController(
     fun poke() {
         controls = true
         hideJob?.cancel()
-        hideJob = scope.launch { delay(4000); controls = false }
+        hideJob = scope.launch { delay(4000)
+            controls = false }
     }
 
     fun togglePlay() {
@@ -720,7 +726,8 @@ internal class PlayerController(
         speedNote = "Speed ${speedLabel(s)}"
         AppLog.d("speed ${s}x")
         speedJob?.cancel()
-        speedJob = scope.launch { delay(1200); speedNote = null }
+        speedJob = scope.launch { delay(1200)
+            speedNote = null }
     }
 
     private fun seekStepSec(): Int =
@@ -798,12 +805,15 @@ internal class PlayerController(
         android.provider.Settings.System.getInt(
             context.contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, 0,
         ) == 1
-    } catch (_: Exception) { false }
+    } catch (_: Exception) {
+        false
+    }
 
     fun toggleFullscreen() {
         fullscreen = !fullscreen
         PlayerUi.fullscreen = fullscreen
-        if (fullscreen) { controls = false; hideJob?.cancel() } else poke()
+        if (fullscreen) { controls = false
+            hideJob?.cancel() } else poke()
         if (!fullscreen) locked = false
         val smallScreen = context.resources.configuration.smallestScreenWidthDp < 600
         if (smallScreen) (context as? android.app.Activity)?.requestedOrientation =
@@ -825,11 +835,13 @@ internal class PlayerController(
 
     fun onVolumeKey(d: Int) {
         val exo = exoOrNull ?: return
-        if (d > 0 && muted) { muted = false; exo.volume = 1f }
+        if (d > 0 && muted) { muted = false
+            exo.volume = 1f }
         volFrac = PlayerUi.bumpVolume(context, d)
         swipeHud = SwipeHud(false, volFrac)
         hudJob?.cancel()
-        hudJob = scope.launch { delay(1200); if (!swipeActive) swipeHud = null }
+        hudJob = scope.launch { delay(1200)
+            if (!swipeActive) swipeHud = null }
     }
 
     fun onSwipe(bright: Boolean, dy: Float) {

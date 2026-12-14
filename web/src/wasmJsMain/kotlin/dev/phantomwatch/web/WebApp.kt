@@ -28,12 +28,12 @@ import dev.phantomwatch.core.pwLog
 import dev.phantomwatch.data.Resume
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.Title
-import dev.phantomwatch.ui.Route
 import dev.phantomwatch.ui.BrowseState
 import dev.phantomwatch.ui.DetailScreen
 import dev.phantomwatch.ui.Geo
 import dev.phantomwatch.ui.HomeLiquidTabs
 import dev.phantomwatch.ui.HomeScreen
+import dev.phantomwatch.ui.Route
 import dev.phantomwatch.ui.SurfaceColor
 import dev.phantomwatch.ui.WebTrailer
 import dev.phantomwatch.ui.WideDetail
@@ -45,6 +45,7 @@ import kotlinx.browser.window
 
 // private const val REPO = "https://github.com/ejjays/phantom-watch"
 private const val REPO = "https://github.com/ejjayss/phantom-watch"
+
 // private const val PHANTOM = "https://github.com/ejjays/phantom"
 private const val PHANTOM = "https://github.com/ejjayss/phantom"
 
@@ -164,7 +165,7 @@ fun WebApp() {
                         .padding(bottom = 24.dp)
                         // phone bar stops at 480dp, without it four tabs spread across whole
                         // window on desktop and read as nav strip, not pill
-                        .widthIn(max = 480.dp)
+                        .widthIn(max = 480.dp),
                 ) {
                     HomeLiquidTabs(
                         backdrop = tabBackdrop,

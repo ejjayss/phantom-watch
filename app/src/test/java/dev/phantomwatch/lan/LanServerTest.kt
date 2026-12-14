@@ -4,8 +4,6 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
-import java.net.InetSocketAddress
-import java.util.concurrent.Executors
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.After
@@ -14,6 +12,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
 
 // runs the real server against a fake provider CDN: the header rules and the playlist
 // rewrite are the two things that silently break a laptop stream

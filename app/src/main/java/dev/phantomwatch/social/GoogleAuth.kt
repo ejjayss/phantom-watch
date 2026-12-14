@@ -14,7 +14,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal object GoogleAuth {
     sealed interface Result {
         data class Token(val idToken: String) : Result
+
         data object Cancelled : Result
+
         data class Failed(val reason: String) : Result
     }
 

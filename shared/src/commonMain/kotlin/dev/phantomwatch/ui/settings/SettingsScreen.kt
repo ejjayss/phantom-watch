@@ -71,7 +71,7 @@ fun SettingsScreen(data: SettingsData) {
         var open by rememberSaveable {
             mutableIntStateOf(
                 data.openCategory?.let { id -> categories.indexOfFirst { it.id == id }.takeIf { it >= 0 } }
-                    ?: if (isTwoPane(pane)) 0 else OverviewIndex
+                    ?: if (isTwoPane(pane)) 0 else OverviewIndex,
             )
         }
         LaunchedEffect(data.settings) {

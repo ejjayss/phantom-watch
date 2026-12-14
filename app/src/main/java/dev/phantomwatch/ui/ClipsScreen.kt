@@ -1,37 +1,43 @@
 package dev.phantomwatch.ui
 
 import android.widget.Toast
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -47,21 +53,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -89,11 +89,11 @@ import dev.phantomwatch.player.ThumbButton
 import dev.phantomwatch.player.TrailerBridge
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.social.markNotificationReadForComment
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 private data class Clip(val title: Title, val key: String)
 
@@ -146,6 +146,7 @@ private suspend fun loadClips(titles: List<Title>, publish: (List<Clip>) -> Unit
     titles.forEachIndexed { i, t ->
         clipKeys["${t.kind}:${t.id}"]?.let { slots[i] = Clip(t, it) }
     }
+
     fun publishReady() {
         var n = 0
         while (n < slots.size && slots[n] != null) n++
@@ -251,7 +252,8 @@ fun ClipsScreen(
                         sheetDrag = sheetDrag,
                         onOpen = onOpen,
                         onComments = { commentsFor = it },
-                        onDismissComments = { commentsFor = null; commentTargetId = 0L },
+                        onDismissComments = { commentsFor = null
+                            commentTargetId = 0L },
                         targetCommentId = commentTargetId,
                     )
                 }
@@ -264,7 +266,8 @@ fun ClipsScreen(
             Box(Modifier.fillMaxSize().padding(bottom = tabClear - navBottom)) {
                 CommentsSheet(
                     t, scrim = true, hostDriven = false, topInset = true, targetCommentId = commentTargetId,
-                    onDismiss = { pushTitle = null; commentTargetId = 0L },
+                    onDismiss = { pushTitle = null
+                        commentTargetId = 0L },
                 )
             }
         }
@@ -407,7 +410,9 @@ private fun ClipVideo(
             TrailerHero(
                 videoId = clip.key, poster = art,
                 modifier = Modifier.fillMaxSize().offset { IntOffset(0, shift().roundToPx()) }
-                    .graphicsLayer { val s = scale(); scaleX = s; scaleY = s }, fit = true,
+                    .graphicsLayer { val s = scale()
+                        scaleX = s
+                        scaleY = s }, fit = true,
             )
         }
     } else if (art != null) {
@@ -416,7 +421,9 @@ private fun ClipVideo(
                 model = art, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
                     .offset { IntOffset(0, shift().roundToPx()) }
-                    .graphicsLayer { val s = scale(); scaleX = s; scaleY = s },
+                    .graphicsLayer { val s = scale()
+                        scaleX = s
+                        scaleY = s },
             )
         }
     }
@@ -570,6 +577,7 @@ private fun ClipOverview(overview: String, cap: Dp) {
 
 private object KeepPageScroll : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(0f, available.y)
+
     override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(0f, available.y)
 }
 
