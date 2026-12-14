@@ -139,6 +139,7 @@ import dev.phantomwatch.core.Push
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.social.MentionHandle
 import dev.phantomwatch.social.Social
+import dev.phantomwatch.social.watchComments
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -311,8 +312,7 @@ internal fun CommentsSheet(
         if (c.pending) return@startReply
         editingId = 0L; editingHasImage = false
         replyParent = c.id; replyName = c.author
-        val tag = (c.handle ?: c.author).takeIf { MentionHandle.matches(it) }?.let { "@$it" }
-        replyTag = tag
+        val tag = (c.handle ?: c.author).takeIf { MentionHandle.matches(it) }?.let { "@$it" }; replyTag = tag
         if (tag != null && !input.text.contains(tag)) {
             val text = if (input.text.isBlank()) "$tag " else "${input.text} $tag "
             input = TextFieldValue(text = text, selection = TextRange(text.length))
