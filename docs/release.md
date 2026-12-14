@@ -19,9 +19,10 @@ before uploading the artifact.
 
 With `publish` set, the workflow builds release notes from the top entry in
 `app/src/main/assets/whatsnew.json` and fails if that version matches the
-previous tag. It then creates the GitHub release and uploads the APK.
-Publishing fires the .github/workflows/notify.yml workflow, which sends the FCM
-release topic message through `scripts/notify.mjs`.
+previous tag. It then creates the GitHub release and uploads the APK, and runs
+`scripts/notify.mjs` itself to send the FCM release topic message. Releases
+created with `GITHUB_TOKEN` do not trigger workflows, so the notify.yml
+workflow never fires for CI-published releases.
 
 ## Checklist
 
