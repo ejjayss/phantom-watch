@@ -309,10 +309,8 @@ internal fun CommentsSheet(
     }
     val startReply: (Social.Comment) -> Unit = startReply@{ c ->
         if (c.pending) return@startReply
-        editingId = 0L
-        editingHasImage = false
-        replyParent = c.id
-        replyName = c.author
+        editingId = 0L; editingHasImage = false
+        replyParent = c.id; replyName = c.author
         val tag = (c.handle ?: c.author).takeIf { MentionHandle.matches(it) }?.let { "@$it" }
         replyTag = tag
         if (tag != null && !input.text.contains(tag)) {
@@ -323,8 +321,7 @@ internal fun CommentsSheet(
     }
     val startEdit: (Social.Comment) -> Unit = { c ->
         editingId = c.id
-        editingHasImage = c.image != null
-        photo = null
+        editingHasImage = c.image != null; photo = null
         replyParent = 0L
         replyName = null; replyTag = null
         input = TextFieldValue(text = c.body, selection = TextRange(c.body.length))
