@@ -176,6 +176,21 @@ object Downloads {
         }
     }
 
+    fun importOne(ctx: Context, uri: Uri) {
+        val c = runCatching {
+            ctx.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )
+        }.getOrNull() ?: return
+        val existing = decode(prefs(ctx).getString(ITEMS, null)).associateBy { it.localUri.orEmpty() }
+        val posters = posterMap(ctx)
+        c.use { if (it.moveToNext()) importRow(ctx, it, existing, posters) }
+    }
+
     private fun importRow(
         ctx: Context,
         c: android.database.Cursor,
