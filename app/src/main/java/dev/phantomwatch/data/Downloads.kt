@@ -2,6 +2,7 @@ package dev.phantomwatch.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -177,6 +178,9 @@ object Downloads {
     }
 
     fun importOne(ctx: Context, uri: Uri) {
+        runCatching {
+            ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         val c = runCatching {
             ctx.contentResolver.query(
                 uri,
@@ -188,7 +192,7 @@ object Downloads {
         }.getOrNull() ?: return
         val existing = decode(prefs(ctx).getString(ITEMS, null)).associateBy { it.localUri.orEmpty() }
         val posters = posterMap(ctx)
-        c.use { if (it.moveToNext()) importRow(ctx, it, existing, posters) }
+        c.use { if (it.moveToNext()) importRow(ctx, it, existing, posters, uri.toString()) }
     }
 
     private fun importRow(
@@ -196,9 +200,10 @@ object Downloads {
         c: android.database.Cursor,
         existing: Map<String, Recent>,
         posters: Map<String, String>,
+        uriOverride: String? = null,
     ) {
         val videoId = c.getLong(c.getColumnIndexOrThrow(MediaStore.Video.Media._ID))
-        val uri = ContentUris.withAppendedId(
+        val uri = uriOverride ?: ContentUris.withAppendedId(
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videoId,
         ).toString()
         val name = c.getString(c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)).orEmpty()
