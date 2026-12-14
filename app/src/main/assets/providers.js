@@ -1643,7 +1643,13 @@
     if (body === null) return empty();
     var tracks = [];
     try { tracks = (JSON.parse(body) || {}).tracks || []; } catch (e) { return empty(); }
-    var mk = function (t) { var f = fmt(t.url, false, 'vidora-' + (t.quality || 'auto'), parseInt(t.quality, 10) || 0); f.referer = referer; return f; };
+    var mk = function (t) {
+      var f = fmt(t.url, false, 'vidora-' + (t.quality || 'auto'), parseInt(t.quality, 10) || 0);
+      f.referer = referer;
+      if (t.lang && !/^english$/i.test(t.lang)) f.english = false;
+      if (t.mode === 'dub') f.dub = /^english$/i.test(t.lang || '') ? 'English' : (t.lang || 'Dub');
+      return f;
+    };
     var orig = tracks.filter(function (t) { return t.url && t.mode !== 'dub' && t.mode !== 'sub'; });
     var out = (orig.length ? orig : tracks.filter(function (t) { return t.url; })).map(mk);
     if (orig.length) tracks.forEach(function (t) {
