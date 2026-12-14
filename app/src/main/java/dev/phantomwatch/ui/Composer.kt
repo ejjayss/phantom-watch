@@ -220,6 +220,8 @@ private fun ComposerAction(field: ComposerField, ui: ComposerUi) {
                 ) {
                     SendIcon(contentDescription = stringResource(R.string.comments_post), tint = SendInk, size = 24.dp)
                 }
+            } else if (ui.editing) {
+                Box(Modifier.size(36.dp))
             } else {
                 ComposerTools(ui.onCamera, ui.onGallery)
             }

@@ -225,8 +225,8 @@ internal fun CommentsSheet(
     var reportTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var deleteTarget by remember { mutableStateOf<Social.Comment?>(null) }; var showBadge by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf<ByteArray?>(null) }
-    val photoShot = rememberCameraShot { photo = it }
-    val photoPick = rememberGalleryPick { photo = it }
+    val photoShot = rememberCameraShot { if (editingId == 0L) photo = it }
+    val photoPick = rememberGalleryPick { if (editingId == 0L) photo = it }
     val photoPreview = remember(photo) { photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     var actionsTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var actionShown by remember { mutableStateOf(false) }
@@ -309,6 +309,8 @@ internal fun CommentsSheet(
     }
     val startReply: (Social.Comment) -> Unit = startReply@{ c ->
         if (c.pending) return@startReply
+        editingId = 0L
+        editingHasImage = false
         replyParent = c.id
         replyName = c.author
         val tag = (c.handle ?: c.author).takeIf { MentionHandle.matches(it) }?.let { "@$it" }
@@ -322,6 +324,7 @@ internal fun CommentsSheet(
     val startEdit: (Social.Comment) -> Unit = { c ->
         editingId = c.id
         editingHasImage = c.image != null
+        photo = null
         replyParent = 0L
         replyName = null; replyTag = null
         input = TextFieldValue(text = c.body, selection = TextRange(c.body.length))
