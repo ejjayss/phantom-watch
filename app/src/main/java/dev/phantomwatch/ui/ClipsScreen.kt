@@ -460,12 +460,8 @@ private fun BoxScope.ClipActions(side: Dp, tabClear: Dp, title: Title, onComment
     }
     LaunchedEffect(title.kind, title.id) {
         if (tmdbId > 0) {
-            if (Social.cachedStats(title.kind, tmdbId) == null) {
-                Social.stats(title.kind, tmdbId)?.let { stats = it.copy(comments = stats.comments) }
-            }
-            if (Social.cachedCommentCount(title.kind, tmdbId) == null) {
-                Social.commentCount(title.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
-            }
+            Social.stats(title.kind, tmdbId)?.let { stats = it.copy(comments = stats.comments) }
+            Social.commentCount(title.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
         }
     }
     val scope = rememberCoroutineScope()
