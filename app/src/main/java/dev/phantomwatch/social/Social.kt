@@ -134,7 +134,6 @@ internal object Social {
 
     private fun putStats(key: String, s: Stats) {
         statsCache[key] = s
-        statsFetchedAt[key] = android.os.SystemClock.elapsedRealtime()
         prefs?.edit()?.putString("stats_$key", StatsCodec.toJson(s))?.apply()
     }
 
@@ -376,6 +375,7 @@ internal object Social {
         val prevComments = commentsCache[key] ?: statsCache[key]?.comments ?: 0
         val merged = rowStats(row).copy(comments = prevComments)
         putStats(key, merged)
+        statsFetchedAt[key] = android.os.SystemClock.elapsedRealtime()
         return merged
     }
 
@@ -391,6 +391,7 @@ internal object Social {
         val prevComments = commentsCache[key] ?: statsCache[key]?.comments ?: 0
         val merged = rowStats(row).copy(comments = prevComments)
         putStats(key, merged)
+        statsFetchedAt[key] = android.os.SystemClock.elapsedRealtime()
         statsSeq[key] = (statsSeq[key] ?: 0) + 1
         StatsCodec.cachedReactors(kind, id)?.let { StatsCodec.putReactors(kind, id, StatsCodec.withMine(it, meId, merged.mine, avatarKey())) }
         return merged
