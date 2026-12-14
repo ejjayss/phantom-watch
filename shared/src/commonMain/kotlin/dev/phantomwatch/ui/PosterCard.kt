@@ -37,7 +37,8 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.core.Log
 import dev.phantomwatch.data.Title
-import dev.phantomwatch.res.drawable.ic_play_outline
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.ic_play_outline
 import org.jetbrains.compose.resources.painterResource
 
 @Composable

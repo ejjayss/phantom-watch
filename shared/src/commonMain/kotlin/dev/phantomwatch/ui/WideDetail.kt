@@ -39,8 +39,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
-import dev.phantomwatch.res.drawable.ic_back
-import dev.phantomwatch.res.string.common_back
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.common_back
+import dev.phantomwatch.res.ic_back
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 

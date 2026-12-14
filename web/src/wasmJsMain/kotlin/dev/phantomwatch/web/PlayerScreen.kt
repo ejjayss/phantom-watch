@@ -85,10 +85,11 @@ import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.json.JSONObject
-import dev.phantomwatch.res.string.player_more_like_this
-import dev.phantomwatch.res.string.player_no_streams
-import dev.phantomwatch.res.string.player_playback_failed
-import dev.phantomwatch.res.string.player_resolve_failed
+import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.player_more_like_this
+import dev.phantomwatch.res.player_no_streams
+import dev.phantomwatch.res.player_playback_failed
+import dev.phantomwatch.res.player_resolve_failed
 import dev.phantomwatch.ui.Bg
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
