@@ -174,7 +174,7 @@ internal suspend fun railOf(def: RailDef, key: String, country: Country): RailSt
         ?: return RailState(def.key, def.title, def.path, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
     return RailState(def.key, def.title, def.path, r.items, 1, r.totalPages, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
 }
-private const val FEED_CACHE_VERSION = 6
+private const val FEED_CACHE_VERSION = 7
 
 internal fun feedTitle(e: JSONObject): Title? {
     val id = e.optString("id")

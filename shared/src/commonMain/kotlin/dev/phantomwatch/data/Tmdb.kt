@@ -5,6 +5,7 @@ import dev.phantomwatch.json.JSONArray
 import dev.phantomwatch.json.JSONObject
 import dev.phantomwatch.core.httpJson
 import dev.phantomwatch.core.ioDispatcher
+import dev.phantomwatch.core.nowMs
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -37,6 +38,21 @@ object Tmdb {
         return false
     }
 
+    // trending and popular ship unreleased titles, keep only dated today or earlier, undated passes
+    private fun todayUtc(): String {
+        val z = nowMs() / 86_400_000L + 719_468L
+        val era = (if (z >= 0) z else z - 146_096) / 146_097
+        val doe = z - era * 146_097
+        val yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
+        var y = yoe + era * 400
+        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        val mp = (5 * doy + 2) / 153
+        val d = doy - (153 * mp + 2) / 5 + 1
+        val m = if (mp < 10) mp + 3 else mp - 9
+        if (m <= 2) y++
+        return "${y.toString().padStart(4, '0')}-${m.toString().padStart(2, '0')}-${d.toString().padStart(2, '0')}"
+    }
+
     internal fun titleOf(e: JSONObject): Title? {
         val type = e.optString("media_type").ifEmpty {
             if (e.has("title")) "movie" else "tv"
@@ -45,13 +61,15 @@ object Tmdb {
         val id = e.optLong("id", -1)
         val name = e.optString("title").ifEmpty { e.optString("name") }
         if (id < 0 || name.isEmpty()) return null
+        val date = e.optString("release_date").ifEmpty { e.optString("first_air_date") }
+        if (date.isNotEmpty() && date > todayUtc()) return null
         return Aliases.resolve(
             Title(
                 id.toString(), type, name,
                 img(e.optString("poster_path"), "w342"),
                 img(e.optString("backdrop_path"), "w1280"),
                 e.optDouble("vote_average").takeIf { !it.isNaN() },
-                (e.optString("release_date").ifEmpty { e.optString("first_air_date") }).take(4).ifEmpty { null },
+                date.take(4).ifEmpty { null },
                 e.optString("overview").ifEmpty { null },
             ),
         )
