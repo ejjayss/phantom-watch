@@ -14,6 +14,8 @@ path = "src/main.rs"
 [patch.crates-io]
 librqbit-sha1-wrapper = { path = "vendor/librqbit-sha1-wrapper" }
 rustls-platform-verifier = { path = "vendor/rustls-platform-verifier" }
+librqbit = { path = "vendor/librqbit" }
+librqbit-core = { path = "vendor/librqbit-core" }
 
 [dependencies]
 # HTTPS trackers via reqwest rustls-no-provider + ring provider installed
