@@ -99,6 +99,21 @@ object TorrentEngine {
         }.getOrNull()
     }
 
+    fun subs(baseUrl: String): List<Pair<String, String>> {
+        if (!loaded) return emptyList()
+        return runCatching {
+            val arr = JSONObject(nativeStatus()).optJSONArray("subs") ?: return emptyList()
+            val base = baseUrl.substringBefore("/stream")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val name = o.optString("name")
+                if (name.isBlank()) return@mapNotNull null
+                val ext = name.substringAfterLast('.', "srt").lowercase()
+                name to "$base/subs/$i.$ext"
+            }
+        }.getOrDefault(emptyList())
+    }
+
     fun stopAsync() {
         if (!loaded) return
         Thread { runCatching { nativeStop() } }.start()

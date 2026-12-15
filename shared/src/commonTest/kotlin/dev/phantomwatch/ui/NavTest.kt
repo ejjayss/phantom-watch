@@ -30,8 +30,8 @@ class NavTest {
 
     @Test
     fun playerRouteCarriesItsBackTarget() {
-        val route = Route.Player("T", null, title, "1", "2", Route.Sources(title, "1", "2"))
+        val route = Route.Player("T", null, title, "1", "2", Route.Home)
         assertEquals("/player/movie/1/1/2", route.path)
-        assertEquals("Player(back=Sources)", route.navLabel())
+        assertEquals("Player(back=Home)", route.navLabel())
     }
 }

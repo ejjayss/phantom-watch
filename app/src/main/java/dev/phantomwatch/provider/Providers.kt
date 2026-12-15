@@ -126,6 +126,7 @@ object Providers {
 
     suspend fun directAll(tmdbId: String, kind: String, season: String, episode: String, title: String): Triple<List<VideoFormat>, List<Sub>, String?> =
         withContext(Dispatchers.IO) {
+            if (TorrentEngine.providersOff()) return@withContext Triple(emptyList(), emptyList(), null)
             AppLog.d("direct $kind/$tmdbId s=$season e=$episode \"$title\"")
             withTimeoutOrNull(40000) {
                 coroutineScope {

@@ -80,6 +80,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -116,6 +118,7 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
+import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.PhantomInstallDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -135,7 +138,6 @@ internal fun PlayerScreen(title: String,
     season: String,
     episode: String,
     onBack: () -> Unit,
-    onGiveUp: (String?) -> Unit,
     onEpisode: (String, String) -> Unit = { _, _ -> },
     onOpenTitle: (Title) -> Unit = {},
     startFullscreen: Boolean = false,) {
@@ -177,7 +179,6 @@ internal fun PlayerScreen(title: String,
         PlayerController(context, media, season, episode, meta, resumeScope).also {
             it.exoOrNull = player
             it.onBack = onBack
-            it.onGiveUp = onGiveUp
             it.fullscreen = startFullscreen
             it.controls = !startFullscreen
             if (initial != null) it.seed(initial)
@@ -207,6 +208,20 @@ internal fun PlayerScreen(title: String,
             onOpenTitle = onOpenTitle,
         )
         return
+    }
+    if (controller.gaveUp) {
+        ConfirmDialog(
+            title = stringResource(R.string.player_no_stream_title),
+            body = stringResource(R.string.player_no_stream_body),
+            cancel = stringResource(R.string.player_no_stream_back),
+            confirm = stringResource(R.string.common_retry),
+            onCancel = {
+                controller.gaveUp = false
+                onBack()
+            },
+            onConfirm = { controller.retry() },
+            icon = painterResource(R.drawable.ic_no_stream),
+        )
     }
     val stream = rs
     val exo = player

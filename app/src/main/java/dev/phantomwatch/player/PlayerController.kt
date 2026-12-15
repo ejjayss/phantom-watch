@@ -83,6 +83,8 @@ internal class PlayerController(
     var resolveErr by mutableStateOf<String?>(null)
         private set
 
+    var gaveUp by mutableStateOf(false)
+        internal set
     var retryN by mutableStateOf(0)
         private set
 
@@ -111,25 +113,21 @@ internal class PlayerController(
 
     var langDone by mutableStateOf(false)
         private set
-
     var netErr by mutableStateOf(false)
         internal set
 
     var offline by mutableStateOf(false)
         internal set
-
     var subCues by mutableStateOf("")
         private set
 
     var nowLabel by mutableStateOf<String?>(null)
         internal set
-
     var positionMs by mutableStateOf(0L)
         private set
 
     var durationMs by mutableStateOf(0L)
         private set
-
     var bufferedMs by mutableStateOf(0L)
         private set
 
@@ -138,13 +136,11 @@ internal class PlayerController(
 
     var videoH by mutableStateOf(0)
         private set
-
     var playing by mutableStateOf(false)
         private set
 
     var stalled by mutableStateOf(true)
         private set
-
     private var lastSaveAt = 0L
 
     var controls by mutableStateOf(false)
@@ -219,8 +215,11 @@ internal class PlayerController(
     var onBack: () -> Unit = {}
         internal set
 
-    var onGiveUp: (String?) -> Unit = {}
-        internal set
+    private fun giveUp() {
+        if (gaveUp) return
+        gaveUp = true
+        DeadReleases.urls.add(current.url)
+    }
 
     private var cuesLogged = false
 
@@ -263,6 +262,14 @@ internal class PlayerController(
 
     fun retry() {
         resolveErr = null
+        if (gaveUp) {
+            gaveUp = false
+            resolved = null
+            live = null
+            gaveUpSent = false
+            swaps = 0
+            directErrs = 0
+        }
         retryN++
     }
 
@@ -460,9 +467,7 @@ internal class PlayerController(
             positionMs = exo.currentPosition
             durationMs = exo.duration.coerceAtLeast(0)
             bufferedMs = exo.bufferedPosition
-            if (resolved?.url?.startsWith("http://127.0.0.1:") == true) {
-                TorrentEngine.downloadFrac()?.let { bufferedMs = (durationMs * it).toLong() }
-            }
+            if (resolved?.url?.startsWith("http://127.0.0.1:") == true) TorrentEngine.downloadFrac()?.let { bufferedMs = (durationMs * it).toLong() }
             videoW = exo.videoSize.width
             videoH = exo.videoSize.height
             playing = exo.isPlaying
@@ -634,7 +639,7 @@ internal class PlayerController(
                 directErrs >= 3 && !gaveUpSent && errPos < 60_000 -> {
                     gaveUpSent = true
                     AppLog.d("player direct dead, next source")
-                    onGiveUp(current.url)
+                    giveUp()
                 }
                 directErrs <= 3 && (errPos >= 60_000 || errPos < 10_000) -> relinkAfterError(errPos)
             }
@@ -678,7 +683,7 @@ internal class PlayerController(
         if (s == null) {
             // all hosts banned, each retry bans same two, loop never ends
             AppLog.d("watchdog: gave up after $swaps swaps")
-            onGiveUp(current.url)
+            giveUp()
             return
         }
         swaps += 1

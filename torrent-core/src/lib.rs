@@ -71,6 +71,8 @@ pub fn log_line(msg: &str) {
     }
 }
 
+type SubFiles = Arc<Vec<(usize, String, u64)>>;
+
 pub struct EngineInner {
     pub session: Arc<Session>,
     pub torrent: Arc<ManagedTorrent>,
@@ -79,6 +81,7 @@ pub struct EngineInner {
     pub file_name: String,
     pub http_addr: SocketAddr,
     pub served_bytes: Arc<AtomicU64>,
+    pub subs: SubFiles,
     http_task: tokio::task::AbortHandle,
 }
 
@@ -179,6 +182,7 @@ async fn handle_conn(
     file_len: u64,
     file_name: String,
     served: Arc<AtomicU64>,
+    subs: SubFiles,
 ) {
     // read headers up to blank line, max 64KiB
     let mut buf: Vec<u8> = Vec::with_capacity(4096);
@@ -215,7 +219,7 @@ async fn handle_conn(
         let body = if path_only == "/health" {
             "{\"ok\":true}".to_string()
         } else {
-            status_json(&torrent, file_id, file_len, &file_name, &served)
+            status_json(&torrent, file_id, file_len, &file_name, &served, &subs)
         };
         let resp = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -223,6 +227,61 @@ async fn handle_conn(
             body
         );
         let _ = sock.write_all(resp.as_bytes()).await;
+        return;
+    }
+
+    if path_only.starts_with("/subs/") {
+        let rest = path_only.trim_start_matches("/subs/");
+        let idx: usize = rest
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect::<String>()
+            .parse()
+            .unwrap_or(usize::MAX);
+        let Some((sub_fid, sub_name, sub_len)) = subs.get(idx).cloned() else {
+            let body = "not found\n";
+            let resp = format!(
+                "HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+            return;
+        };
+        let lower = sub_name.to_ascii_lowercase();
+        let ctype = if lower.ends_with(".ass") || lower.ends_with(".ssa") {
+            "text/x-ass"
+        } else {
+            "text/plain; charset=utf-8"
+        };
+        let content_len = sub_len.min(16 * 1024 * 1024);
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            ctype, content_len
+        );
+        if sock.write_all(resp.as_bytes()).await.is_err() {
+            return;
+        }
+        if method.eq_ignore_ascii_case("HEAD") || content_len == 0 {
+            return;
+        }
+        if let Ok(mut stream) = torrent.clone().stream(sub_fid).await {
+            let mut remaining = content_len;
+            let mut cbuf = [0u8; 16384];
+            while remaining > 0 {
+                let to_read = (remaining.min(cbuf.len() as u64)) as usize;
+                match stream.read(&mut cbuf[..to_read]).await {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if sock.write_all(&cbuf[..n]).await.is_err() {
+                            break;
+                        }
+                        remaining -= n as u64;
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
         return;
     }
 
@@ -313,6 +372,7 @@ pub fn status_json(
     file_len: u64,
     file_name: &str,
     served: &AtomicU64,
+    subs: &[(usize, String, u64)],
 ) -> String {
     let stats = torrent.stats();
     let mut base = serde_json::to_value(&stats).unwrap_or(serde_json::json!({}));
@@ -324,6 +384,11 @@ pub fn status_json(
         // buffered-ahead approx: bytes of this file we already have
         let have = stats.file_progress.get(file_id).copied().unwrap_or(0);
         obj.insert("file_have_bytes".into(), serde_json::json!(have));
+        let subs_json: Vec<serde_json::Value> = subs
+            .iter()
+            .map(|(fid, name, len)| serde_json::json!({"file_id": fid, "name": name, "len": len}))
+            .collect();
+        obj.insert("subs".into(), serde_json::Value::Array(subs_json));
     }
     base.to_string()
 }
@@ -343,6 +408,7 @@ pub fn status_string_sync() -> String {
                 inner.file_len,
                 &inner.file_name,
                 &inner.served_bytes,
+                &inner.subs,
             );
             s = format!(
                 "{{\"http_addr\":\"{}\",\"url\":\"http://{}\",{}}}",
@@ -353,6 +419,18 @@ pub fn status_string_sync() -> String {
             s
         }
     }
+}
+
+fn is_sub_file(name: &str) -> bool {
+    let l = name.to_ascii_lowercase();
+    if l.contains("sample") {
+        return false;
+    }
+    [".srt", ".ass", ".ssa", ".vtt", ".sub"].iter().any(|e| l.ends_with(e))
+}
+
+fn sub_file_ids(names: &[String]) -> Vec<usize> {
+    names.iter().enumerate().filter(|(_, n)| is_sub_file(n)).map(|(i, _)| i).collect()
 }
 
 const CACHE_CAP_BYTES: u64 = 4 * 1024 * 1024 * 1024;
@@ -525,7 +603,7 @@ pub fn start_engine_sync(
             }
         }
 
-        let (file_id, file_len, file_name, nfiles, keep_names) = handle.with_metadata(|m| {
+        let (file_id, file_len, file_name, nfiles, keep_names, subs_info) = handle.with_metadata(|m| {
             let infos = &m.file_infos;
             let fid = opts.file_index.unwrap_or_else(|| {
                 let is_video = |n: &str| {
@@ -563,24 +641,52 @@ pub fn start_engine_sync(
             for f in infos {
                 keep_names.insert(f.relative_filename.to_string_lossy().to_string());
             }
+            let all_names: Vec<String> = infos
+                .iter()
+                .map(|f| f.relative_filename.to_string_lossy().to_string())
+                .collect();
+            let subs_info: Vec<(usize, String, u64)> = sub_file_ids(&all_names)
+                .into_iter()
+                .map(|i| (i, all_names[i].clone(), infos[i].len))
+                .collect();
             (
                 fid,
                 fi.len,
                 fi.relative_filename.to_string_lossy().to_string(),
                 infos.len(),
                 keep_names,
+                subs_info,
             )
         })?;
         log_line(&format!(
             "metadata ready: {nfiles} files, picked id={file_id} name={file_name} len={file_len}"
         ));
         evict_old_cache(&cache_dir_owned, &keep_names, file_len);
-        if nfiles > 1 {
+        log_line(&format!("subs in torrent: {}", subs_info.len()));
+        if nfiles > 1 || !subs_info.is_empty() {
             let mut only = std::collections::HashSet::new();
             only.insert(file_id);
+            for (sid, _, _) in &subs_info {
+                only.insert(*sid);
+            }
             if let Err(e) = session.update_only_files(&handle, &only).await {
                 log_line(&format!("update_only_files failed (continuing): {e:#}"));
             }
+        }
+        for (sid, _, _) in &subs_info {
+            let t = handle.clone();
+            let sid = *sid;
+            tokio::spawn(async move {
+                if let Ok(mut s) = t.stream(sid).await {
+                    let mut buf = [0u8; 8192];
+                    loop {
+                        match s.read(&mut buf).await {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => continue,
+                        }
+                    }
+                }
+            });
         }
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -591,6 +697,8 @@ pub fn start_engine_sync(
         let served2 = served.clone();
         let torrent_c = handle.clone();
         let fname_c = file_name.clone();
+        let subs_arc: SubFiles = Arc::new(subs_info.clone());
+        let subs_c = subs_arc.clone();
         let http_task = tokio::spawn(async move {
             loop {
                 match listener.accept().await {
@@ -598,8 +706,9 @@ pub fn start_engine_sync(
                         let t = torrent_c.clone();
                         let s = served2.clone();
                         let fnm = fname_c.clone();
+                        let sb = subs_c.clone();
                         tokio::spawn(async move {
-                            handle_conn(sock, t, file_id, file_len, fnm, s).await;
+                            handle_conn(sock, t, file_id, file_len, fnm, s, sb).await;
                         });
                     }
                     Err(e) => {
@@ -618,6 +727,7 @@ pub fn start_engine_sync(
             file_name: file_name.clone(),
             http_addr,
             served_bytes: served.clone(),
+            subs: subs_arc,
             http_task: http_task.abort_handle(),
         };
         {
@@ -737,7 +847,7 @@ pub fn seed_engine_sync(
                         let s = served2.clone();
                         let fnm = fname_c.clone();
                         tokio::spawn(async move {
-                            handle_conn(sock, t, 0, file_len, fnm, s).await;
+                            handle_conn(sock, t, 0, file_len, fnm, s, Arc::new(Vec::new())).await;
                         });
                     }
                     Err(_) => break,
@@ -752,6 +862,7 @@ pub fn seed_engine_sync(
             file_name,
             http_addr,
             served_bytes: served.clone(),
+            subs: Arc::new(Vec::new()),
             http_task: http_task.abort_handle(),
         };
         {
@@ -1008,5 +1119,20 @@ mod cache_tests {
         assert!(root.join("new.bin").exists());
         assert!(!root.join("old").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn sub_file_detection() {
+        let names = vec![
+            "Movie.2024.1080p.mkv".to_string(),
+            "Movie.2024.en.srt".to_string(),
+            "Subs/movie.ass".to_string(),
+            "Sample/sample.mkv".to_string(),
+            "notes.txt".to_string(),
+            "Movie.vtt".to_string(),
+        ];
+        assert_eq!(sub_file_ids(&names), vec![1, 2, 5]);
+        assert!(is_sub_file("FILM.SSA"));
+        assert!(!is_sub_file("trailer.srt.sample"));
     }
 }

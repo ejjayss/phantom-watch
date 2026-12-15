@@ -4,6 +4,7 @@ import android.content.Context
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.data.DetailCache
+import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
 import kotlinx.coroutines.CancellationException
@@ -15,7 +16,7 @@ object TorrentFallback {
         TorrentEngine.testMagnet(ctx)?.let { magnet ->
             val url = TorrentEngine.start(ctx, magnet, TorrentEngine.testPeer(ctx))
             AppLog.d("torrent test bypass providers url=$url")
-            return Resolve.Bundle(listOf(VideoFormat(url, false, "torrent", 0)), emptyList(), null)
+            return Resolve.Bundle(listOf(VideoFormat(url, false, "torrent", 0)), torrentSubs(url), null)
         }
         if (!TorrentEngine.firstEnabled(ctx)) return null
         val anime = runCatching { DetailCache.detail(media.kind, media.id)?.language }.getOrNull() == "ja"
@@ -36,7 +37,7 @@ object TorrentFallback {
                 AppLog.d("torrent playing ${cand.name.take(80)} from ${cand.source}")
                 return Resolve.Bundle(
                     listOf(VideoFormat(url, false, "torrent-${cand.height}", cand.height)),
-                    emptyList(),
+                    torrentSubs(url),
                     imdb?.removePrefix("tt"),
                 )
             } catch (ce: CancellationException) {
@@ -46,6 +47,18 @@ object TorrentFallback {
             }
         }
         return null
+    }
+
+    private fun torrentSubs(url: String): List<Sub> =
+        TorrentEngine.subs(url).map { (name, subUrl) -> Sub(subLabel(name), subUrl, "torrent") }
+
+    private fun subLabel(name: String): String {
+        val l = name.lowercase()
+        return when {
+            "english" in l || ".en." in l || "_en_" in l || l.contains(" eng") -> "English"
+            "japanese" in l || ".ja." in l || "_ja_" in l -> "Japanese"
+            else -> name.substringBeforeLast('.', name).take(40)
+        }
     }
 
     private fun probe(url: String): Boolean = try {

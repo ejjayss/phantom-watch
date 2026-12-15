@@ -85,7 +85,6 @@ import dev.phantomwatch.player.Pip
 import dev.phantomwatch.player.Playback
 import dev.phantomwatch.player.PlayerScreen
 import dev.phantomwatch.player.PlayerUi
-import dev.phantomwatch.player.SourcesScreen
 import dev.phantomwatch.provider.DeadHosts
 import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.social.GoogleAuth
@@ -145,7 +144,6 @@ internal fun AppRoot() {
     }
     var forward by remember { mutableStateOf(true) }
     var instant by remember { mutableStateOf(false) }
-    var autoRelease by remember { mutableStateOf(true) }
     val context = LocalContext.current
     var phantomInstalled by remember { mutableStateOf(PhantomDownload.isInstalled(context)) }
     DisposableEffect(context) {
@@ -320,7 +318,6 @@ internal fun AppRoot() {
         val t = Title(ask.id, ask.kind, ask.title, null)
         forward = true
         instant = true
-        autoRelease = true
         browse.backToEpisodes = ask.kind == "tv"
         if (ask.kind != "tv") browse.openTitle = null
         screen = Route.Player(t.title, null, t, ask.season, ask.episode, Route.Home)
@@ -372,7 +369,6 @@ internal fun AppRoot() {
                                 val m = Aliases.resolve(t)
                                 forward = true
                                 instant = true
-                                autoRelease = true
                                 browse.backToEpisodes = m.kind == "tv"
                                 if (m.kind != "tv") browse.openTitle = null
                                 screen = Route.Player(m.title, null, m, seas, ep, Route.Home)
@@ -396,7 +392,6 @@ internal fun AppRoot() {
                                 val uri = r.localUri ?: return@HomeScreen
                                 forward = true
                                 instant = true
-                                autoRelease = false
                                 val media = Title(id = r.id, kind = r.kind, title = r.title, poster = r.poster)
                                 // local URI is already initial Stream: PlayerScreen skips provider resolution
                                 val local = Stream(
@@ -532,16 +527,9 @@ internal fun AppRoot() {
                                     forward = false
                                     screen = s.back
                                 },
-                                onGiveUp = { deadUrl ->
-                                    deadUrl?.let { DeadReleases.urls.add(it) }
-                                    forward = false
-                                    autoRelease = false
-                                    screen = Route.Sources(s.media, s.season, s.episode)
-                                },
                                 onEpisode = { seas, ep ->
                                     forward = true
                                     instant = true
-                                    autoRelease = true
                                     browse.backToEpisodes = s.media.kind == "tv"
                                     PlayerUi.token++
                                     screen = Route.Player(s.media.title, null, s.media, seas, ep, s.back, fullscreen = PlayerUi.fullscreen)
@@ -554,24 +542,6 @@ internal fun AppRoot() {
                                 },
                             )
                         }
-                        is Route.Sources -> SourcesScreen(
-                            title = s.title,
-                            season = s.season,
-                            episode = s.episode,
-                            autoplay = autoRelease,
-                            onStreamReady = { stream ->
-                                forward = true
-                                instant = true
-                                screen = Route.Player(
-                                    s.title.title, stream, s.title, s.season, s.episode,
-                                    Route.Sources(s.title, s.season, s.episode),
-                                )
-                            },
-                            onBack = {
-                                forward = false
-                                screen = Route.Home
-                            },
-                        )
                         else -> Box(Modifier.fillMaxSize())
                     }
                 }
