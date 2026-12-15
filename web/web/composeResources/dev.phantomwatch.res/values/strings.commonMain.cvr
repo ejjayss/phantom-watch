@@ -90,6 +90,12 @@ string|player_react|UmVhY3Q=
 string|player_resolve_failed|cmVzb2x2ZSBmYWlsZWQ=
 string|player_season|U2Vhc29uICUxJGQ=
 string|player_story_plot|U3RvcnkgcGxvdA==
+string|player_torrent_downloading_pct|RG93bmxvYWRpbmcgZnJvbSBwZWVycyDCtyAlMSRkJSU=
+string|player_torrent_downloading_speed|RG93bmxvYWRpbmcgZnJvbSBwZWVycyDCtyAlMSRkJSUgwrcgJTIkcw==
+string|player_torrent_downloading|RG93bmxvYWRpbmcgZnJvbSBwZWVycw==
+string|player_torrent_metadata|RmV0Y2hpbmcgdG9ycmVudCBtZXRhZGF0YQ==
+string|player_torrent_probing|Q2hlY2tpbmcgdG9ycmVudCBzdHJlYW0=
+string|player_torrent_searching|U2VhcmNoaW5nIHRvcnJlbnRz
 string|rail_action|QWN0aW9u
 string|rail_anime|QW5pbWU=
 string|rail_chart|VG9wIDEwIGluICUxJHM=
