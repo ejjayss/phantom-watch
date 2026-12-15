@@ -102,12 +102,8 @@ object MagnetSearch {
 
     private fun nyaa(title: String, kind: String, season: String, episode: String, anime: Boolean): List<Candidate> {
         if (kind == "movie" && !anime) return emptyList()
-        val s = season.toIntOrNull() ?: 0
-        val e = episode.toIntOrNull() ?: 0
-        val epToken = if (kind != "movie" && s > 0 && e > 0) "S%02dE%02d".format(s, e) else ""
-        val q = listOf(title, epToken).filter { it.isNotBlank() }.joinToString(" ")
-        val cat = if (anime) "1_2" else "2_2"
-        val url = "https://nyaa.si/?page=rss&q=${enc(q)}&f=0&c=$cat&s=seeders&o=desc"
+        val cat = if (anime) "1_2" else "0_0"
+        val url = "https://nyaa.si/?page=rss&q=${enc(title)}&f=0&c=$cat&s=seeders&o=desc"
         val body = httpGet(url) ?: return emptyList()
         val out = mutableListOf<Candidate>()
         for (item in Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL).findAll(body)) {
@@ -179,14 +175,33 @@ object MagnetSearch {
         return epTok.any { it.groupValues[1].toIntOrNull() == episode }
     }
 
+    fun isSeasonPack(name: String, season: Int): Boolean {
+        if (season <= 0) return false
+        val l = name.lowercase()
+        val ord = when (season) {
+            1 -> "1st"
+            2 -> "2nd"
+            3 -> "3rd"
+            else -> "${season}th"
+        }
+        return Regex("""s0*$season(?![\de\d])""").containsMatchIn(l) ||
+            l.contains("season $season") ||
+            l.contains("season 0$season") ||
+            l.contains("$ord season")
+    }
+
     fun rank(cands: List<Candidate>, season: String, episode: String, movie: Boolean): List<Candidate> {
         val s = season.toIntOrNull() ?: 0
         val e = episode.toIntOrNull() ?: 0
         return cands
             .filter { it.seeders >= 3 && it.sizeBytes in 300_000_000L..30_000_000_000L }
-            .filter { movie || episodeMatches(it.name, s, e) }
+            .filter { movie || episodeMatches(it.name, s, e) || isSeasonPack(it.name, s) }
             .distinctBy { it.input }
-            .sortedWith(compareByDescending<Candidate> { score(it) }.thenBy { it.sizeBytes })
+            .sortedWith(
+                compareByDescending<Candidate> { if (movie || episodeMatches(it.name, s, e)) 1 else 0 }
+                    .thenByDescending { score(it) }
+                    .thenBy { it.sizeBytes },
+            )
     }
 
     private fun score(c: Candidate): Int {

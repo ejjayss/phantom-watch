@@ -49,6 +49,24 @@ class MagnetSearchTest {
     }
 
     @Test
+    fun seasonPackDetection() {
+        assertTrue(MagnetSearch.isSeasonPack("[Group] Frieren S01 1080p pack", 1))
+        assertTrue(MagnetSearch.isSeasonPack("Frieren Season 1 complete", 1))
+        assertTrue(MagnetSearch.isSeasonPack("Sousou no Frieren 2nd Season", 2))
+        assertFalse(MagnetSearch.isSeasonPack("Frieren S01E01 1080p", 1))
+        assertFalse(MagnetSearch.isSeasonPack("Frieren S02E01 1080p", 1))
+        assertFalse(MagnetSearch.isSeasonPack("Movie 1080p", 1))
+    }
+
+    @Test
+    fun rankPrefersExactEpisodeOverPack() {
+        val pack = cand("Frieren S01 1080p complete pack", size = 12_000_000_000L, seeds = 400)
+        val exact = cand("[Group] Frieren - 01 [1080p]", seeds = 10)
+        val ranked = MagnetSearch.rank(listOf(pack, exact), "1", "1", movie = false)
+        assertEquals(listOf(exact, pack), ranked)
+    }
+
+    @Test
     fun rankRequiresEpisodeForTv() {
         val right = cand("Show S02E03 1080p")
         val wrong = cand("Show S02E04 1080p")

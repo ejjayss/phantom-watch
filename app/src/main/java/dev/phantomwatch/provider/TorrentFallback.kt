@@ -29,7 +29,10 @@ object TorrentFallback {
         )
         for (cand in cands.take(4)) {
             try {
-                val url = TorrentEngine.start(ctx, cand.input, "")
+                val url = TorrentEngine.start(
+                    ctx, cand.input, "",
+                    season.toIntOrNull() ?: 0, episode.toIntOrNull() ?: 0,
+                )
                 if (!probe(url)) {
                     AppLog.d("torrent probe failed ${cand.name.take(60)}")
                     continue

@@ -33,6 +33,8 @@ object TorrentEngine {
         logPath: String,
         peer: String,
         downloadBps: Int,
+        season: Int,
+        episode: Int,
     ): String
 
     @JvmStatic
@@ -77,14 +79,14 @@ object TorrentEngine {
         return Settings.prefs(ctx).getString("torrent_test_peer", "").orEmpty()
     }
 
-    fun start(ctx: Context, magnet: String, peer: String): String {
+    fun start(ctx: Context, magnet: String, peer: String, season: Int = 0, episode: Int = 0): String {
         require(ensureLoaded(ctx)) { "torrent native lib unavailable" }
         val appCtx = ctx.applicationContext
         val legacy = File(appCtx.filesDir, "torrent-cache")
         if (legacy.exists()) legacy.deleteRecursively()
         val cache = File(appCtx.cacheDir, "torrent-cache").apply { mkdirs() }
         val log = File(appCtx.filesDir, "torrent-spike.log")
-        val url = nativeStart(magnet, cache.absolutePath, log.absolutePath, peer, 0)
+        val url = nativeStart(magnet, cache.absolutePath, log.absolutePath, peer, 0, season, episode)
         require(url.startsWith("http")) { url }
         AppLog.d("torrent started $url status=${runCatching { nativeStatus() }.getOrDefault("")}")
         return url

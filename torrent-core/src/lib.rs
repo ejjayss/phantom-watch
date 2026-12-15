@@ -130,6 +130,8 @@ pub struct StartOpts {
     pub disable_dht: bool,
     pub overwrite: bool,
     pub download_bps: Option<u32>,
+    pub season: u32,
+    pub episode: u32,
 }
 
 fn mime_for(name: &str) -> &'static str {
@@ -429,6 +431,59 @@ fn is_sub_file(name: &str) -> bool {
     [".srt", ".ass", ".ssa", ".vtt", ".sub"].iter().any(|e| l.ends_with(e))
 }
 
+fn sxx_exx(name: &str) -> Option<(u32, u32)> {
+    let b = name.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if (b[i] == b'S' || b[i] == b's') && i + 1 < b.len() && b[i + 1].is_ascii_digit() {
+            let mut j = i + 1;
+            let mut s = 0u32;
+            while j < b.len() && b[j].is_ascii_digit() && j - i <= 3 {
+                s = s * 10 + (b[j] - b'0') as u32;
+                j += 1;
+            }
+            if j < b.len() && (b[j] == b'E' || b[j] == b'e') && j + 1 < b.len() && b[j + 1].is_ascii_digit() {
+                let mut k = j + 1;
+                let mut e = 0u32;
+                while k < b.len() && b[k].is_ascii_digit() && k - j <= 5 {
+                    e = e * 10 + (b[k] - b'0') as u32;
+                    k += 1;
+                }
+                return Some((s, e));
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn file_episode_matches(name: &str, season: u32, episode: u32) -> bool {
+    if season == 0 || episode == 0 {
+        return false;
+    }
+    if let Some((s, e)) = sxx_exx(name) {
+        return s == season && e == episode;
+    }
+    for tok in name.split(|c: char| !(c.is_ascii_alphanumeric())) {
+        let t = tok.trim_start_matches(['E', 'e']);
+        let t = if t.len() < tok.len() && t.starts_with('P') || t.starts_with('p') {
+            &t[1..]
+        } else {
+            t
+        };
+        if !t.is_empty()
+            && t.bytes().all(|b| b.is_ascii_digit())
+            && !(1900..=2099).contains(&t.parse::<u32>().unwrap_or(0))
+            && ![480u32, 720, 1080, 1440, 2160].contains(&t.parse::<u32>().unwrap_or(0))
+        {
+            if t.parse::<u32>().ok() == Some(episode) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn sub_file_ids(names: &[String]) -> Vec<usize> {
     names.iter().enumerate().filter(|(_, n)| is_sub_file(n)).map(|(i, _)| i).collect()
 }
@@ -615,13 +670,22 @@ pub fn start_engine_sync(
                 let name_of = |f: &librqbit::file_info::FileInfo| {
                     f.relative_filename.to_string_lossy().to_string()
                 };
-                let has_video = infos.iter().any(|f| is_video(&name_of(f)));
-                infos
+                let videos: Vec<usize> = infos
                     .iter()
                     .enumerate()
-                    .filter(|(_, f)| !has_video || is_video(&name_of(f)))
-                    .max_by_key(|(_, f)| f.len)
+                    .filter(|(_, f)| is_video(&name_of(f)))
                     .map(|(i, _)| i)
+                    .collect();
+                let pool = if videos.is_empty() {
+                    (0..infos.len()).collect::<Vec<usize>>()
+                } else {
+                    videos
+                };
+                pool.iter()
+                    .copied()
+                    .filter(|&i| file_episode_matches(&name_of(&infos[i]), opts.season, opts.episode))
+                    .max_by_key(|&i| infos[i].len)
+                    .or_else(|| pool.iter().copied().max_by_key(|&i| infos[i].len))
                     .unwrap_or(0)
             });
             let fi = &infos[fid];
@@ -919,6 +983,8 @@ mod jni_bridge_pw {
         log_path: JString<'local>,
         peer: JString<'local>,
         download_bps: jint,
+        season: jint,
+        episode: jint,
     ) -> jstring {
         let extracted = unowned.with_env(|env| -> Result<(String, String, String, String), jni::errors::Error> {
             Ok((
@@ -943,6 +1009,8 @@ mod jni_bridge_pw {
                     overwrite: true,
                     initial_peer: if peer_s.is_empty() { None } else { Some(peer_s.clone()) },
                     download_bps: if download_bps > 0 { Some(download_bps as u32) } else { None },
+                    season: season.max(0) as u32,
+                    episode: episode.max(0) as u32,
                     ..Default::default()
                 },
             )
@@ -1034,6 +1102,8 @@ mod jni_bridge {
         log_path: JString<'local>,
         peer: JString<'local>,
         download_bps: jint,
+        season: jint,
+        episode: jint,
     ) -> jstring {
         let extracted = unowned.with_env(|env| -> Result<(String, String, String, String), jni::errors::Error> {
             Ok((
@@ -1058,6 +1128,8 @@ mod jni_bridge {
                     overwrite: true,
                     initial_peer: if peer_s.is_empty() { None } else { Some(peer_s.clone()) },
                     download_bps: if download_bps > 0 { Some(download_bps as u32) } else { None },
+                    season: season.max(0) as u32,
+                    episode: episode.max(0) as u32,
                     ..Default::default()
                 },
             )
@@ -1134,5 +1206,16 @@ mod cache_tests {
         assert_eq!(sub_file_ids(&names), vec![1, 2, 5]);
         assert!(is_sub_file("FILM.SSA"));
         assert!(!is_sub_file("trailer.srt.sample"));
+    }
+
+    #[test]
+    fn episode_file_matching() {
+        assert!(file_episode_matches("[Group] Frieren - 01 [1080p].mkv", 1, 1));
+        assert!(!file_episode_matches("[Group] Frieren - 01 [1080p].mkv", 1, 2));
+        assert!(file_episode_matches("Show.S02E03.1080p.mkv", 2, 3));
+        assert!(!file_episode_matches("Show.S02E03.1080p.mkv", 2, 4));
+        assert!(file_episode_matches("Show E12.mkv", 1, 12));
+        assert!(!file_episode_matches("Movie 2021 1080p.mkv", 1, 1));
+        assert!(!file_episode_matches("Show - 01.mkv", 0, 0));
     }
 }

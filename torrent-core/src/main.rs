@@ -62,6 +62,8 @@ fn main() {
                 disable_dht: has("--no-dht"),
                 overwrite: has("--overwrite"),
                 download_bps: arg("--download-bps").and_then(|v| v.parse().ok()),
+                season: arg("--season").and_then(|v| v.parse().ok()).unwrap_or(0),
+                episode: arg("--episode").and_then(|v| v.parse().ok()).unwrap_or(0),
             };
             match start_engine_sync(&input, &PathBuf::from(&cache), log_path, opts) {
                 Ok(url) => {
