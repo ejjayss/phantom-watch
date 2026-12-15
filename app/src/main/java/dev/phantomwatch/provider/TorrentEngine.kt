@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Settings
+import org.json.JSONObject
 import java.io.File
 
 object TorrentEngine {
@@ -79,12 +80,23 @@ object TorrentEngine {
     fun start(ctx: Context, magnet: String, peer: String): String {
         require(ensureLoaded(ctx)) { "torrent native lib unavailable" }
         val appCtx = ctx.applicationContext
-        val cache = File(appCtx.filesDir, "torrent-cache").apply { mkdirs() }
+        val legacy = File(appCtx.filesDir, "torrent-cache")
+        if (legacy.exists()) legacy.deleteRecursively()
+        val cache = File(appCtx.cacheDir, "torrent-cache").apply { mkdirs() }
         val log = File(appCtx.filesDir, "torrent-spike.log")
         val url = nativeStart(magnet, cache.absolutePath, log.absolutePath, peer, 0)
         require(url.startsWith("http")) { url }
         AppLog.d("torrent started $url status=${runCatching { nativeStatus() }.getOrDefault("")}")
         return url
+    }
+
+    fun downloadFrac(): Float? {
+        if (!loaded) return null
+        return runCatching {
+            val s = JSONObject(nativeStatus())
+            val total = s.optLong("total_bytes")
+            if (total <= 0) null else (s.optLong("progress_bytes").toFloat() / total).coerceIn(0f, 1f)
+        }.getOrNull()
     }
 
     fun stopAsync() {

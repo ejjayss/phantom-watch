@@ -460,6 +460,9 @@ internal class PlayerController(
             positionMs = exo.currentPosition
             durationMs = exo.duration.coerceAtLeast(0)
             bufferedMs = exo.bufferedPosition
+            if (resolved?.url?.startsWith("http://127.0.0.1:") == true) {
+                TorrentEngine.downloadFrac()?.let { bufferedMs = (durationMs * it).toLong() }
+            }
             videoW = exo.videoSize.width
             videoH = exo.videoSize.height
             playing = exo.isPlaying

@@ -355,6 +355,73 @@ pub fn status_string_sync() -> String {
     }
 }
 
+const CACHE_CAP_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
+fn dir_usage(path: &Path) -> u64 {
+    #[cfg(target_os = "android")]
+    use std::os::android::fs::MetadataExt;
+    #[cfg(not(target_os = "android"))]
+    use std::os::unix::fs::MetadataExt;
+    let md = match std::fs::metadata(path) {
+        Ok(m) => m,
+        Err(_) => return 0,
+    };
+    if !md.is_dir() {
+        let blocks = md.st_blocks() * 512;
+        return if blocks > 0 { blocks } else { md.len() };
+    }
+    let mut total = 0u64;
+    if let Ok(rd) = std::fs::read_dir(path) {
+        for e in rd.flatten() {
+            total += dir_usage(&e.path());
+        }
+    }
+    total
+}
+
+fn evict_old_cache(root: &Path, keep: &std::collections::HashSet<String>, incoming_len: u64) {
+    let rd = match std::fs::read_dir(root) {
+        Ok(r) => r,
+        Err(_) => return,
+    };
+    let mut entries: Vec<(PathBuf, SystemTime, u64)> = Vec::new();
+    let mut total: u64 = 0;
+    for e in rd.flatten() {
+        let usage = dir_usage(&e.path());
+        total += usage;
+        let mtime = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        entries.push((e.path(), mtime, usage));
+    }
+    if total + incoming_len <= CACHE_CAP_BYTES {
+        return;
+    }
+    entries.sort_by_key(|(_, t, _)| *t);
+    for (path, _t, usage) in entries {
+        if total + incoming_len <= CACHE_CAP_BYTES {
+            break;
+        }
+        let name = path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        if keep.contains(&name) {
+            continue;
+        }
+        let removed = if path.is_dir() {
+            std::fs::remove_dir_all(&path).is_ok()
+        } else {
+            std::fs::remove_file(&path).is_ok()
+        };
+        if removed {
+            total -= usage;
+            log_line(&format!("cache evict {} ({} bytes used)", path.display(), total));
+        }
+    }
+}
+
 fn install_tls_provider_once() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -458,7 +525,7 @@ pub fn start_engine_sync(
             }
         }
 
-        let (file_id, file_len, file_name, nfiles) = handle.with_metadata(|m| {
+        let (file_id, file_len, file_name, nfiles, keep_names) = handle.with_metadata(|m| {
             let infos = &m.file_infos;
             let fid = opts.file_index.unwrap_or_else(|| {
                 let is_video = |n: &str| {
@@ -480,16 +547,34 @@ pub fn start_engine_sync(
                     .unwrap_or(0)
             });
             let fi = &infos[fid];
+            let mut keep_names: std::collections::HashSet<String> = infos
+                .iter()
+                .filter_map(|f| {
+                    f.relative_filename
+                        .to_string_lossy()
+                        .split('/')
+                        .next()
+                        .map(|s| s.to_string())
+                })
+                .collect();
+            if let Some(n) = m.info.name() {
+                keep_names.insert(n.to_string());
+            }
+            for f in infos {
+                keep_names.insert(f.relative_filename.to_string_lossy().to_string());
+            }
             (
                 fid,
                 fi.len,
                 fi.relative_filename.to_string_lossy().to_string(),
                 infos.len(),
+                keep_names,
             )
         })?;
         log_line(&format!(
             "metadata ready: {nfiles} files, picked id={file_id} name={file_name} len={file_len}"
         ));
+        evict_old_cache(&cache_dir_owned, &keep_names, file_len);
         if nfiles > 1 {
             let mut only = std::collections::HashSet::new();
             only.insert(file_id);
@@ -899,5 +984,29 @@ mod jni_bridge {
     ) -> jint {
         crate::stop_engine_sync();
         0
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn evict_keeps_current_and_removes_oldest() {
+        let root = std::env::temp_dir().join(format!("spike-cache-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("old")).unwrap();
+        std::fs::create_dir_all(root.join("keepme")).unwrap();
+        std::fs::write(root.join("old/a.bin"), vec![0u8; 3000]).unwrap();
+        std::fs::write(root.join("keepme/b.bin"), vec![0u8; 3000]).unwrap();
+        std::fs::write(root.join("new.bin"), vec![0u8; 1000]).unwrap();
+        assert!(dir_usage(&root) > 0);
+        let keep: HashSet<String> = ["keepme".to_string(), "new.bin".to_string()].into_iter().collect();
+        evict_old_cache(&root, &keep, u64::MAX / 2);
+        assert!(root.join("keepme/b.bin").exists());
+        assert!(root.join("new.bin").exists());
+        assert!(!root.join("old").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
