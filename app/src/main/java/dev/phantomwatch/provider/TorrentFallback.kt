@@ -20,7 +20,8 @@ object TorrentFallback {
         if (!TorrentEngine.firstEnabled(ctx)) return null
         val anime = runCatching { DetailCache.detail(media.kind, media.id)?.language }.getOrNull() == "ja"
         val imdb = runCatching { Tmdb.imdbOf(media.id, media.kind, RemoteConfig.tmdbKey()) }.getOrNull()
-        val cands = MagnetSearch.search(media.title, media.year, media.kind, season, episode, imdb, anime)
+        val query = MagnetSearch.Query(media.title, media.year, media.kind, season, episode, imdb, anime)
+        val cands = MagnetSearch.search(query)
         AppLog.d(
             "torrent candidates ${cands.size} for ${media.title} s=$season e=$episode " +
                 "anime=$anime imdb=$imdb top=${cands.firstOrNull()?.name?.take(60)}",

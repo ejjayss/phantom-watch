@@ -26,23 +26,25 @@ object MagnetSearch {
         "udp://tracker.torrent.eu.org:451/announce",
     )
 
-    suspend fun search(
-        title: String,
-        year: String?,
-        kind: String,
-        season: String,
-        episode: String,
-        imdb: String?,
-        anime: Boolean,
-    ): List<Candidate> = withContext(Dispatchers.IO) {
+    data class Query(
+        val title: String,
+        val year: String?,
+        val kind: String,
+        val season: String,
+        val episode: String,
+        val imdb: String?,
+        val anime: Boolean,
+    )
+
+    suspend fun search(q: Query): List<Candidate> = withContext(Dispatchers.IO) {
         val out = mutableListOf<Candidate>()
-        if (kind == "movie") {
-            runCatching { out += yts(title, year, imdb) }
+        if (q.kind == "movie") {
+            runCatching { out += yts(q.title, q.year, q.imdb) }
                 .onFailure { AppLog.d("torrent yts failed $it") }
         }
-        runCatching { out += nyaa(title, kind, season, episode, anime) }
+        runCatching { out += nyaa(q.title, q.kind, q.season, q.episode, q.anime) }
             .onFailure { AppLog.d("torrent nyaa failed $it") }
-        rank(out, season, episode, kind == "movie")
+        rank(out, q.season, q.episode, q.kind == "movie")
     }
 
     private fun httpGet(url: String): String? {
@@ -67,27 +69,33 @@ object MagnetSearch {
         val url = "https://movies-api.accel.li/api/v2/list_movies.json?query_term=${enc(q)}&limit=5&with_rt_ratings=false"
         val body = httpGet(url) ?: return emptyList()
         val movies = JSONObject(body).optJSONObject("data")?.optJSONArray("movies") ?: return emptyList()
-        val out = mutableListOf<Candidate>()
         val wantYear = year?.toIntOrNull()
+        val out = mutableListOf<Candidate>()
         for (i in 0 until movies.length()) {
             val m = movies.optJSONObject(i) ?: continue
             if (!imdb.isNullOrBlank() && m.optString("imdb_code") != imdb) continue
             if (imdb.isNullOrBlank() && wantYear != null && abs(m.optInt("year") - wantYear) > 1) continue
-            val torrents = m.optJSONArray("torrents") ?: continue
-            for (j in 0 until torrents.length()) {
-                val t = torrents.optJSONObject(j) ?: continue
-                val hash = t.optString("hash")
-                if (hash.isBlank()) continue
-                val quality = t.optString("quality")
-                out += Candidate(
-                    name = "${m.optString("title_long", m.optString("title"))} $quality ${t.optString("type")}".trim(),
-                    input = magnetFor(hash),
-                    sizeBytes = t.optLong("size_bytes"),
-                    seeders = t.optInt("seeds"),
-                    height = heightOf(quality),
-                    source = "yts",
-                )
-            }
+            out += ytsMovie(m)
+        }
+        return out
+    }
+
+    private fun ytsMovie(m: JSONObject): List<Candidate> {
+        val torrents = m.optJSONArray("torrents") ?: return emptyList()
+        val out = mutableListOf<Candidate>()
+        for (j in 0 until torrents.length()) {
+            val t = torrents.optJSONObject(j) ?: continue
+            val hash = t.optString("hash")
+            if (hash.isBlank()) continue
+            val quality = t.optString("quality")
+            out += Candidate(
+                name = "${m.optString("title_long", m.optString("title"))} $quality ${t.optString("type")}".trim(),
+                input = magnetFor(hash),
+                sizeBytes = t.optLong("size_bytes"),
+                seeders = t.optInt("seeds"),
+                height = heightOf(quality),
+                source = "yts",
+            )
         }
         return out
     }
