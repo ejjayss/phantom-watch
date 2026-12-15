@@ -34,8 +34,19 @@ class MagnetSearchTest {
         assertFalse(MagnetSearch.episodeMatches("Show S01E02 1080p", 1, 3))
         assertTrue(MagnetSearch.episodeMatches("[Group] Sousou no Frieren - 01 [1080p]", 1, 1))
         assertFalse(MagnetSearch.episodeMatches("[Group] Sousou no Frieren - 01 [1080p]", 1, 2))
-        assertTrue(MagnetSearch.episodeMatches("Show E12 720p", 2, 12))
+        assertTrue(MagnetSearch.episodeMatches("Show E12 720p", 1, 12))
         assertFalse(MagnetSearch.episodeMatches("[Group] Frieren 2nd Season batch 1080p", 2, 1))
+        // bare numbering must not cross seasons
+        assertFalse(MagnetSearch.episodeMatches("[Group] Show - 05 [1080p]", 2, 5))
+        assertFalse(MagnetSearch.episodeMatches("Show E05 720p", 2, 5))
+        assertTrue(MagnetSearch.episodeMatches("Season 2/Show - 05.mkv", 2, 5))
+        assertFalse(MagnetSearch.episodeMatches("Season 1/Show - 05.mkv", 2, 5))
+        assertTrue(MagnetSearch.episodeMatches("[Group] Show 2nd Season - 05 [1080p]", 2, 5))
+        assertFalse(MagnetSearch.episodeMatches("[Group] Show 2nd Season - 05 [1080p]", 1, 5))
+        assertTrue(MagnetSearch.episodeMatches("Show Season 2 Episode 5 1080p", 2, 5))
+        assertFalse(MagnetSearch.episodeMatches("Show Season 2 Episode 5 1080p", 2, 6))
+        assertTrue(MagnetSearch.episodeMatches("Show Season 2 Ep. 5 1080p", 2, 5))
+        assertTrue(MagnetSearch.episodeMatches("Show Season 2 05 1080p", 2, 5))
     }
 
     @Test
@@ -56,6 +67,73 @@ class MagnetSearchTest {
         assertFalse(MagnetSearch.isSeasonPack("Frieren S01E01 1080p", 1))
         assertFalse(MagnetSearch.isSeasonPack("Frieren S02E01 1080p", 1))
         assertFalse(MagnetSearch.isSeasonPack("Movie 1080p", 1))
+        assertTrue(MagnetSearch.isSeasonPack("Show S01E01-E12 1080p", 1))
+        assertTrue(MagnetSearch.isSeasonPack("Show S01E01 - E12 batch", 1))
+        assertFalse(MagnetSearch.isSeasonPack("Show S01E01-E12 1080p", 2))
+        assertTrue(MagnetSearch.isSeasonPack("[Group] Frieren 2nd Season batch 1080p", 2))
+        assertFalse(MagnetSearch.isSeasonPack("[Group] Frieren 2nd Season batch 1080p", 1))
+        // one episode of season is not pack for whole season
+        assertFalse(MagnetSearch.isSeasonPack("Show Season 2 - 05 1080p", 2))
+        assertFalse(MagnetSearch.isSeasonPack("Show Season 2 E05 1080p", 2))
+        assertFalse(MagnetSearch.isSeasonPack("Show S02E05 1080p", 2))
+        assertFalse(MagnetSearch.isSeasonPack("Show Season 2 Episode 5", 2))
+        assertFalse(MagnetSearch.isSeasonPack("Show Season 2 Ep. 5", 2))
+        assertFalse(MagnetSearch.isSeasonPack("Show Season 2 05", 2))
+        assertTrue(MagnetSearch.isSeasonPack("Show Season 2", 2))
+        assertTrue(MagnetSearch.isSeasonPack("Show Season 2 1080p", 2))
+        // E range must belong to requested season
+        assertFalse(MagnetSearch.isSeasonPack("Show Season 2 E01-E12 1080p", 3))
+        assertTrue(MagnetSearch.isSeasonPack("Show Season 2 E01-E12 1080p", 2))
+        assertFalse(MagnetSearch.isSeasonPack("Show E01-E12 1080p", 2))
+        assertTrue(MagnetSearch.isSeasonPack("Show E01-E12 1080p", 1))
+        // bare numbered range packs
+        assertTrue(MagnetSearch.isSeasonPack("[Judas] Dragon Ball Super 001-131 (Seasons 1-5) [BD 1080p]", 1))
+        assertFalse(MagnetSearch.isSeasonPack("Dragon Ball Super 001-131", 2))
+    }
+
+    @Test
+    fun rankAllowsLargePacks() {
+        val pack = cand(
+            "[Judas] Dragon Ball Super 001-131 (Seasons 1-5) [BD 1080p][HEVC x265 10bit]",
+            size = 40_000_000_000L, seeds = 82,
+        )
+        val exact = cand("[KaiDubs] Dragon Ball Super - 131 END [Dual Audio] [1080p] [x264]", size = 1_600_000_000L, seeds = 3)
+        val ranked = MagnetSearch.rank(listOf(pack, exact), "1", "131", movie = false, title = "Dragon Ball Super")
+        assertEquals(listOf(exact, pack), ranked)
+        val hugeMovie = cand("Movie 1080p", size = 40_000_000_000L, seeds = 99)
+        assertTrue(MagnetSearch.rank(listOf(hugeMovie), "", "", movie = true).isEmpty())
+    }
+
+    @Test
+    fun titleAcceptsPossessives() {
+        assertTrue(MagnetSearch.titleMatches("Grey's Anatomy", "Greys.Anatomy.S01E05.1080p"))
+        assertTrue(MagnetSearch.titleMatches("Grey's Anatomy", "Grey's Anatomy S01E05 1080p"))
+        assertTrue(MagnetSearch.titleMatches("JoJo's Bizarre Adventure", "JoJos Bizarre Adventure S01E01"))
+        assertFalse(MagnetSearch.titleMatches("Grey's Anatomy", "One Piece 1080p"))
+        assertFalse(MagnetSearch.titleMatches("JoJo's Bizarre Adventure", "Bizarre Cooking Show 1080p"))
+    }
+
+    @Test
+    fun titleVerification() {
+        assertTrue(MagnetSearch.titleMatches("Sousou no Frieren", "[Group] Sousou no Frieren - 01 [1080p]"))
+        assertTrue(MagnetSearch.titleMatches("The Witcher", "Witcher.2023.2160p.WEB"))
+        assertFalse(MagnetSearch.titleMatches("Frieren", "One Piece 1080p"))
+        val wrong = cand("One Piece 1080p", seeds = 400)
+        val right = cand("[Group] Frieren - 01 [1080p]", seeds = 10)
+        val ranked = MagnetSearch.rank(listOf(wrong, right), "1", "1", movie = false, title = "Frieren")
+        assertEquals(listOf(right), ranked)
+    }
+
+    @Test
+    fun codecPreferenceAndSmallEpisode() {
+        val h264 = cand("Movie 2024 1080p x264", seeds = 10)
+        val tenBit = cand("Movie 2024 1080p HEVC 10bit", seeds = 400)
+        val ranked = MagnetSearch.rank(listOf(tenBit, h264), "", "", movie = true)
+        assertEquals(listOf(h264, tenBit), ranked)
+        // normal 24 minute episode fits under old 300MB floor
+        val small = cand("[Group] Frieren - 01 [720p]", size = 150_000_000L, seeds = 20)
+        val rankedEp = MagnetSearch.rank(listOf(small), "1", "1", movie = false, title = "Frieren")
+        assertEquals(listOf(small), rankedEp)
     }
 
     @Test
@@ -64,6 +142,16 @@ class MagnetSearchTest {
         val exact = cand("[Group] Frieren - 01 [1080p]", seeds = 10)
         val ranked = MagnetSearch.rank(listOf(pack, exact), "1", "1", movie = false)
         assertEquals(listOf(exact, pack), ranked)
+    }
+
+    @Test
+    fun nyaaQueriesIncludeEpisodeTerms() {
+        assertEquals(
+            listOf("Dragon Ball Super", "Dragon Ball Super 131", "Dragon Ball Super S01E131"),
+            MagnetSearch.nyaaQueries("Dragon Ball Super", "1", "131"),
+        )
+        assertEquals(listOf("Movie"), MagnetSearch.nyaaQueries("Movie", "", ""))
+        assertEquals(listOf("Show", "Show 5"), MagnetSearch.nyaaQueries("Show", "0", "5"))
     }
 
     @Test

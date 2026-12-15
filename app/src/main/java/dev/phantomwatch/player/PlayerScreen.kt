@@ -127,7 +127,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-// 30s lead so instant tap on pill still hits warm cache
+// 30s lead, instant tap on pill still hits warm cache
 private const val PREFETCH_LEAD_MS = 30_000L
 
 @OptIn(UnstableApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
@@ -184,6 +184,11 @@ internal fun PlayerScreen(title: String,
             if (initial != null) it.seed(initial)
         }
     }
+    // installed before resolving early return below, backing out
+    // mid resolve still stops torrent only half started
+    DisposableEffect(controller) {
+        onDispose { controller.onScreenDisposed() }
+    }
     LaunchedEffect(media.id, media.kind, season, episode, controller.retryN) {
         controller.resolve()
     }
@@ -207,6 +212,7 @@ internal fun PlayerScreen(title: String,
             onEpisode = onEpisode,
             onOpenTitle = onOpenTitle,
         )
+        TorrentStageChip(controller.torrentStage, controller.torrentFrac, controller.torrentSpeedBps)
         return
     }
     if (controller.gaveUp) {
@@ -243,7 +249,10 @@ internal fun PlayerScreen(title: String,
     DisposableEffect(exo) {
         Pip.active = true
         Pip.player = exo
-        onDispose { controller.onScreenDisposed() }
+        onDispose {
+            if (Pip.player === exo) Pip.player = null
+            Pip.active = false
+        }
     }
     LaunchedEffect(controller.latestTracks) { controller.syncEmbedTracks() }
     LaunchedEffect(controller.resolved) { controller.attachResolved() }
@@ -350,7 +359,7 @@ internal fun PlayerScreen(title: String,
                     else -> -1
                 }
                 if (zone == -1 || zone == lastZone) return
-                // enable() reports angle at once so acting on it flips fullscreen on open
+                // enable() reports angle at once, acting on it flips fullscreen on open
                 val first = lastZone == -1
                 lastZone = zone
                 if (first) return
@@ -522,7 +531,7 @@ internal fun PlayerScreen(title: String,
     ) {
         val canSubs = LiveSubs.enabled || controller.current.subs.isNotEmpty() || controller.subs.osTrack != null ||
             controller.subs.aiSubUrl != null || controller.embedNames.any { it != "und" }
-        // one texture view source, the seek card sizes it by aspect and the swipe hands it an exact rect
+        // one texture view source, seek card sizes it by aspect and swipe hands it exact rect
         val previewSlot: @Composable (Modifier) -> Unit = { mod ->
             AndroidView(
                 factory = { ctx -> TextureView(ctx).also { previewPlayer?.setVideoTextureView(it) } },
@@ -888,6 +897,9 @@ internal fun PlayerScreen(title: String,
                     }
                 }
             }
+        }
+        if (!Pip.inPip && controller.torrentBuffering) {
+            TorrentStageChip(controller.torrentStage, controller.torrentFrac, controller.torrentSpeedBps)
         }
         if (!Pip.inPip) PlayerFailedOverlay(controller.showFailed, controller.offline, { controller.netResume("tap") }, onBack)
     }

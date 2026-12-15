@@ -13,6 +13,50 @@ object Subtitles {
     fun englishFirst(subs: List<Sub>): List<Sub> =
         subs.sortedBy { if (it.label.contains("english", true)) 0 else 1 }
 
+    private val langTokens = mapOf(
+        "en" to "en", "eng" to "en", "english" to "en",
+        "ja" to "ja", "jpn" to "ja", "japanese" to "ja",
+        "es" to "es", "spa" to "es", "spanish" to "es",
+        "fr" to "fr", "fra" to "fr", "french" to "fr",
+        "de" to "de", "deu" to "de", "ger" to "de", "german" to "de", "deutsch" to "de",
+        "it" to "it", "ita" to "it", "italian" to "it",
+        "pt" to "pt", "por" to "pt", "portuguese" to "pt",
+        "ko" to "ko", "kor" to "ko", "korean" to "ko",
+        "zh" to "zh", "chi" to "zh", "zho" to "zh", "chinese" to "zh",
+        "ru" to "ru", "rus" to "ru", "russian" to "ru",
+        "ar" to "ar", "ara" to "ar", "arabic" to "ar",
+        "th" to "th", "tha" to "th", "thai" to "th",
+        "id" to "id", "ind" to "id", "indonesian" to "id",
+        "hi" to "hi", "hin" to "hi", "hindi" to "hi",
+        "tr" to "tr", "tur" to "tr", "turkish" to "tr",
+        "pl" to "pl", "pol" to "pl", "polish" to "pl",
+        "nl" to "nl", "dut" to "nl", "dutch" to "nl",
+    )
+
+    private val langNames = mapOf(
+        "en" to "English", "ja" to "Japanese", "es" to "Spanish", "fr" to "French",
+        "de" to "German", "it" to "Italian", "pt" to "Portuguese", "ko" to "Korean",
+        "zh" to "Chinese", "ru" to "Russian", "ar" to "Arabic", "th" to "Thai",
+        "id" to "Indonesian", "hi" to "Hindi", "tr" to "Turkish", "pl" to "Polish",
+        "nl" to "Dutch",
+    )
+
+    fun langCodeFor(label: String): String? {
+        val l = label.lowercase()
+        if (l.contains("español")) return "es"
+        if (l.contains("français") || l.contains("francais")) return "fr"
+        // tag trails name (It.2017.en.srt), "it" at head is title
+        val stem = l.replace(Regex("""\.(srt|ass|ssa|vtt|sub)$"""), "")
+        val toks = stem.substringAfterLast('/').split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        (if (toks.size <= 2) toks.takeLast(1) else toks.takeLast(2))
+            .firstNotNullOfOrNull { langTokens[it] }?.let { return it }
+        val slash = stem.lastIndexOf('/')
+        if (slash <= 0) return null
+        return stem.substring(0, slash).split(Regex("[^a-z]+")).firstNotNullOfOrNull { langTokens[it] }
+    }
+
+    fun langNameFor(code: String): String? = langNames[code]
+
     private fun ms(h: String, m: String, s: String, ms: String): Long =
         h.ifEmpty { "0" }.toLong() * 3600000 + m.toLong() * 60000 + s.toLong() * 1000 +
             ms.padEnd(3, '0').take(3).toLong()
@@ -115,8 +159,8 @@ object Subtitles {
         return if (path.endsWith(".srt")) "application/x-subrip" else "text/vtt"
     }
 
-    // providers hand out srt and ass under any extension, player picks a
-    // parser from mime alone so an srt served as text/vtt loads no cues
+    // providers hand out srt and ass under any extension, player picks parser
+    // from mime alone, srt served as text/vtt loads no cues
     fun toVtt(text: String, url: String): String {
         if (text.removePrefix("\uFEFF").trimStart().startsWith("WEBVTT")) return text
         val path = url.substringBefore('?').lowercase()

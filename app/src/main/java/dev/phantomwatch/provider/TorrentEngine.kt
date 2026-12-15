@@ -2,10 +2,16 @@ package dev.phantomwatch.provider
 
 import android.app.Activity
 import android.content.Context
+import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Settings
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.CancellationException
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+
+data class TorrentStatus(val frac: Float?, val downloadBps: Long, val peers: Int, val state: String?)
 
 object TorrentEngine {
     @Volatile private var loaded = false
@@ -13,6 +19,18 @@ object TorrentEngine {
     @Volatile private var tried = false
 
     @Volatile private var appCtx: Context? = null
+
+    // native start/stop serialized here, rust side serializes too
+    // and takes cancel signal from any thread (see nativeCancel)
+    private val lifecycle = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "torrent-jni").apply { isDaemon = true }
+    }
+
+    // stopSeq counts every request, nativeSeq mirrors CANCEL_EPOCH in rust and
+    // only moves with nativeCancel, stops before library load cannot skew it
+    private val stopSeq = AtomicLong(0)
+    private val nativeSeq = AtomicLong(0)
+    private val cancelLock = Any()
 
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
@@ -33,8 +51,10 @@ object TorrentEngine {
         logPath: String,
         peer: String,
         downloadBps: Int,
+        uploadBps: Int,
         season: Int,
         episode: Int,
+        cancelGen: Long,
     ): String
 
     @JvmStatic
@@ -43,68 +63,126 @@ object TorrentEngine {
     @JvmStatic
     external fun nativeStop(): Int
 
+    @JvmStatic
+    external fun nativeCancel(): Int
+
     private fun ensureLoaded(ctx: Context): Boolean {
         if (loaded) return true
-        if (tried) return false
-        tried = true
-        return try {
-            System.loadLibrary("torrent_spike")
-            loaded = true
-            AppLog.d("torrent loadLibrary ok init=${nativeInit(ctx.applicationContext)}")
-            true
-        } catch (e: UnsatisfiedLinkError) {
-            AppLog.d("torrent loadLibrary failed $e")
-            false
+        synchronized(this) {
+            if (loaded) return true
+            if (tried) return false
+            tried = true
+            return try {
+                System.loadLibrary("torrent_spike")
+                val rc = nativeInit(ctx.applicationContext)
+                loaded = true
+                if (rc != 0) {
+                    AppLog.d("torrent nativeInit rc=$rc platform verifier failed, https trackers may fail")
+                } else {
+                    AppLog.d("torrent loadLibrary ok init=$rc")
+                }
+                true
+            } catch (e: UnsatisfiedLinkError) {
+                AppLog.d("torrent loadLibrary failed $e")
+                false
+            }
         }
     }
 
     fun testMagnet(ctx: Context): String? {
-        val intent = (ctx as? Activity)?.intent
-        val fromIntent = intent?.getStringExtra("torrent_magnet")?.takeIf { it.isNotBlank() }
-        if (fromIntent != null) return fromIntent
+        if (BuildConfig.DEBUG) {
+            val intent = (ctx as? Activity)?.intent
+            val fromIntent = intent?.getStringExtra("torrent_magnet")?.takeIf { it.isNotBlank() }
+            // consumed, stale test extra cannot hijack later titles
+            if (fromIntent != null) {
+                intent.removeExtra("torrent_magnet")
+                return fromIntent
+            }
+        }
         return Settings.prefs(ctx).getString("torrent_test_magnet", null)?.takeIf { it.isNotBlank() }
     }
 
-    // temp test posture: torrent first, flip the default once verified
+    // temp test posture: torrent first, flip default once verified
     fun firstEnabled(ctx: Context): Boolean {
-        val intent = (ctx as? Activity)?.intent
-        intent?.getStringExtra("torrent_first")?.let { return it != "0" && !it.equals("false", true) }
+        if (BuildConfig.DEBUG) {
+            val intent = (ctx as? Activity)?.intent
+            intent?.getStringExtra("torrent_first")?.let { v ->
+                intent.removeExtra("torrent_first")
+                return v != "0" && !v.equals("false", true)
+            }
+        }
         return Settings.prefs(ctx).getBoolean("torrent_first", true)
     }
 
     fun testPeer(ctx: Context): String {
-        val intent = (ctx as? Activity)?.intent
-        val fromIntent = intent?.getStringExtra("torrent_peer")?.takeIf { it.isNotBlank() }
-        if (fromIntent != null) return fromIntent
+        if (BuildConfig.DEBUG) {
+            val intent = (ctx as? Activity)?.intent
+            val fromIntent = intent?.getStringExtra("torrent_peer")?.takeIf { it.isNotBlank() }
+            if (fromIntent != null) {
+                intent.removeExtra("torrent_peer")
+                return fromIntent
+            }
+        }
         return Settings.prefs(ctx).getString("torrent_test_peer", "").orEmpty()
     }
 
     fun start(ctx: Context, magnet: String, peer: String, season: Int = 0, episode: Int = 0): String {
+        val entryStop = stopSeq.get()
         require(ensureLoaded(ctx)) { "torrent native lib unavailable" }
         val appCtx = ctx.applicationContext
         val legacy = File(appCtx.filesDir, "torrent-cache")
         if (legacy.exists()) legacy.deleteRecursively()
         val cache = File(appCtx.cacheDir, "torrent-cache").apply { mkdirs() }
         val log = File(appCtx.filesDir, "torrent-spike.log")
-        val url = nativeStart(magnet, cache.absolutePath, log.absolutePath, peer, 0, season, episode)
+        // future.get blocks IO thread until native start unwinds,
+        // stopAsync signals rust cancel token, unwind stays prompt
+        val gen = synchronized(cancelLock) {
+            if (stopSeq.get() != entryStop) throw CancellationException("torrent start cancelled")
+            nativeSeq.get()
+        }
+        val url = lifecycle.submit<String> {
+            nativeStart(magnet, cache.absolutePath, log.absolutePath, peer, 0, 0, season, episode, gen)
+        }.get()
+        if (stopSeq.get() != entryStop) throw CancellationException("torrent start cancelled")
         require(url.startsWith("http")) { url }
         AppLog.d("torrent started $url status=${runCatching { nativeStatus() }.getOrDefault("")}")
         return url
     }
 
-    fun downloadFrac(): Float? {
+    fun status(): TorrentStatus? {
         if (!loaded) return null
-        return runCatching {
-            val s = JSONObject(nativeStatus())
-            val total = s.optLong("total_bytes")
-            if (total <= 0) null else (s.optLong("progress_bytes").toFloat() / total).coerceIn(0f, 1f)
-        }.getOrNull()
+        return runCatching { parseStatus(nativeStatus()) }.getOrNull()
     }
+
+    // healthy stats always carry "error":null, has() must not be test
+    internal fun parseStatus(json: String): TorrentStatus? {
+        val s = JSONObject(json)
+        if (!s.isNull("error")) return null
+        val fileLen = s.optLong("file_len")
+        val have = s.optLong("file_have_bytes", -1)
+        val frac = when {
+            fileLen > 0 && have >= 0 -> (have.toFloat() / fileLen).coerceIn(0f, 1f)
+            s.has("download_frac") -> s.optDouble("download_frac").toFloat().coerceIn(0f, 1f)
+            else -> {
+                val total = s.optLong("total_bytes")
+                if (total <= 0) null else (s.optLong("progress_bytes").toFloat() / total).coerceIn(0f, 1f)
+            }
+        }
+        return TorrentStatus(
+            frac = frac,
+            downloadBps = s.optLong("download_speed_bps"),
+            peers = s.optInt("peers"),
+            state = s.optString("state").ifBlank { null },
+        )
+    }
+
+    fun downloadFrac(): Float? = status()?.frac
 
     fun subs(baseUrl: String): List<Pair<String, String>> {
         if (!loaded) return emptyList()
         return runCatching {
             val arr = JSONObject(nativeStatus()).optJSONArray("subs") ?: return emptyList()
+            // baseUrl carries /s/<token> prefix, substringBefore keeps it
             val base = baseUrl.substringBefore("/stream")
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -117,7 +195,17 @@ object TorrentEngine {
     }
 
     fun stopAsync() {
-        if (!loaded) return
-        Thread { runCatching { nativeStop() } }.start()
+        var signal = false
+        synchronized(cancelLock) {
+            stopSeq.incrementAndGet()
+            if (loaded) {
+                // signal first, synchronously: start blocked in native code on
+                // lifecycle thread unwinds on token, queued stop then cleans up
+                runCatching { nativeCancel() }
+                nativeSeq.incrementAndGet()
+                signal = true
+            }
+        }
+        if (signal) lifecycle.execute { runCatching { nativeStop() } }
     }
 }

@@ -8,7 +8,7 @@ actions: "Post a comment listing the gate files touched and do not push fixes to
 
 # Human gates
 
-These files define how quality is enforced, so a fix that edits them is never a routine CI fix:
+these files are how quality gets enforced here, so editing them is never a routine CI fix:
 
 - checks/
 - .github/workflows/
@@ -16,4 +16,4 @@ These files define how quality is enforced, so a fix that edits them is never a 
 - config/
 - build.gradle.kts files and gradle/libs.versions.toml
 
-When a PR touches them, list them in a comment for the owner. Suggest changes in comments if needed, but do not commit changes to them, and never weaken a threshold, baseline, cap, or check to reach green.
+PR touches one of them: list touched files in a comment. suggest changes in comment if you have to, but do not commit anything to them. never weaken a threshold, baseline, cap, or check just to get green.

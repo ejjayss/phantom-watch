@@ -44,7 +44,7 @@ object MagnetSearch {
         }
         runCatching { out += nyaa(q.title, q.kind, q.season, q.episode, q.anime) }
             .onFailure { AppLog.d("torrent nyaa failed $it") }
-        rank(out, q.season, q.episode, q.kind == "movie")
+        rank(out, q.season, q.episode, q.kind == "movie", q.title)
     }
 
     private fun httpGet(url: String): String? {
@@ -100,23 +100,35 @@ object MagnetSearch {
         return out
     }
 
+    // title only first page is all popular early episodes, late episodes need their own terms
+    internal fun nyaaQueries(title: String, season: String, episode: String): List<String> {
+        val s = season.toIntOrNull() ?: 0
+        val e = episode.toIntOrNull() ?: 0
+        val out = mutableListOf(title)
+        if (e > 0) out += "$title $e"
+        if (s > 0 && e > 0) out += "$title ${"S%02dE%02d".format(s, e)}"
+        return out.distinct()
+    }
+
     private fun nyaa(title: String, kind: String, season: String, episode: String, anime: Boolean): List<Candidate> {
         if (kind == "movie" && !anime) return emptyList()
         val cat = if (anime) "1_2" else "0_0"
-        val url = "https://nyaa.si/?page=rss&q=${enc(title)}&f=0&c=$cat&s=seeders&o=desc"
-        val body = httpGet(url) ?: return emptyList()
         val out = mutableListOf<Candidate>()
-        for (item in Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL).findAll(body)) {
-            val xml = item.groupValues[1]
-            val hash = tag(xml, "nyaa:infoHash")?.takeIf { it.length == 40 } ?: continue
-            out += Candidate(
-                name = unescapeXml(tag(xml, "title").orEmpty()),
-                input = magnetFor(hash),
-                sizeBytes = sizeBytesOf(tag(xml, "nyaa:size").orEmpty()),
-                seeders = tag(xml, "nyaa:seeders")?.toIntOrNull() ?: 0,
-                height = heightOf(tag(xml, "title").orEmpty()),
-                source = "nyaa",
-            )
+        for (term in nyaaQueries(title, season, episode)) {
+            val url = "https://nyaa.si/?page=rss&q=${enc(term)}&f=0&c=$cat&s=seeders&o=desc"
+            val body = httpGet(url) ?: continue
+            for (item in Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL).findAll(body)) {
+                val xml = item.groupValues[1]
+                val hash = tag(xml, "nyaa:infoHash")?.takeIf { it.length == 40 } ?: continue
+                out += Candidate(
+                    name = unescapeXml(tag(xml, "title").orEmpty()),
+                    input = magnetFor(hash),
+                    sizeBytes = sizeBytesOf(tag(xml, "nyaa:size").orEmpty()),
+                    seeders = tag(xml, "nyaa:seeders")?.toIntOrNull() ?: 0,
+                    height = heightOf(tag(xml, "title").orEmpty()),
+                    source = "nyaa",
+                )
+            }
         }
         return out
     }
@@ -167,34 +179,141 @@ object MagnetSearch {
         Regex("""(?i)\bS(\d{1,2})E(\d{1,4})\b""").find(name)?.let { m ->
             return m.groupValues[1].toIntOrNull() == season && m.groupValues[2].toIntOrNull() == episode
         }
-        val dash = Regex("""-\s0*(\d{1,4})(?=[\s\[\(]|$)""").findAll(name)
+        // bare numbering only counts for season 1 or where season marker
+        // agrees, S2 `- 05` never satisfies S1 request
+        val marker = seasonMarker(name)
+        val allowed = if (marker != null) marker == season else season == 1
+        if (!allowed) return false
+        val dash = Regex("""-\s0*(\d{1,4})(?=[\s\[\(.]|$)""").findAll(name)
         if (dash.any { it.groupValues[1].toIntOrNull() == episode }) return true
         val eTok = Regex("""(?i)\bE0*(\d{1,4})\b""").findAll(name)
         if (eTok.any { it.groupValues[1].toIntOrNull() == episode }) return true
-        val epTok = Regex("""(?i)\bEP\s*0*(\d{1,4})\b""").findAll(name)
-        return epTok.any { it.groupValues[1].toIntOrNull() == episode }
+        val epTok = Regex("""(?i)\b(?:episode|ep)\.?\s*0*(\d{1,4})\b""").findAll(name)
+        if (epTok.any { it.groupValues[1].toIntOrNull() == episode }) return true
+        val seasonBare = Regex("""(?i)\b(?:season\s*:?\s*\d{1,2}|s0*\d{1,2})[\s._-]+0*(\d{1,4})\b""").findAll(name)
+        return seasonBare.any { it.groupValues[1].toIntOrNull() == episode }
+    }
+
+    internal fun seasonMarker(name: String): Int? {
+        Regex("""(?i)\bseason\s*:?\s*(\d{1,2})\b""").find(name)?.let { m ->
+            m.groupValues[1].toIntOrNull()?.takeIf { it in 1..99 }?.let { return it }
+        }
+        val ord = mapOf(
+            "first" to 1, "second" to 2, "third" to 3, "fourth" to 4, "fifth" to 5,
+            "sixth" to 6, "seventh" to 7, "eighth" to 8, "ninth" to 9, "tenth" to 10,
+            "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5,
+            "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
+        )
+        Regex("""(?i)\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+season\b""")
+            .find(name)?.let { m -> ord[m.groupValues[1].lowercase()]?.let { return it } }
+        Regex("""(?i)\bseason\s+(one|two|three|four|five|six|seven|eight|nine|ten)\b""")
+            .find(name)?.let { m -> ord[m.groupValues[1].lowercase()]?.let { return it } }
+        Regex("""(?i)\b(\d{1,2})(?:st|nd|rd|th)\s+season\b""").find(name)?.let { m ->
+            m.groupValues[1].toIntOrNull()?.takeIf { it in 1..99 }?.let { return it }
+        }
+        // pack style S02 with no episode attached
+        Regex("""(?i)(?<![a-z0-9])s0*(\d{1,2})(?![e\d])""").find(name)?.let { m ->
+            m.groupValues[1].toIntOrNull()?.takeIf { it in 1..99 }?.let { return it }
+        }
+        return null
+    }
+
+    private fun hasEpisodeRange(name: String, season: Int): Boolean {
+        val range = Regex("""(?i)s0*(\d{1,2})e(\d{1,4})\s*-\s*e?(\d{1,4})\b""").find(name)
+        if (range != null && range.groupValues[1].toIntOrNull() == season &&
+            (range.groupValues[3].toIntOrNull() ?: 0) > (range.groupValues[2].toIntOrNull() ?: 0)
+        ) {
+            return true
+        }
+        // E range without season only counts for season 1, same as bare numbering
+        val marker = seasonMarker(name)
+        val allowed = if (marker != null) marker == season else season == 1
+        if (!allowed) return false
+        if (Regex("""(?i)\be(\d{1,4})\s*-\s*e(\d{1,4})\b""").find(name)?.let { m ->
+                (m.groupValues[2].toIntOrNull() ?: 0) > (m.groupValues[1].toIntOrNull() ?: 0)
+            } == true) {
+            return true
+        }
+        // bare pack range, e.g. `001-131`, `Season 2 - 05` is one episode, not range
+        for (m in Regex("""(?<![0-9])0*(\d{1,3})\s*-\s*0*(\d{1,3})(?![0-9])""").findAll(name)) {
+            val before = name.substring(0, m.range.first).trimEnd().lowercase()
+            if (before.endsWith("season") || before.endsWith(" s")) continue
+            val a = m.groupValues[1].toIntOrNull() ?: 0
+            val b = m.groupValues[2].toIntOrNull() ?: 0
+            if (a in 1..999 && b in 1..999 && b > a) return true
+        }
+        return false
+    }
+
+    private fun claimsEpisode(name: String): Boolean {
+        if (Regex("""(?i)\bS\d{1,2}E\d{1,4}\b""").containsMatchIn(name)) return true
+        if (Regex("""(?i)\b(?:episode|ep|e)\.?\s*0*\d{1,4}\b""").containsMatchIn(name)) return true
+        if (Regex("""-\s*0*(\d{1,4})(?=[\s\[\(.]|$)""").containsMatchIn(name)) return true
+        val m = Regex("""(?i)\b(?:season\s*:?\s*\d{1,2}|s0*\d{1,2})[\s._-]+0*(\d{1,4})\b""").find(name)
+            ?: return false
+        val n = m.groupValues[1].toIntOrNull() ?: return false
+        return n in 1..999 && n !in 1900..2099
     }
 
     fun isSeasonPack(name: String, season: Int): Boolean {
         if (season <= 0) return false
         val l = name.lowercase()
-        val ord = when (season) {
-            1 -> "1st"
-            2 -> "2nd"
-            3 -> "3rd"
-            else -> "${season}th"
+        if (hasEpisodeRange(name, season)) return true
+        val marker = seasonMarker(name)
+        if (Regex("""\bbatch\b""").containsMatchIn(l) && (marker == null || marker == season)) {
+            return true
         }
-        return Regex("""s0*$season(?![\de\d])""").containsMatchIn(l) ||
-            l.contains("season $season") ||
-            l.contains("season 0$season") ||
-            l.contains("$ord season")
+        if (marker != season) return false
+        if (Regex("""(?i)\b(?:complete|pack|collection)\b""").containsMatchIn(l)) return true
+        // bare season marker is pack only while name claims no episode:
+        // `Show Season 2 - 05` is one episode, not pack for all of season 2
+        return !claimsEpisode(name)
     }
 
-    fun rank(cands: List<Candidate>, season: String, episode: String, movie: Boolean): List<Candidate> {
+    // apostrophes dropped, not treated as split: "Grey's" must match "Greys"
+    internal fun normalizeTokens(s: String): List<String> =
+        s.lowercase().replace("'", "").replace("\u2019", "")
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length > 1 && it != "the" && it != "an" }
+
+    // search results sorted by seeders, popular unrelated show can
+    // outrank request, require most of requested title to be present
+    internal fun titleMatches(requested: String, candidateName: String): Boolean {
+        val want = normalizeTokens(requested)
+        if (want.isEmpty()) return true
+        val have = normalizeTokens(candidateName).toSet()
+        val hit = want.count { it in have }
+        return hit * 5 >= want.size * 3
+    }
+
+    // broadly playable first: h264 8 bit, then unknown, then hevc/av1, 10 bit last
+    internal fun codecRank(name: String): Int {
+        val l = name.lowercase()
+        return when {
+            "10bit" in l || "10-bit" in l || "hi10" in l -> 0
+            "x264" in l || "h264" in l || "h.264" in l || "avc" in l -> 3
+            "x265" in l || "h265" in l || "h.265" in l || "hevc" in l -> 1
+            "av1" in l -> 1
+            else -> 2
+        }
+    }
+
+    fun rank(
+        cands: List<Candidate>,
+        season: String,
+        episode: String,
+        movie: Boolean,
+        title: String = "",
+    ): List<Candidate> {
         val s = season.toIntOrNull() ?: 0
         val e = episode.toIntOrNull() ?: 0
         return cands
-            .filter { it.seeders >= 3 && it.sizeBytes in 300_000_000L..30_000_000_000L }
+            // pack totals are not downloaded size: only picked episode streams
+            .filter { c ->
+                c.seeders >= 3 && c.sizeBytes >= 50_000_000L &&
+                    (c.sizeBytes <= 30_000_000_000L || (!movie && isSeasonPack(c.name, s)))
+            }
+            .filter { title.isBlank() || titleMatches(title, it.name) }
             .filter { movie || episodeMatches(it.name, s, e) || isSeasonPack(it.name, s) }
             .distinctBy { it.input }
             .sortedWith(
@@ -212,6 +331,6 @@ object MagnetSearch {
             480 -> 0
             else -> -10
         }
-        return h * 1000 + minOf(c.seeders, 500) / 10 * 10
+        return h * 1000 + codecRank(c.name) * 250 + minOf(c.seeders, 500) / 10 * 10
     }
 }

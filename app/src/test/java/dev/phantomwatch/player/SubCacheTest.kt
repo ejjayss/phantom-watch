@@ -13,7 +13,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 
-// player parses the cache file so these assert on bytes on disk
+// player parses cache file, these assert on bytes on disk
 class SubCacheTest {
     private lateinit var server: MockWebServer
     private lateinit var dir: File
@@ -58,6 +58,12 @@ class SubCacheTest {
         val f = SubCache.store(dir, url("/old.srt"), emptyMap())!!
         assertTrue(f.readText().startsWith("WEBVTT"))
         assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun loopbackSubsGetLongerDeadline() {
+        assertEquals(30L, SubCache.deadlineSeconds("http://127.0.0.1:1234/s/t/subs/0.srt"))
+        assertEquals(3L, SubCache.deadlineSeconds("https://cdn.example.com/en.srt"))
     }
 
     @Test

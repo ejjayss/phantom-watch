@@ -19,12 +19,14 @@ librqbit-core = { path = "vendor/librqbit-core" }
 
 [dependencies]
 # HTTPS trackers via reqwest rustls-no-provider + ring provider installed
-# at startup (avoids librqbit rust-tls feature, which pulls aws-lc-sys C build).
+# at startup (avoids librqbit rust-tls feature, pulls aws-lc-sys C build)
 librqbit = { version = "=9.1.0", default-features = false, features = [] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "json", "socks", "stream"] }
 rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 librqbit-core = { version = "=9.1.0", default-features = false, features = ["sha1-crypto-hash"] }
 tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal", "fs"] }
+# pinned to version already resolved for librqbit in Cargo.lock
+tokio-util = { version = "=0.7.20", default-features = false, features = ["rt"] }
 anyhow = "=1.0.105"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"

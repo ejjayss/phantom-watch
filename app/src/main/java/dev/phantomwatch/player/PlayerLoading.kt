@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,9 +30,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
 import dev.phantomwatch.data.Title
+import dev.phantomwatch.provider.TorrentEngine
+import dev.phantomwatch.provider.TorrentStage
+import dev.phantomwatch.provider.TorrentStatus
 import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.WorkSans
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
 @Composable
 internal fun PlayerFailedOverlay(show: Boolean, offline: Boolean, onRetry: () -> Unit, onBack: () -> Unit) {
@@ -83,7 +91,7 @@ internal fun PlayerResolving(
 ) {
     BackHandler(onBack = onBack)
     val cfg = LocalConfiguration.current
-    // same shell the player uses once the stream lands, so resolving never flips the layout
+    // same shell player uses once stream lands, resolving never flips layout
     val tablet = cfg.screenWidthDp >= 840
     val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val stageH = (minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() * 9 / 16).dp
@@ -131,5 +139,55 @@ internal fun PlayerResolving(
                 icon = painterResource(R.drawable.ic_no_stream),
             )
         }
+    }
+}
+
+private fun speedText(bps: Long): String = when {
+    bps >= 1_000_000 -> String.format(Locale.US, "%.1f MB/s", bps / 1_000_000f)
+    bps >= 1_000 -> String.format(Locale.US, "%d KB/s", bps / 1_000)
+    else -> "$bps B/s"
+}
+
+@Composable
+private fun torrentStageText(stage: TorrentStage, pct: Float?, bps: Long): String = when (stage) {
+    TorrentStage.SEARCHING -> stringResource(R.string.player_torrent_searching)
+    TorrentStage.METADATA -> stringResource(R.string.player_torrent_metadata)
+    TorrentStage.PROBING -> if (pct != null && pct > 0f) {
+        stringResource(R.string.player_torrent_downloading_pct, (pct * 100).toInt())
+    } else {
+        stringResource(R.string.player_torrent_probing)
+    }
+    TorrentStage.DOWNLOADING -> when {
+        pct == null -> stringResource(R.string.player_torrent_downloading)
+        bps > 0 -> stringResource(R.string.player_torrent_downloading_speed, (pct * 100).toInt(), speedText(bps))
+        else -> stringResource(R.string.player_torrent_downloading_pct, (pct * 100).toInt())
+    }
+}
+
+@Composable
+internal fun TorrentStageChip(stage: TorrentStage?, frac: Float?, speedBps: Long = 0) {
+    if (stage == null) return
+    var live by remember { mutableStateOf<TorrentStatus?>(null) }
+    // jni status takes engine lock, never runs on compose thread
+    LaunchedEffect(stage) {
+        if (stage != TorrentStage.SEARCHING) {
+            while (true) {
+                withContext(Dispatchers.Default) { TorrentEngine.status() }?.let { live = it }
+                delay(700)
+            }
+        }
+    }
+    val text = torrentStageText(stage, frac ?: live?.frac, speedBps.takeIf { it > 0 } ?: live?.downloadBps ?: 0)
+    Box(
+        Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 96.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Text(
+            text,
+            color = Color.White,
+            modifier = Modifier
+                .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        )
     }
 }

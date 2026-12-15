@@ -1,1 +1,3 @@
-Never auto-apply code review findings in this repository. Review findings are suggestions only; apply a fix only when the owner explicitly asks in a PR comment. CI failure fixes are not limited by these criteria.
+code review findings are suggestions only. do not apply them on your own.
+apply a fix only on a clear ask for one in a PR comment. fixes for
+failing CI are not covered by this.

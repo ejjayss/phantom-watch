@@ -81,6 +81,12 @@
 <string name="rail_family">Family</string>
 <string name="player_no_streams">No direct streams found</string>
 <string name="player_resolve_failed">resolve failed</string>
+<string name="player_torrent_searching">Searching torrents</string>
+<string name="player_torrent_metadata">Fetching torrent metadata</string>
+<string name="player_torrent_probing">Checking torrent stream</string>
+<string name="player_torrent_downloading">Downloading from peers</string>
+<string name="player_torrent_downloading_pct">Downloading from peers · %1$d%%</string>
+<string name="player_torrent_downloading_speed">Downloading from peers · %1$d%% · %2$s</string>
 <string name="history_empty_title">Nothing watched yet.</string>
 <string name="history_empty_body">Start an episode and it shows up here</string>
 <string name="history_removed">Removed %1$s</string>

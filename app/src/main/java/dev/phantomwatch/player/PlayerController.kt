@@ -16,7 +16,6 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import androidx.media3.common.text.Cue
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.RemoteConfig
@@ -40,7 +39,8 @@ import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
 import dev.phantomwatch.provider.TorrentEngine
 import dev.phantomwatch.provider.TorrentFallback
-import dev.phantomwatch.subs.MkvSubs
+import dev.phantomwatch.provider.TorrentSession
+import dev.phantomwatch.provider.TorrentStage
 import dev.phantomwatch.subs.Subtitles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -74,9 +74,9 @@ internal class PlayerController(
     var exoOrNull: ExoPlayer? = null
         internal set
     var resolved by mutableStateOf<Stream?>(null)
-        private set
+        internal set
 
-    // all resolved qualities, kept for phantom download handoff so picker can offer every format not just playing one
+    // all resolved qualities, kept for phantom download handoff, picker can offer every format not just playing one
     var resolvedFormats by mutableStateOf<List<dev.phantomwatch.provider.VideoFormat>>(emptyList())
         private set
 
@@ -98,19 +98,19 @@ internal class PlayerController(
         internal set
 
     var embedNames by mutableStateOf<List<String>>(emptyList())
-        private set
+        internal set
 
     var embedIdx by mutableStateOf(-1)
-        private set
+        internal set
 
     var embedGroup: TrackGroup? by mutableStateOf(null)
-        private set
+        internal set
 
     var forcedNames by mutableStateOf<List<String>?>(null)
-        private set
+        internal set
 
     var langDone by mutableStateOf(false)
-        private set
+        internal set
     var netErr by mutableStateOf(false)
         internal set
 
@@ -128,6 +128,21 @@ internal class PlayerController(
         private set
     var bufferedMs by mutableStateOf(0L)
         private set
+
+    var torrentStage by mutableStateOf<TorrentStage?>(null)
+        private set
+
+    var torrentFrac by mutableStateOf<Float?>(null)
+        private set
+
+    var torrentSpeedBps by mutableStateOf(0L)
+        private set
+
+    var torrentPeers by mutableStateOf(0)
+        private set
+
+    val torrentBuffering: Boolean
+        get() = torrentStage == TorrentStage.DOWNLOADING && stalled && (torrentFrac ?: 0f) < 1f
 
     var videoW by mutableStateOf(0)
         private set
@@ -213,9 +228,20 @@ internal class PlayerController(
     var onBack: () -> Unit = {}
         internal set
 
+    // magnets that failed this session, retry skips them instead of
+    // picking same dead torrent
+    private val failedTorrentInputs = mutableSetOf<String>()
+
+    private fun stopTorrentUnless(url: String) {
+        if (url.startsWith("http://127.0.0.1:")) return
+        TorrentEngine.stopAsync()
+        torrentStage = null
+    }
+
     private fun giveUp() {
         if (gaveUp) return
         gaveUp = true
+        TorrentEngine.stopAsync()
         DeadReleases.urls.add(current.url)
     }
 
@@ -262,6 +288,8 @@ internal class PlayerController(
 
     fun retry() {
         resolveErr = null
+        torrentStage = null
+        torrentFrac = null
         if (gaveUp) {
             gaveUp = false
             forceResolve = true
@@ -277,8 +305,14 @@ internal class PlayerController(
         forceResolve = false
         try {
             val bundle = withContext(Dispatchers.IO) {
-                // torrent-first wiring test (flip in TorrentEngine.firstEnabled)
-                TorrentFallback.bundle(context, media, season, episode)?.let { return@withContext it }
+                // torrent first wiring test, flip in TorrentEngine.firstEnabled
+                TorrentFallback.bundle(
+                    context, media, season, episode,
+                    TorrentSession(
+                        onStage = { torrentStage = it },
+                        failedInputs = failedTorrentInputs,
+                    ),
+                )?.let { return@withContext it }
                 Resolve.streams(media, season, episode, fresh = retryN > 0)
             }
             // resolve ranks banned host last never drops it, filtering it out is
@@ -287,8 +321,16 @@ internal class PlayerController(
             resolvedFormats = liveFormats
             AppLog.d("direct ${liveFormats.size} formats subs=${bundle.subs.size}")
             if (liveFormats.isEmpty()) {
+                TorrentEngine.stopAsync()
+                torrentStage = null
                 resolveErr = context.getString(if (JsProviders.engineDown) R.string.player_engine_down else R.string.player_no_streams)
                 return
+            }
+            torrentStage = if (liveFormats.first().url.startsWith("http://127.0.0.1:")) {
+                TorrentStage.DOWNLOADING
+            } else {
+                TorrentEngine.stopAsync()
+                null
             }
             val best = liveFormats.first()
             val streamSubs = Providers.subsFor(best, bundle.subs).cached(context, best.url, best.headers, best.referer)
@@ -306,8 +348,11 @@ internal class PlayerController(
             resolved = Providers.restore(base.copy(dubs = dubs), DubPref.get(context, media.kind, media.id))
             live = resolved
         } catch (e: CancellationException) {
+            TorrentEngine.stopAsync()
             throw e
         } catch (e: Exception) {
+            TorrentEngine.stopAsync()
+            torrentStage = null
             resolveErr = e.message ?: context.getString(R.string.player_resolve_failed)
         }
     }
@@ -319,6 +364,8 @@ internal class PlayerController(
         pos: Long = exoOrNull?.currentPosition ?: 0L,
         autoplay: Boolean = true,
     ) {
+        // attaching anything but loopback torrent stream ends engine
+        stopTorrentUnless(src.url)
         val exo = exoOrNull ?: return
         speed = exo.playbackParameters.speed
         runCatching {
@@ -364,93 +411,6 @@ internal class PlayerController(
         attach(pos)
     }
 
-    fun syncEmbedTracks() {
-        val exo = exoOrNull ?: return
-        val t = latestTracks ?: return
-        val texts = t.groups.filter { it.type == C.TRACK_TYPE_TEXT }
-        val flat = texts.flatMap { grp ->
-            val mg = grp.mediaTrackGroup
-            (0 until mg.length).map { i -> Triple(mg, i, trackName(mg.getFormat(i))) }
-        }
-        if (flat.isEmpty()) { embedNames = emptyList()
-            embedGroup = null
-            return }
-        val names = flat.map { it.third }
-        var wi = rankEmbed(names)
-        if (subs.osTrack != null) {
-            val nonOs = names.indexOfFirst { it != subs.osTrack }
-            if (nonOs >= 0) wi = nonOs
-        }
-        if (wi < 0 && names.size == 1 && names[0] != "und") wi = 0
-        val dg = if (wi >= 0) flat[wi].first else flat.first().first
-        val dnames = (0 until dg.length).map { i -> trackName(dg.getFormat(i)) }
-        embedGroup = dg
-        if (dnames != embedNames) embedNames = dnames
-        forceEmbedPick(exo, flat, wi, names, texts.any { it.isSelected })
-    }
-
-    // media3 drops override when group rebuilds so reapply till track sticks
-    private fun forceEmbedPick(
-        exo: ExoPlayer,
-        flat: List<Triple<TrackGroup, Int, String>>,
-        wi: Int,
-        names: List<String>,
-        anySel: Boolean,
-    ) {
-        if (!resolved?.subs.isNullOrEmpty() || anySel || subs.subsOff) return
-        if (names != forcedNames) {
-            forcedNames = names
-            AppLog.d("embed force pick $wi from $names")
-        }
-        if (wi < 0) return
-        val (g, idx) = flat[wi]
-        val sel = exo.trackSelector as? DefaultTrackSelector ?: return
-        embedIdx = idx
-        sel.parameters = sel.buildUponParameters()
-            .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g, listOf(idx)))
-            .build()
-        val supported = latestTracks?.groups?.filter { it.type == C.TRACK_TYPE_TEXT }
-            ?.associate { it.mediaTrackGroup to it.isSupported }
-        AppLog.d("subs source=stream ${names.getOrNull(wi)} sup=${supported?.get(g)}")
-    }
-
-    suspend fun detectEmbedLang() {
-        val exo = exoOrNull ?: return
-        val base = resolved ?: return
-        if (langDone || base.subs.isNotEmpty() || embedNames.isEmpty()) return
-        langDone = true
-        val path = embedPath(base.url) ?: return
-        val tracks = withContext(Dispatchers.IO) { MkvSubs.extract(path) }
-        if (tracks.isEmpty()) return
-        val langs = tracks.map { t -> detectLang(t.cues) ?: "und" }
-        AppLog.d("embed lang $langs")
-        embedNames = embedNames.mapIndexed { i, n -> "$n:${langs.getOrNull(i) ?: "und"}" }
-        val fullest = fullestEnglish(tracks, langs)
-        if (fullest >= 0 && pickEmbedOverride(exo, embedGroup, fullest, "auto", embedNames)) embedIdx = fullest
-    }
-
-    private fun embedPath(url: String): String? {
-        if (!url.startsWith("file")) return null
-        val path = try {
-            Uri.parse(url).path
-        } catch (_: Exception) {
-            null
-        }
-        return path?.takeIf { it.startsWith("/") }
-    }
-
-    private fun fullestEnglish(tracks: List<MkvSubs.Track>, langs: List<String>): Int {
-        var fullest = -1
-        var fullestCues = -1
-        tracks.forEachIndexed { i, t ->
-            if (langs.getOrNull(i) == "en" && t.cues.size > fullestCues) {
-                fullestCues = t.cues.size
-                fullest = i
-            }
-        }
-        return fullest
-    }
-
     suspend fun setLiveSkipFill(durationMs: Long, skipOn: Boolean) {
         val filled = SkipTimes.fill(current, media.id, season, episode, durationMs, skipOn)
         // fill runs once per url, mid session toggle leaves old range behind
@@ -463,11 +423,12 @@ internal class PlayerController(
     suspend fun poll() {
         val exo = exoOrNull ?: return
         lastSaveAt = SystemClock.elapsedRealtime()
+        var tick = 0
         while (true) {
             positionMs = exo.currentPosition
             durationMs = exo.duration.coerceAtLeast(0)
             bufferedMs = exo.bufferedPosition
-            if (resolved?.url?.startsWith("http://127.0.0.1:") == true) TorrentEngine.downloadFrac()?.let { bufferedMs = (durationMs * it).toLong() }
+            if (tick++ % 4 == 0) torrentStats()
             videoW = exo.videoSize.width
             videoH = exo.videoSize.height
             playing = exo.isPlaying
@@ -478,6 +439,20 @@ internal class PlayerController(
                 saveProgress(positionMs, durationMs)
             }
             delay(250)
+        }
+    }
+
+    // status takes engine lock in jni, stays off ui thread
+    private suspend fun torrentStats() {
+        if (resolved?.url?.startsWith("http://127.0.0.1:") == true) {
+            val st = withContext(Dispatchers.IO) { TorrentEngine.status() }
+            torrentFrac = st?.frac
+            torrentSpeedBps = st?.downloadBps ?: 0
+            torrentPeers = st?.peers ?: 0
+        } else {
+            torrentFrac = null
+            torrentSpeedBps = 0
+            torrentPeers = 0
         }
     }
 
@@ -495,9 +470,9 @@ internal class PlayerController(
         TorrentEngine.stopAsync()
         val exo = exoOrNull ?: return
         LanShare.stop()
-        val mine = exo.currentMediaItem?.localConfiguration?.uri?.toString() == current.url
-        if (mine) { Pip.active = false
-            if (Pip.player === exo) Pip.player = null }
+        // disposed while still resolving: current would throw, stop above already ran
+        val curUrl = (live ?: resolved)?.url
+        val mine = curUrl != null && exo.currentMediaItem?.localConfiguration?.uri?.toString() == curUrl
         if (mine && (stats.startup > 0 || stats.err.isNotEmpty())) {
             Telemetry.send(
                 JSONObject()
@@ -710,9 +685,8 @@ internal class PlayerController(
         val exo = exoOrNull ?: return
         val d = exo.duration
         if (d > 0) exo.seekTo((f * d).toLong())
-        // a bar seek happens with the chrome up and only restarts its timer. a swipe seek
-        // happens with the chrome down and the finger still on the picture, waking the whole
-        // player over the frame the user just picked is the one thing that ruins it
+        // bar seek happens with chrome up, only restarts timer, swipe seek happens with chrome down
+        // and finger still on picture, waking player over frame user just picked ruins it
         if (controls) poke()
     }
 
@@ -879,8 +853,8 @@ internal class PlayerController(
                     0
                 }
                 val span = (max - min).coerceAtLeast(1)
-                // the stream only moves in whole steps, so drag a float and round it for the stream
-                // while the readout follows the float, otherwise the bar and percent jump several at a time
+                // stream only moves in whole steps, drag float and round it for stream
+                // while readout follows float, otherwise bar and percent jump several at once
                 if (volFrac < 0f) {
                     volFrac = ((audio.getStreamVolume(AudioManager.STREAM_MUSIC) - min).toFloat() / span)
                         .coerceIn(0f, 1f)

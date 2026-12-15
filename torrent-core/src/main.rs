@@ -21,7 +21,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 || args.contains(&"--help".to_string()) {
         eprintln!(
-            "usage:\n  spike-host stream <magnet|.torrent> --cache DIR [--file-index N] [--bt-port N] [--peer ip:port] [--no-dht] [--overwrite]\n  spike-host seed <file> --cache DIR --out-torrent FILE --bt-port N\n  spike-host status (reads? no - status is via http /status while running)\nEnv: SPIKE_PORT_HTTP ignored (ephemeral), RUST_LOG unused"
+            "usage:\n  spike-host stream <magnet|.torrent> --cache DIR [--file-index N] [--bt-port N] [--peer ip:port] [--no-dht] [--overwrite]\n    (stream mode stops cleanly on a \"stop\" line on stdin)\n  spike-host seed <file> --cache DIR --out-torrent FILE --bt-port N\n  spike-host status (reads? no - status is via http /status while running)\nEnv: SPIKE_PORT_HTTP ignored (ephemeral), RUST_LOG unused"
         );
         // still allow: first positional is mode
     }
@@ -48,7 +48,6 @@ fn main() {
             println!("SEED_BT_PORT {port}");
             println!("TORRENT {out_torrent}");
             println!("READY seed serving, ctrl-c to stop");
-            // wait forever
             loop {
                 std::thread::sleep(std::time::Duration::from_secs(3600));
             }
@@ -62,14 +61,31 @@ fn main() {
                 disable_dht: has("--no-dht"),
                 overwrite: has("--overwrite"),
                 download_bps: arg("--download-bps").and_then(|v| v.parse().ok()),
+                upload_bps: arg("--upload-bps").and_then(|v| v.parse().ok()),
                 season: arg("--season").and_then(|v| v.parse().ok()).unwrap_or(0),
                 episode: arg("--episode").and_then(|v| v.parse().ok()).unwrap_or(0),
+                token: arg("--token").unwrap_or_default(),
+                ..Default::default()
             };
             match start_engine_sync(&input, &PathBuf::from(&cache), log_path, opts) {
                 Ok(url) => {
                     println!("URL {url}");
                     println!("READY http://127.0.0.1/stream  status at /status");
                     println!("STATUS {}", status_string_sync());
+                    // "stop" on stdin shuts down cleanly, cached bitfield flushed before process goes away
+                    std::thread::spawn(|| {
+                        use std::io::BufRead;
+                        let mut line = String::new();
+                        let mut stdin = std::io::stdin();
+                        while stdin.read_line(&mut line).unwrap_or(0) > 0 {
+                            if line.trim() == "stop" {
+                                stop_engine_sync();
+                                println!("STOPPED");
+                                std::process::exit(0);
+                            }
+                            line.clear();
+                        }
+                    });
                     loop {
                         std::thread::sleep(std::time::Duration::from_secs(3600));
                     }

@@ -7,79 +7,138 @@ import dev.phantomwatch.data.DetailCache
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
+import dev.phantomwatch.subs.Subtitles
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.net.HttpURLConnection
 import java.net.URL
 
+enum class TorrentStage { SEARCHING, METADATA, PROBING, DOWNLOADING }
+
+// per screen resolve state: stage callback plus magnets that already
+// failed, kept by caller across retries, retry advances
+class TorrentSession(
+    val onStage: (TorrentStage) -> Unit = {},
+    val failedInputs: MutableSet<String> = mutableSetOf(),
+)
+
 object TorrentFallback {
-    suspend fun bundle(ctx: Context, media: Title, season: String, episode: String): Resolve.Bundle? {
-        TorrentEngine.testMagnet(ctx)?.let { magnet ->
-            val url = TorrentEngine.start(ctx, magnet, TorrentEngine.testPeer(ctx))
-            AppLog.d("torrent test bypass providers url=$url")
-            return Resolve.Bundle(listOf(VideoFormat(url, false, "torrent", 0)), torrentSubs(url), null)
-        }
-        if (!TorrentEngine.firstEnabled(ctx)) return null
-        val anime = runCatching { DetailCache.detail(media.kind, media.id)?.language }.getOrNull() == "ja"
-        val imdb = runCatching { Tmdb.imdbOf(media.id, media.kind, RemoteConfig.tmdbKey()) }.getOrNull()
-        val query = MagnetSearch.Query(media.title, media.year, media.kind, season, episode, imdb, anime)
-        val cands = MagnetSearch.search(query)
-        AppLog.d(
-            "torrent candidates ${cands.size} for ${media.title} s=$season e=$episode " +
-                "anime=$anime imdb=$imdb top=${cands.firstOrNull()?.name?.take(60)}",
-        )
-        for (cand in cands.take(4)) {
-            try {
+    suspend fun bundle(
+        ctx: Context,
+        media: Title,
+        season: String,
+        episode: String,
+        session: TorrentSession = TorrentSession(),
+    ): Resolve.Bundle? {
+        var success = false
+        try {
+            TorrentEngine.testMagnet(ctx)?.let { magnet ->
+                session.onStage(TorrentStage.METADATA)
                 val url = TorrentEngine.start(
-                    ctx, cand.input, "",
+                    ctx, magnet, TorrentEngine.testPeer(ctx),
                     season.toIntOrNull() ?: 0, episode.toIntOrNull() ?: 0,
                 )
+                AppLog.d("torrent test bypass providers url=$url")
+                success = true
+                return Resolve.Bundle(listOf(VideoFormat(url, false, "torrent", 0)), torrentSubs(url), null)
+            }
+            if (!TorrentEngine.firstEnabled(ctx)) return null
+            session.onStage(TorrentStage.SEARCHING)
+            val anime = runCatching { DetailCache.detail(media.kind, media.id)?.language }.getOrNull() == "ja"
+            val imdb = runCatching { Tmdb.imdbOf(media.id, media.kind, RemoteConfig.tmdbKey()) }.getOrNull()
+            val query = MagnetSearch.Query(media.title, media.year, media.kind, season, episode, imdb, anime)
+            val cands = MagnetSearch.search(query)
+            AppLog.d(
+                "torrent candidates ${cands.size} for ${media.title} s=$season e=$episode " +
+                    "anime=$anime imdb=$imdb top=${cands.firstOrNull()?.name?.take(60)}",
+            )
+            val found = tryCandidates(ctx, query, session, cands)
+            if (found != null) success = true
+            return found
+        } finally {
+            if (!success) TorrentEngine.stopAsync()
+        }
+    }
+
+    private suspend fun tryCandidates(
+        ctx: Context,
+        query: MagnetSearch.Query,
+        session: TorrentSession,
+        cands: List<MagnetSearch.Candidate>,
+    ): Resolve.Bundle? {
+        val attempts = cands.filter { it.input !in session.failedInputs }.take(4)
+        for (cand in attempts) {
+            currentCoroutineContext().ensureActive()
+            try {
+                session.onStage(TorrentStage.METADATA)
+                val url = TorrentEngine.start(
+                    ctx, cand.input, "",
+                    query.season.toIntOrNull() ?: 0, query.episode.toIntOrNull() ?: 0,
+                )
+                currentCoroutineContext().ensureActive()
+                session.onStage(TorrentStage.PROBING)
                 if (!probe(url)) {
                     AppLog.d("torrent probe failed ${cand.name.take(60)}")
+                    session.failedInputs += cand.input
+                    TorrentEngine.stopAsync()
                     continue
                 }
+                currentCoroutineContext().ensureActive()
                 AppLog.d("torrent playing ${cand.name.take(80)} from ${cand.source}")
                 return Resolve.Bundle(
                     listOf(VideoFormat(url, false, "torrent-${cand.height}", cand.height)),
                     torrentSubs(url),
-                    imdb?.removePrefix("tt"),
+                    query.imdb?.removePrefix("tt"),
                 )
             } catch (ce: CancellationException) {
+                session.failedInputs += cand.input
                 throw ce
             } catch (e: Exception) {
                 AppLog.d("torrent candidate failed ${cand.name.take(60)} ${e.message}")
+                session.failedInputs += cand.input
+                TorrentEngine.stopAsync()
             }
         }
         return null
     }
 
-    private fun torrentSubs(url: String): List<Sub> {
-        val all = TorrentEngine.subs(url).map { (name, subUrl) -> Sub(subLabel(name), subUrl, "torrent") }
-        val english = all.filter { it.label == "English" }
-        return (english.ifEmpty { all }).take(6)
+    internal fun torrentSubs(url: String): List<Sub> {
+        val all = TorrentEngine.subs(url)
+            .map { (name, subUrl) -> Sub(subLabel(name), subUrl, "torrent") }
+            .distinctBy { it.url }
+        val english = all.filter { it.label == "English" }.distinctBy { it.label }
+        return (english.ifEmpty { all.distinctBy { it.label } }).take(6)
     }
 
-    private fun subLabel(name: String): String {
-        val tokens = name.lowercase().split(Regex("[^a-z]+"))
-        return when {
-            tokens.any { it == "en" || it == "eng" || it == "english" } -> "English"
-            tokens.any { it == "ja" || it == "jpn" || it == "japanese" } -> "Japanese"
-            else -> name.substringBeforeLast('.', name).take(40)
-        }
+    internal fun subLabel(name: String): String {
+        val code = Subtitles.langCodeFor(name)
+        if (code != null) return Subtitles.langNameFor(code) ?: code
+        return name.substringBeforeLast('.', name).substringAfterLast('/').take(40)
     }
 
-    private fun probe(url: String): Boolean = try {
+    private fun probe(url: String): Boolean {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             setRequestProperty("Range", "bytes=0-0")
             connectTimeout = 10_000
-            readTimeout = 25_000
+            // loopback sends headers before piece 0 exists, byte is test
+            readTimeout = 10_000
             instanceFollowRedirects = false
         }
-        val code = c.responseCode
-        runCatching { c.inputStream?.close() }
-        c.disconnect()
-        code == 206 || code == 200
-    } catch (_: Exception) {
-        false
+        return try {
+            val code = c.responseCode
+            val first = if (code == 206 || code == 200) {
+                runCatching { c.inputStream.read() }.getOrDefault(-1)
+            } else {
+                -1
+            }
+            (code == 206 || code == 200) && first >= 0
+        } catch (_: Exception) {
+            false
+        } finally {
+            runCatching { c.inputStream?.close() }
+            c.disconnect()
+        }
     }
 }
