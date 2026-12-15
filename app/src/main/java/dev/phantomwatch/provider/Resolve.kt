@@ -74,6 +74,7 @@ object Resolve {
     }
 
     private suspend fun solve(media: Title, season: String, episode: String): Bundle {
+        if (TorrentEngine.providersOff()) return Bundle(emptyList(), emptyList(), null)
         val (formats, subs, imdb) = Providers.directAll(media.id, media.kind, season, episode, media.title)
         return Bundle(formats, subs, imdb?.removePrefix("tt"))
     }

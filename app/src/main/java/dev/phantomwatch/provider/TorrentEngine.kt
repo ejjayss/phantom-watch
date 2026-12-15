@@ -1,0 +1,94 @@
+package dev.phantomwatch.provider
+
+import android.app.Activity
+import android.content.Context
+import dev.phantomwatch.core.AppLog
+import dev.phantomwatch.data.Settings
+import java.io.File
+
+object TorrentEngine {
+    @Volatile private var loaded = false
+
+    @Volatile private var tried = false
+
+    @Volatile private var appCtx: Context? = null
+
+    fun init(ctx: Context) {
+        appCtx = ctx.applicationContext
+    }
+
+    fun providersOff(): Boolean {
+        val c = appCtx ?: return false
+        return Settings.prefs(c).getBoolean("providers_off", false)
+    }
+
+    @JvmStatic
+    external fun nativeInit(context: Context): Int
+
+    @JvmStatic
+    external fun nativeStart(
+        magnet: String,
+        cacheDir: String,
+        logPath: String,
+        peer: String,
+        downloadBps: Int,
+    ): String
+
+    @JvmStatic
+    external fun nativeStatus(): String
+
+    @JvmStatic
+    external fun nativeStop(): Int
+
+    private fun ensureLoaded(ctx: Context): Boolean {
+        if (loaded) return true
+        if (tried) return false
+        tried = true
+        return try {
+            System.loadLibrary("torrent_spike")
+            loaded = true
+            AppLog.d("torrent loadLibrary ok init=${nativeInit(ctx.applicationContext)}")
+            true
+        } catch (e: UnsatisfiedLinkError) {
+            AppLog.d("torrent loadLibrary failed $e")
+            false
+        }
+    }
+
+    fun testMagnet(ctx: Context): String? {
+        val intent = (ctx as? Activity)?.intent
+        val fromIntent = intent?.getStringExtra("torrent_magnet")?.takeIf { it.isNotBlank() }
+        if (fromIntent != null) return fromIntent
+        return Settings.prefs(ctx).getString("torrent_test_magnet", null)?.takeIf { it.isNotBlank() }
+    }
+
+    // temp test posture: torrent first, flip the default once verified
+    fun firstEnabled(ctx: Context): Boolean {
+        val intent = (ctx as? Activity)?.intent
+        intent?.getStringExtra("torrent_first")?.let { return it != "0" && !it.equals("false", true) }
+        return Settings.prefs(ctx).getBoolean("torrent_first", true)
+    }
+
+    fun testPeer(ctx: Context): String {
+        val intent = (ctx as? Activity)?.intent
+        val fromIntent = intent?.getStringExtra("torrent_peer")?.takeIf { it.isNotBlank() }
+        if (fromIntent != null) return fromIntent
+        return Settings.prefs(ctx).getString("torrent_test_peer", "").orEmpty()
+    }
+
+    fun start(ctx: Context, magnet: String, peer: String): String {
+        require(ensureLoaded(ctx)) { "torrent native lib unavailable" }
+        val appCtx = ctx.applicationContext
+        val cache = File(appCtx.filesDir, "torrent-cache").apply { mkdirs() }
+        val log = File(appCtx.filesDir, "torrent-spike.log")
+        val url = nativeStart(magnet, cache.absolutePath, log.absolutePath, peer, 0)
+        require(url.startsWith("http")) { url }
+        AppLog.d("torrent started $url status=${runCatching { nativeStatus() }.getOrDefault("")}")
+        return url
+    }
+
+    fun stopAsync() {
+        if (!loaded) return
+        Thread { runCatching { nativeStop() } }.start()
+    }
+}

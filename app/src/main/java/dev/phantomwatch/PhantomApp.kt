@@ -11,6 +11,7 @@ import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.player.TrailerBridge
 import dev.phantomwatch.provider.JsProviders
+import dev.phantomwatch.provider.TorrentEngine
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.ui.Geo
 import dev.phantomwatch.ui.countryChoiceCode
@@ -22,6 +23,7 @@ class PhantomApp : Application() {
         AppLog.init(this)
         // app wide not per activity, an appfunction call wakes service with no activity
         RemoteConfig.load(this)
+        TorrentEngine.init(this)
         Log.sink = AppLog::d
         TmdbHost.key = RemoteConfig.tmdbKey()
         TmdbHost.base = RemoteConfig.tmdbBase()

@@ -38,6 +38,8 @@ import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.provider.JsProviders
 import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
+import dev.phantomwatch.provider.TorrentEngine
+import dev.phantomwatch.provider.TorrentFallback
 import dev.phantomwatch.subs.MkvSubs
 import dev.phantomwatch.subs.Subtitles
 import kotlinx.coroutines.CancellationException
@@ -268,6 +270,8 @@ internal class PlayerController(
         if (resolved != null) return
         try {
             val bundle = withContext(Dispatchers.IO) {
+                // torrent-first wiring test (flip in TorrentEngine.firstEnabled)
+                TorrentFallback.bundle(context, media, season, episode)?.let { return@withContext it }
                 Resolve.streams(media, season, episode, fresh = retryN > 0)
             }
             // resolve ranks banned host last never drops it, filtering it out is
@@ -480,6 +484,7 @@ internal class PlayerController(
     }
 
     fun onScreenDisposed() {
+        TorrentEngine.stopAsync()
         val exo = exoOrNull ?: return
         LanShare.stop()
         val mine = exo.currentMediaItem?.localConfiguration?.uri?.toString() == current.url
