@@ -82,12 +82,10 @@ internal class PlayerController(
 
     var resolveErr by mutableStateOf<String?>(null)
         private set
-
     var gaveUp by mutableStateOf(false)
         internal set
     var retryN by mutableStateOf(0)
         private set
-
     var live: Stream? by mutableStateOf(null)
         internal set
 
@@ -225,6 +223,8 @@ internal class PlayerController(
 
     private var gaveUpSent = false
 
+    private var forceResolve = false
+
     private var directErrs = 0
 
     private var swaps = 0
@@ -264,8 +264,7 @@ internal class PlayerController(
         resolveErr = null
         if (gaveUp) {
             gaveUp = false
-            resolved = null
-            live = null
+            forceResolve = true
             gaveUpSent = false
             swaps = 0
             directErrs = 0
@@ -274,7 +273,8 @@ internal class PlayerController(
     }
 
     suspend fun resolve() {
-        if (resolved != null) return
+        if (resolved != null && !forceResolve) return
+        forceResolve = false
         try {
             val bundle = withContext(Dispatchers.IO) {
                 // torrent-first wiring test (flip in TorrentEngine.firstEnabled)

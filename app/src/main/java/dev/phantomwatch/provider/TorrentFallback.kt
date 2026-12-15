@@ -52,14 +52,17 @@ object TorrentFallback {
         return null
     }
 
-    private fun torrentSubs(url: String): List<Sub> =
-        TorrentEngine.subs(url).map { (name, subUrl) -> Sub(subLabel(name), subUrl, "torrent") }
+    private fun torrentSubs(url: String): List<Sub> {
+        val all = TorrentEngine.subs(url).map { (name, subUrl) -> Sub(subLabel(name), subUrl, "torrent") }
+        val english = all.filter { it.label == "English" }
+        return (english.ifEmpty { all }).take(6)
+    }
 
     private fun subLabel(name: String): String {
-        val l = name.lowercase()
+        val tokens = name.lowercase().split(Regex("[^a-z]+"))
         return when {
-            "english" in l || ".en." in l || "_en_" in l || l.contains(" eng") -> "English"
-            "japanese" in l || ".ja." in l || "_ja_" in l -> "Japanese"
+            tokens.any { it == "en" || it == "eng" || it == "english" } -> "English"
+            tokens.any { it == "ja" || it == "jpn" || it == "japanese" } -> "Japanese"
             else -> name.substringBeforeLast('.', name).take(40)
         }
     }
