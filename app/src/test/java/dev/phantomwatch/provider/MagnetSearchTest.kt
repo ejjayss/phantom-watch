@@ -155,6 +155,60 @@ class MagnetSearchTest {
     }
 
     @Test
+    fun parsesTorrentioStreams() {
+        val body = """
+            {"streams":[
+              {"name":"Torrentio\n4k","title":"Breaking Bad S01E01 1080p x264\n👤 312 💾 1.50 GB ⚙️ 1337x","infoHash":"2849211f150e966ef7924f43aec22727a644e10d","behaviorHints":{"filename":"Breaking.Bad.S01E01.mkv"}},
+              {"name":"Torrentio\n4k","title":"Show S01 1080p pack\n👤 85 💾 9.53 GB ⚙️ ThePirateBay\n🇬🇧","infoHash":"a584351126afcf50d32be068f3c9a62550d41ecc","behaviorHints":{"filename":"Show.S01E01.mkv"}},
+              {"name":"Torrentio\n720p","title":"Raw show 01\n👤 5 💾 600 MB ⚙️ NyaaSi","infoHash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","behaviorHints":{"filename":"raw.mp4"}},
+              {"name":"Torrentio","title":"debrid only\n👤 9 💾 1 GB","url":"https://example.invalid/x"}
+            ]}
+        """.trimIndent()
+        val c = MagnetSearch.parseTorrentio(body)
+        assertEquals(3, c.size)
+        val episode = c[0]
+        assertEquals("torrentio", episode.source)
+        assertEquals(312, episode.seeders)
+        assertEquals(1_500_000_000L, episode.sizeBytes)
+        assertEquals(1080, episode.height)
+        assertTrue(episode.input.contains("2849211f150e966ef7924f43aec22727a644e10d"))
+        assertTrue(MagnetSearch.episodeMatches(episode.name, 1, 1))
+        val pack = c[1]
+        assertEquals("Show S01 1080p pack", pack.name)
+        assertEquals(85, pack.seeders)
+        assertEquals(9_530_000_000L, pack.sizeBytes)
+        assertTrue(MagnetSearch.isSeasonPack(pack.name, 1))
+        assertEquals(720, c[2].height)
+    }
+
+    @Test
+    fun languageTiersFromReleaseNames() {
+        assertEquals(5, MagnetSearch.langTier("Movie 1080p ENG SUB Dual Audio"))
+        assertEquals(4, MagnetSearch.langTier("[Ommex] Show Episode 945 [ENG SUB][1080p x265 AAC]"))
+        assertEquals(4, MagnetSearch.langTier("Doraemon (2005) - 132 episodes - English subtitles [BATCH]"))
+        assertEquals(3, MagnetSearch.langTier("Movie 2020 1080p English x264"))
+        assertEquals(3, MagnetSearch.langTier("Movie 1080p", "yts"))
+        assertEquals(2, MagnetSearch.langTier("Movie 2020 1080p BluRay x264"))
+        assertEquals(1, MagnetSearch.langTier("Doraemon.2005.COMPLETE.SERIES.480p.HINDI.2CH.x265.[HashMiner]"))
+        assertEquals(1, MagnetSearch.langTier("Ghost.Rider.2007.MULTi.VFF.1080p.HDLight.x264.AC3-T911"))
+    }
+
+    @Test
+    fun rankPrefersEnglishOverResolution() {
+        val hindi = cand(
+            "Doraemon.2005.COMPLETE.SERIES.480p.HINDI.2CH.x265.[HashMiner] S01E01.mkv",
+            size = 81_000_000L, seeds = 9,
+        )
+        val engSub = cand(
+            "Doraemon (2005) - 132 episodes - English subtitles [BATCH] Doraemon (2005) - 001 [Yojigen].mkv",
+            size = 699_000_000L, seeds = 12,
+        )
+        val raw = cand("[Pandoratv-raws] Doraemon (2005) 001~400 [720p] S01E01", size = 621_000_000L, seeds = 5)
+        val ranked = MagnetSearch.rank(listOf(hindi, raw, engSub), "1", "1", movie = false, title = "Doraemon")
+        assertEquals(listOf(engSub, raw, hindi), ranked)
+    }
+
+    @Test
     fun rankRequiresEpisodeForTv() {
         val right = cand("Show S02E03 1080p")
         val wrong = cand("Show S02E04 1080p")

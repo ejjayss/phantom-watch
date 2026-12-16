@@ -44,6 +44,8 @@ object MagnetSearch {
         }
         runCatching { out += nyaa(q.title, q.kind, q.season, q.episode, q.anime) }
             .onFailure { AppLog.d("torrent nyaa failed $it") }
+        runCatching { out += torrentio(q) }
+            .onFailure { AppLog.d("torrent torrentio failed $it") }
         rank(out, q.season, q.episode, q.kind == "movie", q.title)
     }
 
@@ -61,6 +63,51 @@ object MagnetSearch {
         val sb = StringBuilder("magnet:?xt=urn:btih:").append(infoHashHex.trim().lowercase())
         for (t in trackers) sb.append("&tr=").append(enc(t))
         return sb.toString()
+    }
+
+    private fun torrentio(q: Query): List<Candidate> {
+        val imdb = q.imdb?.takeIf { it.startsWith("tt") } ?: return emptyList()
+        val series = q.kind != "movie"
+        val type = if (series) "series" else "movie"
+        val id = if (series) {
+            "$imdb:${q.season.toIntOrNull() ?: 1}:${q.episode.toIntOrNull() ?: 1}"
+        } else {
+            imdb
+        }
+        val body = httpGet("https://torrentio.strem.fun/stream/$type/$id.json") ?: return emptyList()
+        return parseTorrentio(body)
+    }
+
+    internal fun parseTorrentio(body: String): List<Candidate> {
+        val streams = JSONObject(body).optJSONArray("streams") ?: return emptyList()
+        val out = mutableListOf<Candidate>()
+        for (i in 0 until streams.length()) {
+            val s = streams.optJSONObject(i) ?: continue
+            val hash = s.optString("infoHash")
+            if (hash.length != 40) continue
+            val title = s.optString("title")
+            val head = title.lineSequence().takeWhile { "👤" !in it }.joinToString(" ").trim()
+            val file = s.optJSONObject("behaviorHints")?.optString("filename").orEmpty()
+            // pack names keep season marker alone, episode names borrow filename
+            // because first line often skips SxxEyy
+            val base = if (seasonMarker(head) == null) {
+                listOf(head, file).filter { it.isNotBlank() }.joinToString(" ")
+            } else {
+                head
+            }
+            val name = base.ifBlank { s.optString("name") }
+            val height = heightOf(name).takeIf { it > 0 } ?: heightOf(s.optString("name"))
+            out += Candidate(
+                name = name,
+                input = magnetFor(hash),
+                sizeBytes = Regex("""💾\s*([\d.]+\s*[KMGT]i?B)""").find(title)?.groupValues?.get(1)
+                    ?.let(::sizeBytesOf) ?: 0L,
+                seeders = Regex("""👤\s*(\d+)""").find(title)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+                height = height,
+                source = "torrentio",
+            )
+        }
+        return out
     }
 
     private fun yts(title: String, year: String?, imdb: String?): List<Candidate> {
@@ -286,6 +333,29 @@ object MagnetSearch {
         return hit * 5 >= want.size * 3
     }
 
+    private val enSubsRx = Regex(
+        """(?i)\b(?:eng(?:lish)?[ ._-]?(?:subs?|subtitles?)|subbed|multi[ ._-]?subs?|esubs?)\b""",
+    )
+
+    private val enAudioRx = Regex("""(?i)\b(?:en|eng(?:lish)?|dual[ ._-]?audio|multi[ ._-]?audio)\b""")
+
+    private val foreignRx = Regex(
+        """(?i)\b(?:hindi|tamil|telugu|malayalam|kannada|bengali|punjabi|marathi|gujarati|urdu|vff|vfq|vf|vostfr|truefrench|french|francais|ita|italian|rus|russian|spanish|espanol|latino|castellano|german|deutsch|portuguese|dublado|dutch|polish|turkish|arabic|swedish|danish|norwegian|finnish|chinese|korean|japanese|jpn)\b""",
+    )
+
+    internal fun langTier(name: String, source: String = ""): Int {
+        val subs = enSubsRx.containsMatchIn(name)
+        // yts releases are english audio even when name never says so
+        val audio = source == "yts" || enAudioRx.containsMatchIn(name.replace(enSubsRx, " "))
+        return when {
+            subs && audio -> 5
+            subs -> 4
+            audio -> 3
+            foreignRx.containsMatchIn(name) -> 1
+            else -> 2
+        }
+    }
+
     // broadly playable first: h264 8 bit, then unknown, then hevc/av1, 10 bit last
     internal fun codecRank(name: String): Int {
         val l = name.lowercase()
@@ -318,6 +388,7 @@ object MagnetSearch {
             .distinctBy { it.input }
             .sortedWith(
                 compareByDescending<Candidate> { if (movie || episodeMatches(it.name, s, e)) 1 else 0 }
+                    .thenByDescending { langTier(it.name, it.source) }
                     .thenByDescending { score(it) }
                     .thenBy { it.sizeBytes },
             )
