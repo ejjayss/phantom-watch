@@ -29,3 +29,12 @@ Vendored patches, relative to the crates.io releases:
 
 Rebuild with `./build-so.sh` in this directory (honours `ANDROID_NDK`,
 `TERMUX_PREFIX`, `CARGO_BUILD_JOBS` and LLVM tool overrides).
+
+# Third party notice for the AC3/EAC3 decoder
+
+`libac3dec.so` (in `app/src/main/jniLibs/arm64-v8a/`) is built from FFmpeg
+8.0 (`libavcodec` AC3 and EAC3 decoders, `libswresample`) linked with
+`app/src/main/cpp/ac3dec.c`. Rebuild with `scripts/build-ac3.sh` from the
+repo root. FFmpeg is licensed under the GNU LGPL-2.1-or-later; the FFmpeg
+source and license text are at https://ffmpeg.org/legal.html and
+https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html
