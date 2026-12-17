@@ -317,7 +317,7 @@ internal object Social {
 
     fun signOut() {
         val token = prefs?.getString("push_token", null).orEmpty()
-        val at = prefs?.getString("at", null).orEmpty()
+        val at = prefs?.let { TokenVault.get(it, "at") }.orEmpty()
         if (token.isNotEmpty() && at.isNotEmpty()) {
             bgScope.launch {
                 runCatching {
@@ -720,12 +720,12 @@ internal object Social {
         val p = prefs ?: return null
         return lock.withLock {
             val now = System.currentTimeMillis()
-            val at = p.getString("at", null)
+            val at = TokenVault.get(p, "at")
             val uid = p.getString("uid", null)
             if (at != null && uid != null && p.getLong("exp", 0) - 60_000 > now) {
                 return@withLock at to uid
             }
-            p.getString("rt", null)?.let { refresh(it, p) }?.let { return@withLock it }
+            TokenVault.get(p, "rt")?.let { refresh(it, p) }?.let { return@withLock it }
             signup(p)
         }
     }
@@ -755,10 +755,10 @@ internal object Social {
         val exp = o.optLong("expires_at", 0).takeIf { it > 0 }
             ?: (System.currentTimeMillis() / 1000 + o.optLong("expires_in", 3600))
         val edit = p.edit()
-            .putString("at", at)
-            .putString("rt", o.optString("refresh_token"))
             .putString("uid", uid)
             .putLong("exp", exp * 1000)
+        TokenVault.put(edit, "at", at)
+        TokenVault.put(edit, "rt", o.optString("refresh_token"))
         val email = user.optString("email").orEmpty()
         // google full name stays out of prefs; only an explicit rename is a display name
         if (email.isNotEmpty()) {
