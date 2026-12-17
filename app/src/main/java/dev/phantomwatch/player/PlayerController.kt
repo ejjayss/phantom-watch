@@ -90,7 +90,6 @@ internal class PlayerController(
         private set
     var live: Stream? by mutableStateOf(null)
         internal set
-
     val current: Stream
         get() = live ?: resolved ?: error("player stream before resolve")
 
