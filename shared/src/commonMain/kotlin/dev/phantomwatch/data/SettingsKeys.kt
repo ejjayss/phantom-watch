@@ -16,6 +16,7 @@ object SettingsKeys {
     const val SHARE_USAGE = "share_usage"
     const val SEEK_STEP = "seek_step"
     const val NEXT_COUNT = "next_count"
+    const val STREAM_SOURCE = "stream_source"
     const val COUNTRY = "country"
     const val NOTIFY_REPLIES = "notify_replies"
     const val NOTIFY_MENTIONS = "notify_mentions"
@@ -24,7 +25,7 @@ object SettingsKeys {
 
     val ALL = setOf(
         SUBS_ON, SUBS_SIZE, SUBS_BG, SUBS_STYLE, SAVE_HISTORY, CONTINUE_WATCHING,
-        AUTOPLAY, SKIP_INTRO, SHARE_USAGE, SEEK_STEP, NEXT_COUNT, COUNTRY,
+        AUTOPLAY, SKIP_INTRO, SHARE_USAGE, SEEK_STEP, NEXT_COUNT, STREAM_SOURCE, COUNTRY,
         NOTIFY_REPLIES, NOTIFY_MENTIONS, NOTIFY_ALL, NOTIFY_RELEASES,
     )
 }

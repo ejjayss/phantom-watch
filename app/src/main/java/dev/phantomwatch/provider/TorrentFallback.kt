@@ -21,7 +21,10 @@ enum class TorrentStage { SEARCHING, METADATA, PROBING, DOWNLOADING }
 class TorrentSession(
     val onStage: (TorrentStage) -> Unit = {},
     val failedInputs: MutableSet<String> = mutableSetOf(),
-)
+) {
+    // magnet that actually played, caller marks it failed on decode error
+    var winningInput: String? = null
+}
 
 object TorrentFallback {
     suspend fun bundle(
@@ -40,10 +43,11 @@ object TorrentFallback {
                     season.toIntOrNull() ?: 0, episode.toIntOrNull() ?: 0,
                 )
                 AppLog.d("torrent test bypass providers url=$url")
+                session.winningInput = magnet
                 success = true
                 return Resolve.Bundle(listOf(VideoFormat(url, false, "torrent", 0)), torrentSubs(url), null)
             }
-            if (!TorrentEngine.firstEnabled(ctx)) return null
+            if (!TorrentEngine.torrentFallbackEnabled(ctx)) return null
             session.onStage(TorrentStage.SEARCHING)
             val anime = runCatching { DetailCache.detail(media.kind, media.id)?.language }.getOrNull() == "ja"
             val imdb = runCatching { Tmdb.imdbOf(media.id, media.kind, RemoteConfig.tmdbKey()) }.getOrNull()
@@ -67,7 +71,7 @@ object TorrentFallback {
         session: TorrentSession,
         cands: List<MagnetSearch.Candidate>,
     ): Resolve.Bundle? {
-        val attempts = cands.filter { it.input !in session.failedInputs }.take(4)
+        val attempts = cands.filter { it.input !in session.failedInputs }.take(6)
         for (cand in attempts) {
             currentCoroutineContext().ensureActive()
             try {
@@ -78,13 +82,14 @@ object TorrentFallback {
                 )
                 currentCoroutineContext().ensureActive()
                 session.onStage(TorrentStage.PROBING)
-                if (!probe(url)) {
+                if (!waitForData(url)) {
                     AppLog.d("torrent probe failed ${cand.name.take(60)}")
                     session.failedInputs += cand.input
                     TorrentEngine.stopAsync()
                     continue
                 }
                 currentCoroutineContext().ensureActive()
+                session.winningInput = cand.input
                 AppLog.d("torrent playing ${cand.name.take(80)} from ${cand.source}")
                 return Resolve.Bundle(
                     listOf(VideoFormat(url, false, "torrent-${cand.height}", cand.height)),
@@ -117,13 +122,28 @@ object TorrentFallback {
         return name.substringBeforeLast('.', name).substringAfterLast('/').take(40)
     }
 
+    // piece 0 can take far longer than one probe timeout on slow swarms,
+    // only byte-probe once a peer is live or bytes are actually landing
+    private suspend fun waitForData(url: String): Boolean {
+        val deadline = System.nanoTime() + 30_000_000_000L
+        while (true) {
+            if (probeReady(TorrentEngine.status()) && probe(url)) return true
+            if (System.nanoTime() >= deadline) return false
+            currentCoroutineContext().ensureActive()
+            kotlinx.coroutines.delay(500)
+        }
+    }
+
+    internal fun probeReady(st: TorrentStatus?): Boolean =
+        st != null && (st.peers > 0 || (st.frac ?: 0f) > 0f)
+
     private fun probe(url: String): Boolean {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             setRequestProperty("Range", "bytes=0-0")
-            connectTimeout = 10_000
+            connectTimeout = 3_000
             // loopback sends headers before piece 0 exists, byte is test
-            readTimeout = 10_000
+            readTimeout = 3_000
             instanceFollowRedirects = false
         }
         return try {

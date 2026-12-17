@@ -160,6 +160,12 @@
 <string name="you_playback_autoplay_note">Starts the next episode by itself</string>
 <string name="you_playback_skip">Skip intros and recaps</string>
 <string name="you_playback_skip_note">Skip button over intros</string>
+<string name="you_playback_source">Stream source</string>
+<string name="you_playback_source_note">Torrent modes upload while playing</string>
+<string name="you_playback_source_auto">Automatic</string>
+<string name="you_playback_source_torrent_first">Torrent first</string>
+<string name="you_playback_source_torrent_only">Torrents only</string>
+<string name="you_playback_source_providers_only">Providers only</string>
 <string name="you_subs_on">Show subtitles</string>
 <string name="you_subs_on_note">On by default</string>
 <string name="you_subs_size">Text size</string>

@@ -73,6 +73,12 @@ import dev.phantomwatch.res.you_playback_autoplay
 import dev.phantomwatch.res.you_playback_autoplay_note
 import dev.phantomwatch.res.you_playback_skip
 import dev.phantomwatch.res.you_playback_skip_note
+import dev.phantomwatch.res.you_playback_source
+import dev.phantomwatch.res.you_playback_source_auto
+import dev.phantomwatch.res.you_playback_source_note
+import dev.phantomwatch.res.you_playback_source_providers_only
+import dev.phantomwatch.res.you_playback_source_torrent_first
+import dev.phantomwatch.res.you_playback_source_torrent_only
 import dev.phantomwatch.res.you_player_countdown
 import dev.phantomwatch.res.you_player_countdown_10
 import dev.phantomwatch.res.you_player_countdown_15
@@ -208,6 +214,19 @@ fun settingsCatalog(
                 Res.string.you_playback_skip,
                 Res.drawable.ic_row_forward,
                 Res.string.you_playback_skip_note,
+            ),
+            SettingItem.Choice(
+                SettingsKeys.STREAM_SOURCE,
+                Res.string.you_playback_source,
+                Res.drawable.ic_row_play,
+                Res.string.you_playback_source_note,
+                options = listOf(
+                    Res.string.you_playback_source_auto,
+                    Res.string.you_playback_source_torrent_first,
+                    Res.string.you_playback_source_torrent_only,
+                    Res.string.you_playback_source_providers_only,
+                ),
+                default = 0,
             ),
             SettingItem.Choice(
                 SettingsKeys.SEEK_STEP,

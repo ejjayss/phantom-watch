@@ -3,6 +3,9 @@ package dev.phantomwatch.provider
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -19,8 +22,8 @@ object MagnetSearch {
         val source: String,
     )
 
+    // https opentrackr cert is revoked, every announce there fails tls
     private val trackers = listOf(
-        "https://tracker.opentrackr.org/announce",
         "udp://tracker.opentrackr.org:1337/announce",
         "udp://open.stealth.si:80/announce",
         "udp://tracker.torrent.eu.org:451/announce",
@@ -37,15 +40,20 @@ object MagnetSearch {
     )
 
     suspend fun search(q: Query): List<Candidate> = withContext(Dispatchers.IO) {
-        val out = mutableListOf<Candidate>()
-        if (q.kind == "movie") {
-            runCatching { out += yts(q.title, q.year, q.imdb) }
-                .onFailure { AppLog.d("torrent yts failed $it") }
-        }
-        runCatching { out += nyaa(q.title, q.kind, q.season, q.episode, q.anime) }
-            .onFailure { AppLog.d("torrent nyaa failed $it") }
-        runCatching { out += torrentio(q) }
-            .onFailure { AppLog.d("torrent torrentio failed $it") }
+        // sources are independent http calls, serial order only adds latency
+        val jobs = mutableListOf<suspend () -> List<Candidate>>()
+        if (q.kind == "movie") jobs += { yts(q.title, q.year, q.imdb) }
+        jobs += { nyaa(q.title, q.kind, q.season, q.episode, q.anime) }
+        jobs += { torrentio(q) }
+        val out = coroutineScope {
+            jobs.map { job ->
+                async {
+                    runCatching { job() }
+                        .onFailure { AppLog.d("torrent source failed $it") }
+                        .getOrDefault(emptyList())
+                }
+            }.awaitAll()
+        }.flatten()
         rank(out, q.season, q.episode, q.kind == "movie", q.title)
     }
 
@@ -154,6 +162,8 @@ object MagnetSearch {
         val out = mutableListOf(title)
         if (e > 0) out += "$title $e"
         if (s > 0 && e > 0) out += "$title ${"S%02dE%02d".format(s, e)}"
+        // packs save late episodes whose single releases are all dead
+        if (e > 0) out += "$title batch"
         return out.distinct()
     }
 
@@ -237,6 +247,9 @@ object MagnetSearch {
         if (eTok.any { it.groupValues[1].toIntOrNull() == episode }) return true
         val epTok = Regex("""(?i)\b(?:episode|ep)\.?\s*0*(\d{1,4})\b""").findAll(name)
         if (epTok.any { it.groupValues[1].toIntOrNull() == episode }) return true
+        // plain number form, `Show 069`; resolution and hash tokens excluded by lookarounds
+        val bare = Regex("""(?<![0-9A-Za-z])0*(\d{1,4})(?![0-9A-Za-z])""").findAll(name)
+        if (bare.any { it.groupValues[1].toIntOrNull() == episode }) return true
         val seasonBare = Regex("""(?i)\b(?:season\s*:?\s*\d{1,2}|s0*\d{1,2})[\s._-]+0*(\d{1,4})\b""").findAll(name)
         return seasonBare.any { it.groupValues[1].toIntOrNull() == episode }
     }
@@ -368,6 +381,33 @@ object MagnetSearch {
         }
     }
 
+    // living exact and living pack outrank dead exacts, under 10 seeders is a dying swarm
+    private fun rankTier(c: Candidate, s: Int, e: Int, movie: Boolean, title: String): Int = when {
+        movie -> 1
+        episodeMatches(c.name, s, e) && c.seeders >= 10 -> 2
+        isSeasonPack(c.name, s) && c.seeders >= 5 && packTitleClean(c.name, title) -> 1
+        else -> 0
+    }
+
+    private val packGenericTokens = setOf(
+        "batch", "complete", "series", "season", "seasons", "movie", "movies", "collection", "pack",
+        "dual", "audio", "eng", "english", "subs", "subbed", "multi", "bd", "web", "rip", "dl",
+        "hevc", "avc", "h264", "h265", "x264", "x265", "aac", "hdr", "sdr", "10bit", "8bit",
+        "pseudo", "ep", "episode", "episodes", "ova", "special", "specials",
+    )
+
+    // wrong-show batches pass the loose title match, keep them out of the pack tier
+    private fun packTitleClean(name: String, title: String): Boolean {
+        val wanted = normalizeTokens(title).toSet()
+        if (wanted.isEmpty()) return false
+        val trimmed = name.trimStart()
+        val body = if (trimmed.startsWith("[")) trimmed.substringAfter("]", trimmed) else trimmed
+        return normalizeTokens(body).all {
+            it in wanted || it in packGenericTokens || it.all(Char::isDigit) ||
+                (it.endsWith("p") && it.dropLast(1).all(Char::isDigit))
+        }
+    }
+
     fun rank(
         cands: List<Candidate>,
         season: String,
@@ -387,12 +427,15 @@ object MagnetSearch {
             .filter { movie || episodeMatches(it.name, s, e) || isSeasonPack(it.name, s) }
             .distinctBy { it.input }
             .sortedWith(
-                compareByDescending<Candidate> { if (movie || episodeMatches(it.name, s, e)) 1 else 0 }
+                compareByDescending<Candidate> { rankTier(it, s, e, movie, title) }
                     .thenByDescending { langTier(it.name, it.source) }
                     .thenByDescending { score(it) }
                     .thenBy { it.sizeBytes },
             )
     }
+
+    // camera rips outrank real releases on height alone without this
+    private val junkRx = Regex("""(?i)\b(?:camrip|telecine|telesync|hdts|hdtc|cam)\b""")
 
     private fun score(c: Candidate): Int {
         val h = when (c.height) {
@@ -402,6 +445,7 @@ object MagnetSearch {
             480 -> 0
             else -> -10
         }
-        return h * 1000 + codecRank(c.name) * 250 + minOf(c.seeders, 500) / 10 * 10
+        val junk = if (junkRx.containsMatchIn(c.name)) 15000 else 0
+        return h * 1000 + codecRank(c.name) * 250 + minOf(c.seeders, 500) / 10 * 10 - junk
     }
 }

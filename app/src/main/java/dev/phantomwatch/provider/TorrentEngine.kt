@@ -5,6 +5,7 @@ import android.content.Context
 import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.SettingsKeys
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CancellationException
@@ -12,6 +13,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 data class TorrentStatus(val frac: Float?, val downloadBps: Long, val peers: Int, val state: String?)
+
+// ordinals mirror the Stream source settings picker order
+enum class StreamSourceMode { AUTOMATIC, TORRENT_FIRST, TORRENT_ONLY, PROVIDERS_ONLY }
+
+internal fun streamSourceModeOf(value: Int): StreamSourceMode =
+    StreamSourceMode.entries.getOrElse(value) { StreamSourceMode.AUTOMATIC }
 
 object TorrentEngine {
     @Volatile private var loaded = false
@@ -40,6 +47,9 @@ object TorrentEngine {
         val c = appCtx ?: return false
         return Settings.prefs(c).getBoolean("providers_off", false)
     }
+
+    fun sourceMode(ctx: Context): StreamSourceMode =
+        streamSourceModeOf(Settings.choice(ctx, SettingsKeys.STREAM_SOURCE, 0))
 
     @JvmStatic
     external fun nativeInit(context: Context): Int
@@ -102,16 +112,16 @@ object TorrentEngine {
         return Settings.prefs(ctx).getString("torrent_test_magnet", null)?.takeIf { it.isNotBlank() }
     }
 
-    // temp test posture: torrent first, flip default once verified
-    fun firstEnabled(ctx: Context): Boolean {
+    // providers resolve first, the torrent fallback may run when they come up empty
+    fun torrentFallbackEnabled(ctx: Context): Boolean {
         if (BuildConfig.DEBUG) {
             val intent = (ctx as? Activity)?.intent
-            intent?.getStringExtra("torrent_first")?.let { v ->
-                intent.removeExtra("torrent_first")
+            intent?.getStringExtra("torrent_fallback")?.let { v ->
+                intent.removeExtra("torrent_fallback")
                 return v != "0" && !v.equals("false", true)
             }
         }
-        return Settings.prefs(ctx).getBoolean("torrent_first", true)
+        return Settings.prefs(ctx).getBoolean("torrent_fallback", true)
     }
 
     fun testPeer(ctx: Context): String {

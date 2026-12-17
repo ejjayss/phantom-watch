@@ -26,6 +26,8 @@ class MagnetSearchTest {
         assertTrue(m.startsWith("magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01"))
         assertTrue(m.contains("&tr="))
         assertTrue(m.contains("opentrackr"))
+        // https opentrackr revoked cert, announce there always fails tls
+        assertFalse(m.contains("https%3A%2F%2Ftracker.opentrackr"))
     }
 
     @Test
@@ -47,6 +49,11 @@ class MagnetSearchTest {
         assertFalse(MagnetSearch.episodeMatches("Show Season 2 Episode 5 1080p", 2, 6))
         assertTrue(MagnetSearch.episodeMatches("Show Season 2 Ep. 5 1080p", 2, 5))
         assertTrue(MagnetSearch.episodeMatches("Show Season 2 05 1080p", 2, 5))
+        // plain number, no dash or tag
+        assertTrue(MagnetSearch.episodeMatches("[FU] Dragon Ball Super 069 [1080p]", 1, 69))
+        assertFalse(MagnetSearch.episodeMatches("[FU] Dragon Ball Super 069 [1080p]", 1, 70))
+        // resolution and hash tokens are not episode numbers
+        assertFalse(MagnetSearch.episodeMatches("Show 1080p [ABCD1234]", 1, 234))
     }
 
     @Test
@@ -99,9 +106,36 @@ class MagnetSearchTest {
         )
         val exact = cand("[KaiDubs] Dragon Ball Super - 131 END [Dual Audio] [1080p] [x264]", size = 1_600_000_000L, seeds = 3)
         val ranked = MagnetSearch.rank(listOf(pack, exact), "1", "131", movie = false, title = "Dragon Ball Super")
-        assertEquals(listOf(exact, pack), ranked)
+        // living pack (82 seeds) outranks 3-seed exact
+        assertEquals(listOf(pack, exact), ranked)
         val hugeMovie = cand("Movie 1080p", size = 40_000_000_000L, seeds = 99)
         assertTrue(MagnetSearch.rank(listOf(hugeMovie), "", "", movie = true).isEmpty())
+    }
+
+    @Test
+    fun rankPrefersLivingExactThenLivingPack() {
+        val deadExact = cand("[HorribleSubs] Dragon Ball Super - 69 [1080p].mkv", seeds = 3)
+        val livingPack = cand(
+            "[Judas] Dragon Ball Super 001-131 (Seasons 1-5) [BD 1080p][HEVC x265 10bit][Dual-Audio][Eng-Subs]",
+            size = 40_000_000_000L, seeds = 65,
+        )
+        val livingExact = cand("[SubsPlease] Dragon Ball Super - 69 [1080p]", seeds = 50)
+        val ranked = MagnetSearch.rank(listOf(deadExact, livingPack, livingExact), "1", "69", movie = false, title = "Dragon Ball Super")
+        assertEquals(listOf(livingExact, livingPack, deadExact), ranked)
+    }
+
+    @Test
+    fun rankDemotesWrongShowPacks() {
+        val heroes = cand(
+            "[Desu is dead] Super Dragon Ball Heroes - Meteor Mission (Batch) (Complete)",
+            size = 1_500_000_000L, seeds = 24,
+        )
+        val pack = cand(
+            "[AnimeRG] Dragon Ball Super (Complete Series) EP 001-131 [1080p] [HEVC] [x265] [Batch] [pseudo]",
+            size = 37_200_000_000L, seeds = 8,
+        )
+        val ranked = MagnetSearch.rank(listOf(heroes, pack), "1", "77", movie = false, title = "Dragon Ball Super")
+        assertEquals(listOf(pack, heroes), ranked)
     }
 
     @Test
@@ -147,11 +181,11 @@ class MagnetSearchTest {
     @Test
     fun nyaaQueriesIncludeEpisodeTerms() {
         assertEquals(
-            listOf("Dragon Ball Super", "Dragon Ball Super 131", "Dragon Ball Super S01E131"),
+            listOf("Dragon Ball Super", "Dragon Ball Super 131", "Dragon Ball Super S01E131", "Dragon Ball Super batch"),
             MagnetSearch.nyaaQueries("Dragon Ball Super", "1", "131"),
         )
         assertEquals(listOf("Movie"), MagnetSearch.nyaaQueries("Movie", "", ""))
-        assertEquals(listOf("Show", "Show 5"), MagnetSearch.nyaaQueries("Show", "0", "5"))
+        assertEquals(listOf("Show", "Show 5", "Show batch"), MagnetSearch.nyaaQueries("Show", "0", "5"))
     }
 
     @Test
@@ -206,6 +240,15 @@ class MagnetSearchTest {
         val raw = cand("[Pandoratv-raws] Doraemon (2005) 001~400 [720p] S01E01", size = 621_000_000L, seeds = 5)
         val ranked = MagnetSearch.rank(listOf(hindi, raw, engSub), "1", "1", movie = false, title = "Doraemon")
         assertEquals(listOf(engSub, raw, hindi), ranked)
+    }
+
+    @Test
+    fun rankDemotesCameraRips() {
+        val cam = cand("Movie 2026 1080p CAMRip x264", seeds = 500)
+        val real720 = cand("Movie 2026 720p WEB x264", seeds = 5)
+        val telecine = cand("Movie 2026 Pm TELECINE 1080p x264", seeds = 400)
+        val ranked = MagnetSearch.rank(listOf(cam, telecine, real720), "", "", movie = true, title = "Movie")
+        assertEquals(listOf(real720, cam, telecine), ranked)
     }
 
     @Test

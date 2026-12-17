@@ -37,6 +37,7 @@ import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.provider.JsProviders
 import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
+import dev.phantomwatch.provider.StreamSourceMode
 import dev.phantomwatch.provider.TorrentEngine
 import dev.phantomwatch.provider.TorrentFallback
 import dev.phantomwatch.provider.TorrentSession
@@ -231,6 +232,7 @@ internal class PlayerController(
     // magnets that failed this session, retry skips them instead of
     // picking same dead torrent
     private val failedTorrentInputs = mutableSetOf<String>()
+    private var lastTorrentInput: String? = null
 
     private fun stopTorrentUnless(url: String) {
         if (url.startsWith("http://127.0.0.1:")) return
@@ -300,21 +302,25 @@ internal class PlayerController(
         retryN++
     }
 
+    private suspend fun resolveBundle(): Resolve.Bundle = withContext(Dispatchers.IO) { // stream source picks the order
+        val torrent: suspend () -> Resolve.Bundle? = { val session = TorrentSession(onStage = { torrentStage = it }, failedInputs = failedTorrentInputs)
+            TorrentFallback.bundle(context, media, season, episode, session)?.also { lastTorrentInput = session.winningInput } }
+        val providers: suspend () -> Resolve.Bundle = { runCatching { Resolve.streams(media, season, episode, fresh = retryN > 0) }.onFailure {
+            if (it is CancellationException) throw it else AppLog.d("providers resolve failed ${it.message}")
+        }.getOrDefault(Resolve.Bundle(emptyList(), emptyList(), null)) }
+        when (TorrentEngine.sourceMode(context)) {
+            StreamSourceMode.PROVIDERS_ONLY -> providers()
+            StreamSourceMode.TORRENT_ONLY -> torrent() ?: Resolve.Bundle(emptyList(), emptyList(), null)
+            StreamSourceMode.TORRENT_FIRST -> torrent() ?: providers()
+            StreamSourceMode.AUTOMATIC -> providers().let { p -> if (p.formats.any { it.url !in DeadReleases.urls }) p else torrent() ?: p }
+        }
+    }
+
     suspend fun resolve() {
         if (resolved != null && !forceResolve) return
         forceResolve = false
         try {
-            val bundle = withContext(Dispatchers.IO) {
-                // torrent first wiring test, flip in TorrentEngine.firstEnabled
-                TorrentFallback.bundle(
-                    context, media, season, episode,
-                    TorrentSession(
-                        onStage = { torrentStage = it },
-                        failedInputs = failedTorrentInputs,
-                    ),
-                )?.let { return@withContext it }
-                Resolve.streams(media, season, episode, fresh = retryN > 0)
-            }
+            val bundle = resolveBundle()
             // resolve ranks banned host last never drops it, filtering it out is
             // how one false positive erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }
@@ -346,6 +352,8 @@ internal class PlayerController(
             val dubs = Providers.dubsOf(liveFormats, best, streamSubs, baseName)
                 .map { d -> d.copy(subs = d.subs.cached(context, d.url, d.headers, d.referer)) }
             resolved = Providers.restore(base.copy(dubs = dubs), DubPref.get(context, media.kind, media.id))
+            gaveUp = false
+            resolveErr = null
             live = resolved
         } catch (e: CancellationException) {
             TorrentEngine.stopAsync()
@@ -624,11 +632,22 @@ internal class PlayerController(
     private fun relinkAfterError(errPos: Long) {
         resumeJob?.cancel()
         resumeJob = scope.launch {
+            suspend fun torrentNext(): Boolean { // decode errors are file specific, resolve again for next candidate
+                lastTorrentInput?.let { failedTorrentInputs += it }
+                TorrentEngine.stopAsync()
+                resolved = null
+                forceResolve = true
+                resolve()
+                if (resolved == null) return false
+                AppLog.d("player relink torrent candidate at ${errPos / 1000}s")
+                attach(errPos)
+                return true
+            }
             // bundle cached 5 min, reuse it instead of hitting every provider
             val fresh = try {
                 withContext(Dispatchers.IO) {
-                    val mode = if (directErrs > 1) Providers.Fallback.Fresh else Providers.Fallback.Cached
-                    Providers.nextStream(media, season, episode, current.url, mode)
+                    if (TorrentEngine.sourceMode(context) == StreamSourceMode.TORRENT_ONLY) null
+                    else Providers.nextStream(media, season, episode, current.url, if (directErrs > 1) Providers.Fallback.Fresh else Providers.Fallback.Cached)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -636,10 +655,11 @@ internal class PlayerController(
                 null
             }
             if (fresh == null) {
-                AppLog.d("player relink none")
+                if (!current.url.startsWith("http://127.0.0.1:") || !torrentNext()) AppLog.d("player relink none")
                 return@launch
             }
             live = fresh.copy(subs = fresh.subs.cached(context, fresh.url, fresh.headers, fresh.referer), dubs = current.dubs)
+            gaveUp = false
             AppLog.d("player relink hls=${fresh.isHls} enSubs=${fresh.enSubs} subs=${fresh.subs.size} at ${errPos / 1000}s")
             attach(errPos)
         }
@@ -654,8 +674,14 @@ internal class PlayerController(
         val exo = exoOrNull ?: return
         // hang at 14:00 restarted at 0:00, carry position into swap
         val at = exo.currentPosition
-        val s = if (swaps < MAX_SWAPS) Providers.nextStream(media, season, episode, current.url, Providers.Fallback.Hang) else null
+        val s = if (swaps < MAX_SWAPS && TorrentEngine.sourceMode(context) != StreamSourceMode.TORRENT_ONLY)
+            Providers.nextStream(media, season, episode, current.url, Providers.Fallback.Hang) else null
         if (s == null) {
+            if (swaps < MAX_SWAPS && current.url.startsWith("http://127.0.0.1:")) {
+                swaps += 1
+                relinkAfterError(at)
+                return
+            }
             // all hosts banned, each retry bans same two, loop never ends
             AppLog.d("watchdog: gave up after $swaps swaps")
             giveUp()

@@ -16,6 +16,7 @@ object Settings {
     const val SHARE_USAGE = SettingsKeys.SHARE_USAGE
     const val SEEK_STEP = SettingsKeys.SEEK_STEP
     const val NEXT_COUNT = SettingsKeys.NEXT_COUNT
+    const val STREAM_SOURCE = SettingsKeys.STREAM_SOURCE
 
     const val SIZE_SMALL = 0
     const val SIZE_MEDIUM = 1

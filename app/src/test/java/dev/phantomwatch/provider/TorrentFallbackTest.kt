@@ -1,9 +1,31 @@
 package dev.phantomwatch.provider
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TorrentFallbackTest {
+    @Test
+    fun streamSourceModeMapping() {
+        // ordinals mirror the settings picker order
+        assertEquals(StreamSourceMode.AUTOMATIC, streamSourceModeOf(0))
+        assertEquals(StreamSourceMode.TORRENT_FIRST, streamSourceModeOf(1))
+        assertEquals(StreamSourceMode.TORRENT_ONLY, streamSourceModeOf(2))
+        assertEquals(StreamSourceMode.PROVIDERS_ONLY, streamSourceModeOf(3))
+        assertEquals(StreamSourceMode.AUTOMATIC, streamSourceModeOf(99))
+        assertEquals(StreamSourceMode.AUTOMATIC, streamSourceModeOf(-1))
+    }
+
+    @Test
+    fun probeWaitsForLivePeerOrBytes() {
+        assertFalse(TorrentFallback.probeReady(null))
+        assertFalse(TorrentFallback.probeReady(TorrentStatus(0f, 0, 0, "live")))
+        assertFalse(TorrentFallback.probeReady(TorrentStatus(null, 0, 0, "live")))
+        assertTrue(TorrentFallback.probeReady(TorrentStatus(0f, 0, 1, "live")))
+        assertTrue(TorrentFallback.probeReady(TorrentStatus(0.001f, 0, 0, "live")))
+    }
+
     @Test
     fun subLabelsFromFileNames() {
         assertEquals("English", TorrentFallback.subLabel("Show.S01E05.en.srt"))

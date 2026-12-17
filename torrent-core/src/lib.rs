@@ -1,7 +1,8 @@
 use anyhow::{Context, Result};
 use librqbit::{
-    AddTorrent, AddTorrentOptions, CreateTorrentOptions, DhtSessionConfig, ListenerMode,
-    ListenerOptions, ManagedTorrent, Session, SessionOptions, SessionPersistenceConfig,
+    api::TorrentIdOrHash, AddTorrent, AddTorrentOptions, CreateTorrentOptions, DhtSessionConfig,
+    ListenerMode, ListenerOptions, ManagedTorrent, Session, SessionOptions,
+    SessionPersistenceConfig,
 };
 use tokio_util::sync::CancellationToken;
 use std::io::Write as IoWrite;
@@ -198,6 +199,14 @@ fn engine_slot() -> &'static Mutex<Option<EngineInner>> {
         inner: Mutex::new(None),
     });
     &e.inner
+}
+
+// session outlives single torrents so DHT routing and tracker state
+// survive candidate switches, its token must never cancel on torrent stop
+static SESSION_CACHE: OnceLock<Mutex<Option<(PathBuf, Arc<Session>)>>> = OnceLock::new();
+
+fn session_cache() -> &'static Mutex<Option<(PathBuf, Arc<Session>)>> {
+    SESSION_CACHE.get_or_init(|| Mutex::new(None))
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1173,53 +1182,85 @@ async fn start_inner(
     // persisted torrents must not auto resume on next session,
     // .bitv files stay on disk and picked up by info hash (fastresume)
     let old_index = read_state_index(&state_dir);
-    let _ = std::fs::remove_file(state_dir.join("session.json"));
 
     let token = if opts.token.is_empty() {
         generate_token()
     } else {
         opts.token.clone()
     };
-    let session_opts = SessionOptions {
-        dht: if opts.disable_dht {
-            None
-        } else {
-            Some(DhtSessionConfig {
-                bootstrap_addrs: None,
-                port: None,
-                persistence: None,
-            })
-        },
-        listen: opts.bt_listen_port.map(|p| ListenerOptions {
-            mode: ListenerMode::TcpOnly,
-            listen_addr: ([127, 0, 0, 1], p).into(),
-            ipv4_only: true,
-            ..Default::default()
-        }),
-        ipv4_only: true,
-        fastresume: true,
-        persistence: Some(SessionPersistenceConfig::Json {
-            folder: Some(state_dir.clone()),
-        }),
-        cancellation_token: Some(cancel.clone()),
-        ratelimits: librqbit::limits::LimitsConfig {
-            download_bps: opts.download_bps.and_then(std::num::NonZeroU32::new),
-            upload_bps: Some(
-                opts.upload_bps
-                    .and_then(std::num::NonZeroU32::new)
-                    .unwrap_or_else(|| std::num::NonZeroU32::new(DEFAULT_UPLOAD_BPS).unwrap()),
-            ),
-        },
-        ..Default::default()
+
+    let cached = {
+        let cache = session_cache().lock().unwrap_or_else(|e| e.into_inner());
+        match &*cache {
+            Some((dir, session)) if dir.as_path() == cache_dir => Some(session.clone()),
+            _ => None,
+        }
     };
-    let session = Session::new_with_opts(cache_dir.to_path_buf(), session_opts)
-        .await
-        .context("session new")?;
-    log_line(&format!("session bt listen={:?}", session.listen_addr()));
+    let session = match cached {
+        Some(session) => session,
+        None => {
+            let _ = std::fs::remove_file(state_dir.join("session.json"));
+            let session_opts = SessionOptions {
+                dht: if opts.disable_dht {
+                    None
+                } else {
+                    Some(DhtSessionConfig {
+                        bootstrap_addrs: None,
+                        port: None,
+                        persistence: None,
+                    })
+                },
+                listen: opts.bt_listen_port.map(|p| ListenerOptions {
+                    mode: ListenerMode::TcpOnly,
+                    listen_addr: ([127, 0, 0, 1], p).into(),
+                    ipv4_only: true,
+                    ..Default::default()
+                }),
+                // phones here have global ipv6, v4 only discards half the swarm
+                ipv4_only: false,
+                fastresume: true,
+                persistence: Some(SessionPersistenceConfig::Json {
+                    folder: Some(state_dir.clone()),
+                }),
+                // separate token, torrent stops cancel only their own token
+                cancellation_token: Some(CancellationToken::new()),
+                ratelimits: librqbit::limits::LimitsConfig {
+                    download_bps: opts.download_bps.and_then(std::num::NonZeroU32::new),
+                    upload_bps: Some(
+                        opts.upload_bps
+                            .and_then(std::num::NonZeroU32::new)
+                            .unwrap_or_else(|| std::num::NonZeroU32::new(DEFAULT_UPLOAD_BPS).unwrap()),
+                    ),
+                },
+                ..Default::default()
+            };
+            let session = Session::new_with_opts(cache_dir.to_path_buf(), session_opts)
+                .await
+                .context("session new")?;
+            log_line(&format!("session bt listen={:?}", session.listen_addr()));
+            let old = {
+                let mut cache = session_cache().lock().unwrap_or_else(|e| e.into_inner());
+                cache.replace((cache_dir.to_path_buf(), session.clone()))
+            };
+            if let Some((_, old)) = old {
+                old.stop().await;
+            }
+            session
+        }
+    };
 
     match start_with_session(&session, input, cache_dir, &state_dir, &old_index, opts, token, cancel.clone()).await {
         Ok(url) => Ok(url),
         Err(e) => {
+            // failed start can leave a partial-metadata torrent whose
+            // delete() panics, only a full session stop is safe there
+            {
+                let mut cache = session_cache().lock().unwrap_or_else(|e2| e2.into_inner());
+                let evict = matches!(&*cache, Some((_, s)) if Arc::ptr_eq(s, &session));
+                if evict {
+                    *cache = None;
+                }
+            }
             session.stop().await;
             Err(e)
         }
@@ -1421,7 +1462,15 @@ async fn stop_inner_async() {
     if let Some(inner) = taken {
         inner.cancel.cancel();
         inner.http_task.abort();
-        inner.session.stop().await;
+        // torrent is initialized here so delete is safe, files stay for
+        // fastresume and the cached session keeps DHT for the next start
+        if let Err(e) = inner
+            .session
+            .delete(TorrentIdOrHash::Id(inner.torrent.id()), false)
+            .await
+        {
+            log_line(&format!("session delete torrent failed: {e:#}"));
+        }
         log_line("stopped");
     }
 }
