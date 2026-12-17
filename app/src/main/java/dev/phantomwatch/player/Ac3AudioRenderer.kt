@@ -6,8 +6,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.CryptoConfig
-import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.decoder.DecoderException
+import androidx.media3.decoder.DecoderInputBuffer
 import androidx.media3.decoder.DecoderOutputBuffer
 import androidx.media3.decoder.SimpleDecoder
 import androidx.media3.decoder.SimpleDecoderOutputBuffer
@@ -22,10 +22,10 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
     Array(INPUT_BUFFERS) { DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL) },
     Array(OUTPUT_BUFFERS) { SimpleDecoderOutputBuffer { } },
 ), DecoderOutputBuffer.Owner<SimpleDecoderOutputBuffer> {
-
     override fun releaseOutputBuffer(outputBuffer: SimpleDecoderOutputBuffer) {
         super.releaseOutputBuffer(outputBuffer)
     }
+
     private var handle = nativeOpen(if (format.sampleMimeType == MimeTypes.AUDIO_E_AC3) 1 else 0)
     private val out = ByteArray(OUT_BYTES)
     private val scratch = ByteArray(MAX_INPUT)
