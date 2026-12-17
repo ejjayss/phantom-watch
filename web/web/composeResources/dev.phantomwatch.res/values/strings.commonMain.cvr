@@ -151,6 +151,12 @@ string|you_playback_autoplay_note|U3RhcnRzIHRoZSBuZXh0IGVwaXNvZGUgYnkgaXRzZWxm
 string|you_playback_autoplay|QXV0b3BsYXkgbmV4dCBlcGlzb2Rl
 string|you_playback_skip_note|U2tpcCBidXR0b24gb3ZlciBpbnRyb3M=
 string|you_playback_skip|U2tpcCBpbnRyb3MgYW5kIHJlY2Fwcw==
+string|you_playback_source_auto|QXV0b21hdGlj
+string|you_playback_source_note|VG9ycmVudCBtb2RlcyB1cGxvYWQgd2hpbGUgcGxheWluZw==
+string|you_playback_source_providers_only|UHJvdmlkZXJzIG9ubHk=
+string|you_playback_source_torrent_first|VG9ycmVudCBmaXJzdA==
+string|you_playback_source_torrent_only|VG9ycmVudHMgb25seQ==
+string|you_playback_source|U3RyZWFtIHNvdXJjZQ==
 string|you_player_countdown_10|MTBz
 string|you_player_countdown_15|MTVz
 string|you_player_countdown_5|NXM=
