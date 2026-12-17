@@ -109,6 +109,6 @@ internal object LanShare {
             .toList()
     }.getOrDefault(emptyList())
 
-    private const val TOKEN_LEN = 8
+    private const val TOKEN_LEN = 16
     private val SKIP = listOf("rmnet", "tun", "ppp", "dummy")
 }
