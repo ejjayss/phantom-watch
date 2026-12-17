@@ -279,21 +279,26 @@ object MagnetSearch {
     }
 
     private fun hasEpisodeRange(name: String, season: Int): Boolean {
-        val range = Regex("""(?i)s0*(\d{1,2})e(\d{1,4})\s*-\s*e?(\d{1,4})\b""").find(name)
-        if (range != null && range.groupValues[1].toIntOrNull() == season &&
-            (range.groupValues[3].toIntOrNull() ?: 0) > (range.groupValues[2].toIntOrNull() ?: 0)
-        ) {
-            return true
-        }
-        // E range without season only counts for season 1, same as bare numbering
+        if (hasSeasonedRange(name, season)) return true
+        // E and bare ranges without season only count where the marker allows, same as bare numbering
         val marker = seasonMarker(name)
         val allowed = if (marker != null) marker == season else season == 1
         if (!allowed) return false
-        if (Regex("""(?i)\be(\d{1,4})\s*-\s*e(\d{1,4})\b""").find(name)?.let { m ->
-                (m.groupValues[2].toIntOrNull() ?: 0) > (m.groupValues[1].toIntOrNull() ?: 0)
-            } == true) {
-            return true
-        }
+        return hasERange(name) || hasBareRange(name)
+    }
+
+    private fun hasSeasonedRange(name: String, season: Int): Boolean {
+        val range = Regex("""(?i)s0*(\d{1,2})e(\d{1,4})\s*-\s*e?(\d{1,4})\b""").find(name) ?: return false
+        return range.groupValues[1].toIntOrNull() == season &&
+            (range.groupValues[3].toIntOrNull() ?: 0) > (range.groupValues[2].toIntOrNull() ?: 0)
+    }
+
+    private fun hasERange(name: String): Boolean =
+        Regex("""(?i)\be(\d{1,4})\s*-\s*e(\d{1,4})\b""").find(name)?.let { m ->
+            (m.groupValues[2].toIntOrNull() ?: 0) > (m.groupValues[1].toIntOrNull() ?: 0)
+        } == true
+
+    private fun hasBareRange(name: String): Boolean {
         // bare pack range, e.g. `001-131`, `Season 2 - 05` is one episode, not range
         for (m in Regex("""(?<![0-9])0*(\d{1,3})\s*-\s*0*(\d{1,3})(?![0-9])""").findAll(name)) {
             val before = name.substring(0, m.range.first).trimEnd().lowercase()
@@ -353,7 +358,10 @@ object MagnetSearch {
     private val enAudioRx = Regex("""(?i)\b(?:en|eng(?:lish)?|dual[ ._-]?audio|multi[ ._-]?audio)\b""")
 
     private val foreignRx = Regex(
-        """(?i)\b(?:hindi|tamil|telugu|malayalam|kannada|bengali|punjabi|marathi|gujarati|urdu|vff|vfq|vf|vostfr|truefrench|french|francais|ita|italian|rus|russian|spanish|espanol|latino|castellano|german|deutsch|portuguese|dublado|dutch|polish|turkish|arabic|swedish|danish|norwegian|finnish|chinese|korean|japanese|jpn)\b""",
+        """(?i)\b(?:hindi|tamil|telugu|malayalam|kannada|bengali|punjabi|marathi|gujarati|urdu|""" +
+            """vff|vfq|vf|vostfr|truefrench|french|francais|ita|italian|rus|russian|spanish|espanol|latino|""" +
+            """castellano|german|deutsch|portuguese|dublado|dutch|polish|turkish|arabic|""" +
+            """swedish|danish|norwegian|finnish|chinese|korean|japanese|jpn)\b""",
     )
 
     internal fun langTier(name: String, source: String = ""): Int {

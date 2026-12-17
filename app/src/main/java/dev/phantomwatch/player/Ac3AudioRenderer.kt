@@ -95,6 +95,7 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
         external fun nativeFrameSize(data: ByteArray, offset: Int, length: Int): Int
 
         @JvmStatic
+        @Suppress("LongParameterList")
         external fun nativeFeed(handle: Long, data: ByteArray, offset: Int, length: Int, out: ByteArray, outCap: Int): Int
 
         @JvmStatic

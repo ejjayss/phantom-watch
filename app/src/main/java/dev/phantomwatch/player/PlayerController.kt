@@ -64,6 +64,7 @@ internal fun burstSeconds(prevSide: SeekSide?, side: SeekSide, deltaMs: Long, pr
 internal fun isDoubleTap(prevSide: ZoneTap?, prevAt: Long, now: Long, side: ZoneTap): Boolean =
     prevSide == side && now - prevAt < 320
 
+@Suppress("LargeClass")
 internal class PlayerController(
     private val context: Context,
     private val media: Title,

@@ -55,6 +55,7 @@ object TorrentEngine {
     external fun nativeInit(context: Context): Int
 
     @JvmStatic
+    @Suppress("LongParameterList")
     external fun nativeStart(
         magnet: String,
         cacheDir: String,

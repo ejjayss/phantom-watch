@@ -175,15 +175,7 @@ object Providers {
                     // bans outlive 403/429, one 1 byte probe readmits host that recovered
                     val blocked = all.filter { DeadHosts.blocked(it.url) }
                         .distinctBy { DeadHosts.hostOf(it.url) }
-                    if (blocked.isNotEmpty()) {
-                        AppLog.d("direct dead hosts " + blocked.joinToString(" ") { DeadHosts.hostOf(it.url) })
-                        withTimeoutOrNull(6000) {
-                            coroutineScope {
-                                blocked.map { f -> async { if (alive(f.url, f.headers, f.referer)) DeadHosts.forgive(f.url) } }
-                                    .awaitAll()
-                            }
-                        }
-                    }
+                    forgiveBlocked(blocked)
                     val live = all.filter { it.url !in DeadReleases.urls }.distinctBy { it.url }
                     val ordered = rankLast(JsProviders.sortOrder(live) ?: FormatOrder.sort(live)) {
                         DeadHosts.blocked(it)
@@ -193,6 +185,17 @@ object Providers {
                 }
             } ?: Triple(emptyList(), emptyList(), null)
         }
+
+    private suspend fun forgiveBlocked(blocked: List<VideoFormat>) {
+        if (blocked.isEmpty()) return
+        AppLog.d("direct dead hosts " + blocked.joinToString(" ") { DeadHosts.hostOf(it.url) })
+        withTimeoutOrNull(6000) {
+            coroutineScope {
+                blocked.map { f -> async { if (alive(f.url, f.headers, f.referer)) DeadHosts.forgive(f.url) } }
+                    .awaitAll()
+            }
+        }
+    }
 
     internal fun alive(url: String, headers: Map<String, String>, referer: String): Boolean {
         return try {

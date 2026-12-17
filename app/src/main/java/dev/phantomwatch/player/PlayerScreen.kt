@@ -131,6 +131,7 @@ import kotlin.math.roundToInt
 private const val PREFETCH_LEAD_MS = 30_000L
 
 @OptIn(UnstableApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun PlayerScreen(title: String,
     media: Title,

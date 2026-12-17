@@ -54,7 +54,10 @@ private class VerificationResult(
 // Only JNI and test code calls this, so unused code warnings are suppressed.
 // Internal for test code - no other Kotlin code should use this object directly.
 // We want to show a difference between Kotlin-side logs and those in Rust code
-@Suppress("unused")
+@Suppress(
+    "unused", "LongParameterList", "LongMethod", "CyclomaticComplexMethod",
+    "NestedBlockDepth", "TooGenericExceptionThrown", "SwallowedException",
+)
 @SuppressLint("LongLogTag")
 internal object CertificateVerifier {
     private const val TAG = "rustls-platform-verifier-android"
