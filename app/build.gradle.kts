@@ -101,7 +101,8 @@ android {
         buildConfigField("String", "TELEMETRY_KEY", "\"${localProps.getProperty("TELEMETRY_KEY", "")}\"")
         buildConfigField("String", "UPDATE_CERT_SHA256", "\"\"")
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // native libs ship arm64 only, so don't advertise a 32-bit build that lacks them
+            abiFilters += "arm64-v8a"
         }
     }
 
@@ -183,9 +184,6 @@ tasks.configureEach {
 androidComponents {
     onVariants { variant ->
         variant.sources.res?.addGeneratedSourceDirectory(syncSharedStrings) { it.outputDir }
-    }
-    onVariants(selector().withBuildType("debug")) { variant ->
-        variant.packaging.jniLibs.excludes.add("lib/armeabi-v7a/**")
     }
 }
 
