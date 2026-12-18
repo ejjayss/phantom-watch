@@ -6,6 +6,8 @@ import dev.phantomwatch.data.ResumeRepository
 import dev.phantomwatch.data.SettingsRepository
 import dev.phantomwatch.social.AccountRepository
 import dev.phantomwatch.social.DefaultAccountRepository
+import dev.phantomwatch.social.DefaultSocialRepository
+import dev.phantomwatch.social.SocialRepository
 
 internal class AppContainer(app: Application) {
     val settings: SettingsRepository by lazy { SettingsRepository(app) }
@@ -13,6 +15,8 @@ internal class AppContainer(app: Application) {
     val resume: ResumeRepository by lazy { ResumeRepository(app) }
 
     val downloads: DownloadsRepository by lazy { DownloadsRepository(app, resume) }
+
+    val social: SocialRepository by lazy { DefaultSocialRepository() }
 
     val account: AccountRepository by lazy { DefaultAccountRepository() }
 

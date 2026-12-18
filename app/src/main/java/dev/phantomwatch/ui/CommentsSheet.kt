@@ -167,6 +167,10 @@ internal fun CommentsSheet(
     val id = media.id.toIntOrNull() ?: 0
     if (id <= 0) return
 
+    val container = dev.phantomwatch.di.LocalAppContainer.current
+    val vm: CommentsViewModel = screenViewModel("${media.kind}:$id") {
+        CommentsViewModel(container.social, media.kind, id)
+    }
     val scope = rememberCoroutineScope()
     val state = remember { MutableTransitionState(false) }
     val dragBridge = LocalSheetDragBridge.current
@@ -211,23 +215,9 @@ internal fun CommentsSheet(
         if (dragBridge.closeSignal > seenClose) { if (hostDriven) closeSheet() else state.targetState = false }
         seenClose = dragBridge.closeSignal
     }
-    var page by remember { mutableStateOf(Social.cachedPage(media.kind, id)) }
-    var failed by remember { mutableStateOf(false) }; var attempt by remember { mutableStateOf(0) }
-    var input by remember { mutableStateOf(TextFieldValue()) }
-    var replyParent by remember { mutableStateOf(0L) }
-    var editingId by remember { mutableStateOf(0L) }
-    var tempSeq by remember { mutableStateOf(0) }
-    var editingHasImage by remember { mutableStateOf(false) }
-    var replyName by remember { mutableStateOf<String?>(null) }; var replyTag by remember { mutableStateOf<String?>(null) }
-    var sending by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Int?>(null) }
-    var actionError by remember { mutableStateOf<Pair<Int, Boolean>?>(null) }
-    var reportTarget by remember { mutableStateOf<Social.Comment?>(null) }
-    var deleteTarget by remember { mutableStateOf<Social.Comment?>(null) }; var showBadge by remember { mutableStateOf(false) }
-    var photo by remember { mutableStateOf<ByteArray?>(null) }
-    val photoShot = rememberCameraShot { if (editingId == 0L) photo = it }
-    val photoPick = rememberGalleryPick { if (editingId == 0L) photo = it }
-    val photoPreview = remember(photo) { photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    val photoShot = rememberCameraShot { vm.updatePhoto(it) }
+    val photoPick = rememberGalleryPick { vm.updatePhoto(it) }
+    val photoPreview = remember(vm.photo) { vm.photo?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     var actionsTarget by remember { mutableStateOf<Social.Comment?>(null) }
     var actionShown by remember { mutableStateOf(false) }
     var actionClosing by remember { mutableStateOf(false) }
@@ -270,22 +260,16 @@ internal fun CommentsSheet(
     val actionSlide by animateFloatAsState(
         if (actionShown && !actionClosing) 0f else 260f, tween(180), label = "actionSlide",
     )
-    var open by remember { mutableStateOf(emptySet<Long>()) }
+    var reportTarget by remember { mutableStateOf<Social.Comment?>(null) }
+    var deleteTarget by remember { mutableStateOf<Social.Comment?>(null) }
+    var showBadge by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     BackHandler(enabled = state.currentState && !actionShown) { if (hostDriven) closeSheet() else state.targetState = false }
-    LaunchedEffect(id, attempt) {
-        failed = false
-        val fresh = Social.comments(media.kind, id)
-        if (fresh != null) page = fresh else if (page == null) failed = true
-    }
-    LaunchedEffect(media.kind, id) {
-        Social.watchComments(media.kind, id, knownIds = { page?.items.orEmpty().map { it.id }.toSet() }) { attempt++ }
-    }
     LaunchedEffect(media.kind, id) {
         while (isActive) {
             delay(60_000)
-            attempt++
+            vm.reload()
         }
     }
     LaunchedEffect(state.isIdle, state.currentState) {
@@ -295,50 +279,34 @@ internal fun CommentsSheet(
         if (!state.targetState && state.currentState) dragBridge.closing = true
         else if (state.targetState) dragBridge.closing = false
     }
-    LaunchedEffect(actionError) {
-        if (actionError != null) {
-            delay(4000)
-            actionError = null
-        }
-    }
     LaunchedEffect(actionsTarget) {
         if (actionsTarget != null) {
             actionShown = true
             actionDragPx = 0f
         }
     }
-    val startReply: (Social.Comment) -> Unit = startReply@{ c ->
-        if (c.pending) return@startReply
-        editingId = 0L; editingHasImage = false
-        replyParent = c.id; replyName = c.author
-        val tag = (c.handle ?: c.author).takeIf { MentionHandle.matches(it) }?.let { "@$it" }; replyTag = tag
-        if (tag != null && !input.text.contains(tag)) {
-            val text = if (input.text.isBlank()) "$tag " else "${input.text} $tag "
-            input = TextFieldValue(text = text, selection = TextRange(text.length))
+    val startReply: (Social.Comment) -> Unit = { c ->
+        if (!c.pending) {
+            vm.startReply(c)
+            focus.requestFocus()
         }
-        focus.requestFocus()
     }
     val startEdit: (Social.Comment) -> Unit = { c ->
-        editingId = c.id
-        editingHasImage = c.image != null; photo = null
-        replyParent = 0L
-        replyName = null; replyTag = null
-        input = TextFieldValue(text = c.body, selection = TextRange(c.body.length))
+        vm.startEdit(c)
         focus.requestFocus()
     }
     val listState = rememberLazyListState()
     val listFade = remember { Animatable(1f) }
-    var pendingScroll by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(page) {
-        val target = pendingScroll ?: return@LaunchedEffect
-        pendingScroll = null
+    LaunchedEffect(vm.page, vm.pendingScroll) {
+        val target = vm.pendingScroll ?: return@LaunchedEffect
+        vm.consumeScroll()
         listFade.snapTo(0f)
         listState.scrollToItem(target)
         listFade.animateTo(1f, tween(220))
     }
     var appliedTarget by remember { mutableStateOf(0L) }
-    LaunchedEffect(page, targetCommentId) {
-        val p = page ?: return@LaunchedEffect
+    LaunchedEffect(vm.page, targetCommentId) {
+        val p = vm.page ?: return@LaunchedEffect
         if (targetCommentId <= 0L || appliedTarget == targetCommentId) return@LaunchedEffect
         val byId = p.items.associateBy { it.id }
         if (targetCommentId !in byId) return@LaunchedEffect
@@ -349,156 +317,17 @@ internal fun CommentsSheet(
             if (up == 0L) break
             rootId = up
         }
-        open = open + rootId
+        vm.expand(rootId)
         val roots = p.items.filter { it.parent == 0L }
         val idx = roots.indexOfFirst { it.id == rootId }
-        if (idx >= 0) pendingScroll = idx
+        if (idx >= 0) vm.setPendingScroll(idx)
         appliedTarget = targetCommentId
         Push.clearCount(ctx, rootId)
     }
-    val submit = {
-        val body = input.text.trim()
-        val shot = photo
-        val editId = editingId
-        if (editId > 0 && body.isEmpty() && !editingHasImage) {
-            error = R.string.social_bad_body
-        } else if ((body.isNotEmpty() || shot != null || (editId > 0 && editingHasImage)) && !sending) {
-            sending = true
-            error = null
-            val draft = input
-            val draftParent = replyParent
-            var tempId = 0L
-            var oldBody: String? = null
-            var oldEdited = false
-            val p0 = page
-            if (p0 != null) {
-                if (editId > 0) {
-                    val target = p0.items.firstOrNull { it.id == editId }
-                    oldBody = target?.body
-                    oldEdited = target?.edited ?: false
-                    page = p0.copy(items = p0.items.map {
-                        if (it.id == editId) it.copy(body = body, edited = true) else it
-                    })
-                } else {
-                    tempSeq -= 1
-                    tempId = tempSeq.toLong()
-                    val temp = Social.Comment(
-                        id = tempId,
-                        body = body,
-                        at = System.currentTimeMillis(),
-                        author = Social.handle().orEmpty(),
-                        parent = draftParent,
-                        mine = true,
-                        avatar = Social.avatarKey(),
-                        pending = true,
-                        localImage = photoPreview,
-                    )
-                    val items = if (draftParent == 0L) listOf(temp) + p0.items else p0.items + temp
-                    page = p0.copy(items = items, total = p0.total + 1)
-                }
-            }
-            scope.launch {
-                val path = if (editId > 0) null else shot?.let { Social.uploadImage(it) }
-                val err = when {
-                    editId > 0 -> Social.updateComment(editId, body)
-                    shot != null && path == null -> R.string.comments_photo_failed
-                    else -> Social.post(media.kind, id, body, draftParent, path)
-                }
-                sending = false
-                if (err == null) {
-                    val anchor = if (editId > 0) editId else draftParent
-                    var rootId = anchor
-                    if (rootId > 0) {
-                        val byId = page?.items.orEmpty().associateBy { it.id }
-                        var hops = 0
-                        while (hops++ < 100) {
-                            val up = byId[rootId]?.parent ?: 0L
-                            if (up == 0L) break
-                            rootId = up
-                        }
-                        open = open + rootId
-                    }
-                    editingId = 0L
-                    editingHasImage = false
-                    if (replyParent == draftParent) {
-                        input = TextFieldValue(); photo = null
-                        replyParent = 0L; replyName = null; replyTag = null
-                        focusManager.clearFocus()
-                    }
-                    page = Social.comments(media.kind, id)
-                    val roots = page?.items?.filter { it.parent == 0L }.orEmpty()
-                    val target = if (rootId > 0) roots.indexOfFirst { it.id == rootId } else 0
-                    if (target >= 0) pendingScroll = target
-                } else {
-                    if (path != null) Social.deleteImage(path)
-                    val p1 = page
-                    if (p1 != null) {
-                        page = when {
-                            editId > 0 -> p1.copy(items = p1.items.map {
-                                if (it.id == editId) it.copy(body = oldBody ?: it.body, edited = oldEdited) else it
-                            })
-                            tempId != 0L -> p1.copy(
-                                items = p1.items.filter { it.id != tempId },
-                                total = (p1.total - 1).coerceAtLeast(0),
-                            )
-                            else -> p1
-                        }
-                    }
-                    if (editId == 0L) input = draft
-                    error = err
-                }
-            }
-        }
-        Unit
-    }
-    val cancelReply = {
-        replyTag?.let {
-            val text = input.text.replaceFirst("$it ", "").trimStart()
-            input = TextFieldValue(text = text, selection = TextRange(text.length))
-        }
-        replyParent = 0L
-        replyName = null; replyTag = null
-        Unit
-    }
-    val cancelEdit = {
-        editingId = 0L
-        editingHasImage = false
-        input = TextFieldValue()
-        Unit
-    }
-    val castComment: (Social.Comment, Int) -> Unit = castComment@{ c, value ->
-        if (c.pending) return@castComment
-        val cur = page?.items?.firstOrNull { it.id == c.id }
-        if (cur != null) {
-            val before = Social.Stats(cur.likes, 0, cur.reaction, reactions = cur.reactions)
-            fun optimistic(list: List<Int>, from: Int, to: Int): List<Int> {
-                if (from == to) return list
-                val out = list.toMutableList()
-                if (from in 2..8) out.remove(from)
-                if (to in 2..8) {
-                    out.remove(to)
-                    out.add(0, to)
-                }
-                return out.take(3)
-            }
-            fun apply(s: Social.Stats) {
-                val p = page ?: return
-                val next = optimistic(cur.reactions, cur.reaction, s.mine)
-                page = p.copy(items = p.items.map {
-                    if (it.id == c.id) it.copy(
-                        likes = s.likes,
-                        reaction = s.mine,
-                        reactions = next,
-                    ) else it
-                })
-            }
-            apply(before.toggled(value))
-            scope.launch {
-                val s = Social.commentVote(c.id, value)
-                apply(s ?: before)
-            }
-        }
-    }
+    val submit: () -> Unit = { vm.submit(photoPreview) { focusManager.clearFocus() } }
+    val cancelReply: () -> Unit = { vm.cancelReply() }
+    val cancelEdit: () -> Unit = { vm.cancelEdit() }
+    val castComment: (Social.Comment, Int) -> Unit = vm::castComment
     fun settleSheet(v: Float) {
         if (dragBridge.offsetPx > closePx || v > 900f) closeSheet()
         else {
@@ -592,7 +421,7 @@ internal fun CommentsSheet(
                     Box(Modifier.size(24.dp))
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val total = page?.total ?: 0
+                            val total = vm.page?.total ?: 0
                             Text(
                                 pluralStringResource(
                                     R.plurals.comments_header, total,
@@ -622,20 +451,20 @@ internal fun CommentsSheet(
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    val p = page
+                    val p = vm.page
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = listFade.value },
                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                     ) {
                         when {
-                            p == null && failed -> item {
+                            p == null && vm.failed -> item {
                                 Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(stringResource(R.string.comments_unavailable), color = Slate500, fontSize = 13.sp, fontFamily = WorkSans)
                                         Text(
                                             stringResource(R.string.comments_tap_retry), color = Cyan, fontSize = 12.sp, fontFamily = WorkSans,
-                                            modifier = Modifier.padding(top = 6.dp).clickable { attempt++ },
+                                            modifier = Modifier.padding(top = 6.dp).clickable { vm.reload() },
                                         )
                                     }
                                 }
@@ -660,8 +489,8 @@ internal fun CommentsSheet(
                                         comment = root,
                                         depth = 0,
                                         children = kids,
-                                        expanded = root.id in open,
-                                        onToggleRoot = { open = if (root.id in open) open - root.id else open + root.id },
+                                        expanded = root.id in vm.open,
+                                        onToggleRoot = { vm.toggleOpen(root.id) },
                                         actions = threadActions,
                                     )
                                 }
@@ -703,7 +532,7 @@ internal fun CommentsSheet(
                     icon = painterResource(R.drawable.ic_developer_badge), iconSize = 72.dp, iconTint = Cyan,
                 )
                 deleteTarget?.let { comment ->
-                    val hasReplies = page?.items?.any { it.parent == comment.id } == true
+                    val hasReplies = vm.page?.items?.any { it.parent == comment.id } == true
                     ConfirmDialog(
                         title = stringResource(R.string.comments_delete_title),
                         body = stringResource(
@@ -714,32 +543,8 @@ internal fun CommentsSheet(
                         onCancel = { deleteTarget = null },
                         onConfirm = {
                             deleteTarget = null
-                            val snapshot = page
-                            val shots = listOfNotNull(comment.image) +
-                                page?.items.orEmpty().filter { it.parent == comment.id }.mapNotNull { it.image }
-                            val removedIds = mutableSetOf<Long>()
-                            val byParent = page?.items.orEmpty().groupBy { it.parent }
-                            fun collect(cid: Long) {
-                                removedIds += cid
-                                byParent[cid].orEmpty().forEach { collect(it.id) }
-                            }
-                            collect(comment.id)
-                            if (snapshot != null) {
-                                page = snapshot.copy(
-                                    items = snapshot.items.filter { it.id !in removedIds },
-                                    total = (snapshot.total - removedIds.size).coerceAtLeast(0),
-                                )
-                            }
-                            scope.launch {
-                                if (Social.deleteComment(comment.id)) {
-                                    shots.forEach { Social.deleteImage(it) }
-                                    open = open - removedIds
-                                    Social.comments(media.kind, id)?.let { page = it }
-                                    Toast.makeText(ctx, R.string.comments_deleted, Toast.LENGTH_SHORT).show()
-                                } else {
-                                    if (snapshot != null) page = snapshot
-                                    actionError = R.string.comments_delete_failed to false
-                                }
+                            vm.delete(comment) {
+                                Toast.makeText(ctx, R.string.comments_deleted, Toast.LENGTH_SHORT).show()
                             }
                         },
                     )
@@ -749,14 +554,11 @@ internal fun CommentsSheet(
                         onDismiss = { reportTarget = null },
                         onReport = { reason ->
                             reportTarget = null
-                            scope.launch {
-                                val ok = Social.reportComment(comment.id, reason)
-                                actionError = if (ok) R.string.comments_reported to true else R.string.comments_report_failed to false
-                            }
+                            vm.report(comment, reason)
                         },
                     )
                 }
-                actionError?.let { (message, ok) ->
+                vm.actionError?.let { (message, ok) ->
                     Text(
                         stringResource(message),
                         color = if (ok) Cyan else Color(0xFFF87171),
@@ -766,17 +568,12 @@ internal fun CommentsSheet(
                     )
                 }
                 Composer(
-                    field = ComposerField(input, { v ->
-                        input = if (v.text.length <= 500) v else TextFieldValue(
-                            annotatedString = AnnotatedString(v.text.take(500)),
-                            selection = TextRange(500),
-                        )
-                    }, sending, focus),
+                    field = ComposerField(vm.input, vm::updateInput, vm.sending, focus),
                     ui = ComposerUi(
-                        error?.let { stringResource(it) }, replyName, photoPreview,
-                        onCamera = photoShot, onGallery = photoPick, onRemovePhoto = { photo = null },
-                        onCancelReply = if (editingId > 0) cancelEdit else cancelReply, onSubmit = submit,
-                        editing = editingId > 0,
+                        vm.error?.let { stringResource(it) }, vm.replyName, photoPreview,
+                        onCamera = photoShot, onGallery = photoPick, onRemovePhoto = { vm.clearPhoto() },
+                        onCancelReply = if (vm.editingId > 0) cancelEdit else cancelReply, onSubmit = submit,
+                        editing = vm.editingId > 0,
                     ),
                 )
             }
@@ -814,7 +611,7 @@ internal fun CommentsSheet(
                                             .background(MetaInk.copy(alpha = 0.45f)),
                                     )
                                     ReactionRow { index ->
-                                        castComment(target, Social.reactionValue(index))
+                                        castComment(target, vm.reactionValue(index))
                                         closeActions()
                                     }
                                     if (target.mine) {
