@@ -104,6 +104,25 @@ test('bridge sort returns the same order', () => {
   assert.deepEqual(JSON.parse(doneCalls[0].out).order, order);
 });
 
+test('pref audio dub lifts dub formats above subs', () => {
+  const sub = { url: 'sub', label: 'hianime-1080p', height: 1080, english: true, enSubs: true, enAudio: false, isHls: true };
+  const dub = { url: 'dub', label: 'hianime-dub-1080p', height: 1080, english: true, enSubs: false, enAudio: false, dub: 'English', isHls: true };
+  assert.deepEqual(window.__pwRank([sub, dub]).map((f) => f.url), ['sub', 'dub']);
+  assert.deepEqual(window.__pwRank([sub, dub], { prefAudio: 2 }).map((f) => f.url), ['dub', 'sub']);
+  doneCalls.length = 0;
+  window.__pwSort('p1', JSON.stringify([sub, dub]), JSON.stringify({ prefAudio: 2 }));
+  assert.deepEqual(JSON.parse(doneCalls[0].out).order, ['dub', 'sub']);
+});
+
+test('pref quality puts the chosen rung first', () => {
+  const rung = (h) => ({ url: String(h), label: 'hianime-' + h + 'p', height: h, english: true, enSubs: true, enAudio: false, isHls: true });
+  const list = [rung(1080), rung(720), rung(480)];
+  assert.deepEqual(window.__pwRank(list).map((f) => f.url), ['1080', '720', '480']);
+  assert.deepEqual(window.__pwRank(list, { prefQuality: 1 }).map((f) => f.url), ['720', '1080', '480']);
+  assert.deepEqual(window.__pwRank(list, { prefQuality: 4 }).map((f) => f.url), ['1080', '720', '480']);
+  assert.deepEqual(window.__pwRank([rung(2160)], { prefQuality: 1 }).map((f) => f.url), ['2160']);
+});
+
 test('legs that cannot serve the title are skipped', () => {
   assert.equal(window.__pwSkip('vap', { kind: 'movie', imdb: '' }), true);
   assert.equal(window.__pwSkip('vap', { kind: 'movie', imdb: 'tt1' }), false);

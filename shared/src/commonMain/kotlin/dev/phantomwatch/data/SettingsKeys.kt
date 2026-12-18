@@ -17,6 +17,10 @@ object SettingsKeys {
     const val SEEK_STEP = "seek_step"
     const val NEXT_COUNT = "next_count"
     const val STREAM_SOURCE = "stream_source"
+    const val SOURCE_AUDIO = "source_audio"
+    const val SOURCE_SUB_LANG = "source_sub_lang"
+    const val SOURCE_AUDIO_LANG = "source_audio_lang"
+    const val SOURCE_QUALITY = "source_quality"
     const val COUNTRY = "country"
     const val NOTIFY_REPLIES = "notify_replies"
     const val NOTIFY_MENTIONS = "notify_mentions"
@@ -25,7 +29,8 @@ object SettingsKeys {
 
     val ALL = setOf(
         SUBS_ON, SUBS_SIZE, SUBS_BG, SUBS_STYLE, SAVE_HISTORY, CONTINUE_WATCHING,
-        AUTOPLAY, SKIP_INTRO, SHARE_USAGE, SEEK_STEP, NEXT_COUNT, STREAM_SOURCE, COUNTRY,
+        AUTOPLAY, SKIP_INTRO, SHARE_USAGE, SEEK_STEP, NEXT_COUNT, STREAM_SOURCE,
+        SOURCE_AUDIO, SOURCE_SUB_LANG, SOURCE_AUDIO_LANG, SOURCE_QUALITY, COUNTRY,
         NOTIFY_REPLIES, NOTIFY_MENTIONS, NOTIFY_ALL, NOTIFY_RELEASES,
     )
 }

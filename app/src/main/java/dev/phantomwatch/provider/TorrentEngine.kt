@@ -51,6 +51,10 @@ object TorrentEngine {
     fun sourceMode(ctx: Context): StreamSourceMode =
         streamSourceModeOf(Settings.choice(ctx, SettingsKeys.STREAM_SOURCE, 0))
 
+    fun audioPref(ctx: Context): Int = Settings.choice(ctx, SettingsKeys.SOURCE_AUDIO, 0)
+
+    fun qualityPref(ctx: Context): Int = Settings.choice(ctx, SettingsKeys.SOURCE_QUALITY, 0)
+
     @JvmStatic
     external fun nativeInit(context: Context): Int
 

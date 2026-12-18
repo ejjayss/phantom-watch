@@ -21,6 +21,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -74,6 +75,10 @@ fun SettingsScreen(data: SettingsData) {
                     ?: if (isTwoPane(pane)) 0 else OVERVIEW_INDEX,
             )
         }
+        var languageOpen by rememberSaveable { mutableStateOf(false) }
+        val onAction: (SettingsAction) -> Unit = { action ->
+            if (action == SettingsAction.PreferredLanguage) languageOpen = true else data.onAction(action)
+        }
         LaunchedEffect(data.settings) {
             data.settings.forEach { (key, value) -> state[key] = value }
         }
@@ -108,23 +113,35 @@ fun SettingsScreen(data: SettingsData) {
                             onSelect = { index ->
                                 categories.getOrNull(index)?.let { data.onOpenCategory(it.id) }
                                 open = index
+                                languageOpen = false
                             },
                         )
                         Box(Modifier.width(1.dp).fillMaxHeight().background(SettingsHairline))
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            SettingsDetail(
-                                category = categories.getOrNull(open) ?: categories.first(),
-                                state = state,
-                                gutter = settingsGutter(pane),
-                                showBack = false,
-                                onBack = {},
-                                onValue = onValue,
-                                onAction = data.onAction,
-                            )
+                            if (languageOpen) {
+                                PreferredLanguageScreen(
+                                    state = state,
+                                    gutter = settingsGutter(pane),
+                                    onBack = { languageOpen = false },
+                                    onValue = onValue,
+                                )
+                            } else {
+                                SettingsDetail(
+                                    category = categories.getOrNull(open) ?: categories.first(),
+                                    state = state,
+                                    gutter = settingsGutter(pane),
+                                    showBack = false,
+                                    onBack = {},
+                                    onValue = onValue,
+                                    onAction = onAction,
+                                )
+                            }
                         }
                     }
                 } else {
-                    PlatformBackHandler(enabled = open >= 0) { open = OVERVIEW_INDEX }
+                    PlatformBackHandler(enabled = languageOpen || open >= 0) {
+                        if (languageOpen) languageOpen = false else open = OVERVIEW_INDEX
+                    }
                     val holder = rememberSaveableStateHolder()
                     AnimatedContent(
                         targetState = open,
@@ -140,7 +157,14 @@ fun SettingsScreen(data: SettingsData) {
                     ) { index ->
                         holder.SaveableStateProvider(index) {
                             val category = categories.getOrNull(index)
-                            if (category != null) {
+                            if (languageOpen) {
+                                PreferredLanguageScreen(
+                                    state = state,
+                                    gutter = settingsGutter(pane),
+                                    onBack = { languageOpen = false },
+                                    onValue = onValue,
+                                )
+                            } else if (category != null) {
                                 SettingsDetail(
                                     category = category,
                                     state = state,
@@ -148,7 +172,7 @@ fun SettingsScreen(data: SettingsData) {
                                     showBack = true,
                                     onBack = { open = OVERVIEW_INDEX },
                                     onValue = onValue,
-                                    onAction = data.onAction,
+                                    onAction = onAction,
                                 )
                             } else {
                                 SettingsRoot(

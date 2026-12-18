@@ -12,18 +12,23 @@
     return { formats: [], subs: [], skipped: true };
   }
 
-  // pick order: real height, sub over dub, known height, 1080p or higher with en subs,
+  // pick order: real height, sub over dub, known height, preferred rung, 1080p or higher with en subs,
   // fixed rung over auto, en subs, subs with verified english audio, english, height
   // auto height is ladder ceiling not what it serves, 0 height once won and sat dead
   // 268p auto while its own 1080p rung served 804
-  /** @param {Format} f @returns {number[]} */
-  function rankOf(f) {
+  // dub pref flips the dub tier, quality pref matches height ahead of the 1080p subs rule
+  /** @param {Format} f @param {{prefAudio?: number, prefQuality?: number}} [prefs] @returns {number[]} */
+  function rankOf(f, prefs) {
     var h = typeof f.height === 'number' ? f.height : 0;
     var auto = /-auto$/.test(f.label || '');
+    var p = prefs || {};
+    var dub = f.dub ? 1 : 0;
+    var qh = [0, 720, 1080, 1440, 2160][p.prefQuality || 0] || 0;
     return [
       h < 0 ? 0 : 1,
-      f.dub ? 0 : 1,
+      p.prefAudio === 2 ? dub : (dub ? 0 : 1),
       h > 0 ? 1 : 0,
+      (qh > 0 && h === qh) ? 1 : 0,
       (f.enSubs && h >= 1080) ? 1 : 0,
       auto ? 0 : 1,
       f.enSubs ? 1 : 0,
@@ -33,11 +38,11 @@
     ];
   }
 
-  /** @param {Format[]} formats @returns {Format[]} */
-  function pwRank(formats) {
+  /** @param {Format[]} formats @param {{prefAudio?: number, prefQuality?: number}} [prefs] @returns {Format[]} */
+  function pwRank(formats, prefs) {
     return (formats || []).slice().sort(function (a, b) {
-      var x = rankOf(a);
-      var y = rankOf(b);
+      var x = rankOf(a, prefs);
+      var y = rankOf(b, prefs);
       for (var i = 0; i < x.length; i++) {
         if (x[i] !== y[i]) return y[i] - x[i];
       }
@@ -1678,10 +1683,11 @@
   window.__pwSubsFor = pwSubsFor;
   window.__pwHttp = http;
   window.__pwNormalize = normalized;
-  window.__pwSort = function (id, formatsJson) {
-    var list;
+  window.__pwSort = function (id, formatsJson, prefsJson) {
+    var list, prefs = {};
     try { list = JSON.parse(formatsJson); } catch (e) { pw.fail(id, 'sort args'); return; }
-    var order = pwRank(list).map(function (f) { return f.url; });
+    try { if (prefsJson) prefs = JSON.parse(prefsJson) || {}; } catch (e) { prefs = {}; }
+    var order = pwRank(list, prefs).map(function (f) { return f.url; });
     pw.done(id, JSON.stringify({ order: order }));
   };
   window.__pwRun = function (id, name, argsJson) {

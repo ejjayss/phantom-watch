@@ -42,8 +42,11 @@ import dev.phantomwatch.res.ic_row_play
 import dev.phantomwatch.res.ic_row_refresh
 import dev.phantomwatch.res.ic_row_seek
 import dev.phantomwatch.res.ic_row_shield
+import dev.phantomwatch.res.ic_row_signal
 import dev.phantomwatch.res.ic_row_tag
 import dev.phantomwatch.res.ic_row_text
+import dev.phantomwatch.res.ic_row_volume
+import dev.phantomwatch.res.ic_row_wifi
 import dev.phantomwatch.res.ic_source_code
 import dev.phantomwatch.res.ic_style
 import dev.phantomwatch.res.ic_trash
@@ -102,10 +105,26 @@ import dev.phantomwatch.res.you_section_player
 import dev.phantomwatch.res.you_section_player_blurb
 import dev.phantomwatch.res.you_section_region
 import dev.phantomwatch.res.you_section_region_blurb
+import dev.phantomwatch.res.you_section_sources
+import dev.phantomwatch.res.you_section_sources_blurb
 import dev.phantomwatch.res.you_section_subtitles
 import dev.phantomwatch.res.you_section_subtitles_blurb
 import dev.phantomwatch.res.you_section_support
 import dev.phantomwatch.res.you_section_support_blurb
+import dev.phantomwatch.res.you_sources_language
+import dev.phantomwatch.res.you_sources_language_note
+import dev.phantomwatch.res.you_sources_quality
+import dev.phantomwatch.res.you_sources_quality_1080
+import dev.phantomwatch.res.you_sources_quality_1440
+import dev.phantomwatch.res.you_sources_quality_2160
+import dev.phantomwatch.res.you_sources_quality_720
+import dev.phantomwatch.res.you_sources_quality_auto
+import dev.phantomwatch.res.you_sources_quality_note
+import dev.phantomwatch.res.you_sources_version
+import dev.phantomwatch.res.you_sources_version_auto
+import dev.phantomwatch.res.you_sources_version_dub
+import dev.phantomwatch.res.you_sources_version_note
+import dev.phantomwatch.res.you_sources_version_sub
 import dev.phantomwatch.res.you_subs_background
 import dev.phantomwatch.res.you_subs_bg_dim
 import dev.phantomwatch.res.you_subs_bg_note
@@ -177,7 +196,7 @@ sealed interface SettingItem {
     ) : SettingItem
 }
 
-enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom, Announcements }
+enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom, Announcements, PreferredLanguage }
 
 data class SettingCategory(
     val id: String,
@@ -216,19 +235,6 @@ fun settingsCatalog(
                 Res.string.you_playback_skip_note,
             ),
             SettingItem.Choice(
-                SettingsKeys.STREAM_SOURCE,
-                Res.string.you_playback_source,
-                Res.drawable.ic_row_play,
-                Res.string.you_playback_source_note,
-                options = listOf(
-                    Res.string.you_playback_source_auto,
-                    Res.string.you_playback_source_torrent_first,
-                    Res.string.you_playback_source_torrent_only,
-                    Res.string.you_playback_source_providers_only,
-                ),
-                default = 0,
-            ),
-            SettingItem.Choice(
                 SettingsKeys.SEEK_STEP,
                 Res.string.you_player_seek,
                 Res.drawable.ic_row_seek,
@@ -255,6 +261,59 @@ fun settingsCatalog(
             ),
         ),
         iconScale = 1.06f,
+    ),
+    SettingCategory(
+        id = "sources",
+        icon = Res.drawable.ic_row_wifi,
+        title = Res.string.you_section_sources,
+        blurb = Res.string.you_section_sources_blurb,
+        items = listOf(
+            SettingItem.Choice(
+                SettingsKeys.STREAM_SOURCE,
+                Res.string.you_playback_source,
+                Res.drawable.ic_row_play,
+                Res.string.you_playback_source_note,
+                options = listOf(
+                    Res.string.you_playback_source_auto,
+                    Res.string.you_playback_source_torrent_first,
+                    Res.string.you_playback_source_torrent_only,
+                    Res.string.you_playback_source_providers_only,
+                ),
+                default = 0,
+            ),
+            SettingItem.Action(
+                SettingsAction.PreferredLanguage,
+                Res.string.you_sources_language,
+                Res.drawable.ic_row_text,
+                Res.string.you_sources_language_note,
+            ),
+            SettingItem.Choice(
+                SettingsKeys.SOURCE_AUDIO,
+                Res.string.you_sources_version,
+                Res.drawable.ic_row_volume,
+                Res.string.you_sources_version_note,
+                options = listOf(
+                    Res.string.you_sources_version_auto,
+                    Res.string.you_sources_version_sub,
+                    Res.string.you_sources_version_dub,
+                ),
+                default = 0,
+            ),
+            SettingItem.Choice(
+                SettingsKeys.SOURCE_QUALITY,
+                Res.string.you_sources_quality,
+                Res.drawable.ic_row_signal,
+                Res.string.you_sources_quality_note,
+                options = listOf(
+                    Res.string.you_sources_quality_auto,
+                    Res.string.you_sources_quality_720,
+                    Res.string.you_sources_quality_1080,
+                    Res.string.you_sources_quality_1440,
+                    Res.string.you_sources_quality_2160,
+                ),
+                default = 0,
+            ),
+        ),
     ),
     SettingCategory(
         id = "subtitles",

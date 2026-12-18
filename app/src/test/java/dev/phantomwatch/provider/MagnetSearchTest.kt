@@ -216,6 +216,76 @@ class MagnetSearchTest {
     }
 
     @Test
+    fun parsesMediaFusionStreams() {
+        val body = javaClass.getResourceAsStream("/mediafusion_s1e77.json")!!
+            .bufferedReader().use { it.readText() }
+        val c = MagnetSearch.parseMediaFusion(body)
+        // 7 streams in fixture, pack has a 32 char hash and must drop
+        assertEquals(6, c.size)
+        assertTrue(c.all { it.source == "mediafusion" })
+        val uindex = c[0]
+        assertEquals("[Judas] Dragon Ball Super - 077.mkv", uindex.name)
+        assertEquals(111, uindex.seeders)
+        assertEquals(38_030_000_000L, uindex.sizeBytes)
+        assertEquals(1080, uindex.height)
+        assertTrue(uindex.input.contains("4b79590bac5a00926bc1e1e06926034e57d184f6"))
+        assertTrue(uindex.input.contains("gbitt.info"))
+        assertFalse(c.any { it.input.contains("492ead54d1af48ed7aba4d062816216d") })
+        assertTrue(MagnetSearch.episodeMatches(c[1].name, 1, 77))
+        assertEquals(0, c[1].seeders)
+        assertTrue(MagnetSearch.episodeMatches(c[2].name, 1, 77))
+        assertEquals(10, c[2].seeders)
+        assertTrue(MagnetSearch.episodeMatches(c[3].name, 1, 77))
+        assertEquals(19, c[3].seeders)
+        assertEquals(1080, c[4].height)
+        assertEquals(720, c[5].height)
+        assertTrue(c.all { it.packSize })
+        val mixed = """
+            {"streams":[
+              {"name":"MediaFusion","description":"📦 1.50 GB 👤 12","infoHash":"2849211f150e966ef7924f43aec22727a644e10d","behaviorHints":{"filename":"Show.S01E01.1080p.mkv"}},
+              {"name":"MediaFusion","description":"debrid only","url":"https://example.invalid/x"}
+            ]}
+        """.trimIndent()
+        val one = MagnetSearch.parseMediaFusion(mixed)
+        assertEquals(1, one.size)
+        assertEquals(12, one[0].seeders)
+        assertEquals(1_500_000_000L, one[0].sizeBytes)
+        assertFalse(one[0].input.contains("dht"))
+    }
+
+    @Test
+    fun rankAllowsLargeEpisodeInsidePack() {
+        val packEp = cand("[Judas] Dragon Ball Super - 077.mkv", size = 38_000_000_000L, seeds = 111).copy(packSize = true)
+        val ranked = MagnetSearch.rank(listOf(packEp), "1", "77", movie = false, title = "Dragon Ball Super")
+        assertEquals(listOf(packEp), ranked)
+        val plainer = packEp.copy(packSize = false)
+        assertTrue(MagnetSearch.rank(listOf(plainer), "1", "77", movie = false, title = "Dragon Ball Super").isEmpty())
+    }
+
+    @Test
+    fun audioPreferenceFlipsSubAndDubTiers() {
+        val subOnly = cand("Show S01E01 1080p ENG SUB x264", seeds = 20)
+        val audioOnly = cand("Show S01E01 1080p English Audio x264", seeds = 20)
+        val auto = MagnetSearch.rank(listOf(subOnly, audioOnly), "1", "1", movie = false, title = "Show")
+        assertEquals(listOf(subOnly, audioOnly), auto)
+        val dub = MagnetSearch.rank(listOf(subOnly, audioOnly), "1", "1", movie = false, title = "Show", prefAudio = 2)
+        assertEquals(listOf(audioOnly, subOnly), dub)
+        assertEquals(5, MagnetSearch.langTier("Movie 1080p ENG SUB Dual Audio", "", prefAudio = 2))
+    }
+
+    @Test
+    fun qualityPreferencePuts720RungFirst() {
+        val f1080 = cand("Show S01E01 1080p x264", seeds = 20)
+        val f720 = cand("Show S01E01 720p x264", seeds = 20)
+        assertEquals(listOf(f1080, f720), MagnetSearch.rank(listOf(f1080, f720), "1", "1", movie = false, title = "Show"))
+        val ranked = MagnetSearch.rank(listOf(f1080, f720), "1", "1", movie = false, title = "Show", prefQuality = 1)
+        assertEquals(listOf(f720, f1080), ranked)
+        val f2160 = cand("Show S01E01 2160p x264", seeds = 20)
+        val lone = MagnetSearch.rank(listOf(f2160), "1", "1", movie = false, title = "Show", prefQuality = 1)
+        assertEquals(listOf(f2160), lone)
+    }
+
+    @Test
     fun languageTiersFromReleaseNames() {
         assertEquals(5, MagnetSearch.langTier("Movie 1080p ENG SUB Dual Audio"))
         assertEquals(4, MagnetSearch.langTier("[Ommex] Show Episode 945 [ENG SUB][1080p x265 AAC]"))

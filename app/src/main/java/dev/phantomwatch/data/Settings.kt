@@ -17,6 +17,10 @@ object Settings {
     const val SEEK_STEP = SettingsKeys.SEEK_STEP
     const val NEXT_COUNT = SettingsKeys.NEXT_COUNT
     const val STREAM_SOURCE = SettingsKeys.STREAM_SOURCE
+    const val SOURCE_AUDIO = SettingsKeys.SOURCE_AUDIO
+    const val SOURCE_SUB_LANG = SettingsKeys.SOURCE_SUB_LANG
+    const val SOURCE_AUDIO_LANG = SettingsKeys.SOURCE_AUDIO_LANG
+    const val SOURCE_QUALITY = SettingsKeys.SOURCE_QUALITY
 
     const val SIZE_SMALL = 0
     const val SIZE_MEDIUM = 1

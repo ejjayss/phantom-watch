@@ -53,7 +53,7 @@ import dev.phantomwatch.ui.WorkSans
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-private val PlaybackIds = setOf("playback", "subtitles")
+private val PlaybackIds = setOf("playback", "sources", "subtitles")
 
 @Composable
 internal fun SettingsRoot(

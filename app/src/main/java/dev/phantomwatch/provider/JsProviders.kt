@@ -109,13 +109,18 @@ object JsProviders {
                     .put("dub", f.dub.orEmpty()),
             )
         }
+        val prefs = JSONObject()
+        app?.let {
+            prefs.put("prefAudio", TorrentEngine.audioPref(it))
+            prefs.put("prefQuality", TorrentEngine.qualityPref(it))
+        }
         val out = withTimeoutOrNull(8000) {
             val w = view() ?: return@withTimeoutOrNull null
             ready.await()
             val id = "s" + seq.incrementAndGet()
             val d = CompletableDeferred<JSONObject?>()
             waiting[id] = d
-            val js = "window.__pwSort(${JSONObject.quote(id)}, ${JSONObject.quote(arr.toString())})"
+            val js = "window.__pwSort(${JSONObject.quote(id)}, ${JSONObject.quote(arr.toString())}, ${JSONObject.quote(prefs.toString())})"
             main.post { w.evaluateJavascript(js, null) }
             try {
                 d.await()

@@ -13,6 +13,10 @@ object DubPref {
     fun get(ctx: Context, kind: String, id: String): String? =
         prefs(ctx).getString("$kind|$id", null)?.ifBlank { null }
 
+    // per title pick first, then the preferred audio language from settings
+    fun getOrLang(ctx: Context, kind: String, id: String): String? =
+        get(ctx, kind, id) ?: Languages.name(Settings.choice(ctx, Settings.SOURCE_AUDIO_LANG, 0))
+
     fun set(ctx: Context, kind: String, id: String, label: String?) {
         val e = prefs(ctx).edit()
         if (label == null) e.remove("$kind|$id") else e.putString("$kind|$id", label)

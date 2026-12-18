@@ -41,6 +41,10 @@ class SettingsRepository(context: Context) {
         Settings.SEEK_STEP to choice(Settings.SEEK_STEP, 1),
         Settings.NEXT_COUNT to choice(Settings.NEXT_COUNT, 1),
         Settings.STREAM_SOURCE to choice(Settings.STREAM_SOURCE, 0),
+        Settings.SOURCE_AUDIO to choice(Settings.SOURCE_AUDIO, 0),
+        Settings.SOURCE_SUB_LANG to choice(Settings.SOURCE_SUB_LANG, 0),
+        Settings.SOURCE_AUDIO_LANG to choice(Settings.SOURCE_AUDIO_LANG, 0),
+        Settings.SOURCE_QUALITY to choice(Settings.SOURCE_QUALITY, 0),
         Settings.SUBS_BG to choice(Settings.SUBS_BG, Settings.BG_DIM),
         Settings.SUBS_STYLE to choice(Settings.SUBS_STYLE, Settings.STYLE_OUTLINED),
         Settings.SAVE_HISTORY to if (on(Settings.SAVE_HISTORY, true)) 1 else 0,
@@ -58,7 +62,8 @@ class SettingsRepository(context: Context) {
     fun applyValue(key: String, value: Int) {
         when (key) {
             Settings.SUBS_SIZE, Settings.SUBS_BG, Settings.SUBS_STYLE, Settings.SEEK_STEP,
-            Settings.NEXT_COUNT, Settings.STREAM_SOURCE, SettingsKeys.COUNTRY,
+            Settings.NEXT_COUNT, Settings.STREAM_SOURCE, Settings.SOURCE_AUDIO, Settings.SOURCE_QUALITY,
+            Settings.SOURCE_SUB_LANG, Settings.SOURCE_AUDIO_LANG, SettingsKeys.COUNTRY,
             -> setChoice(key, value)
             Settings.SHARE_USAGE -> setShareUsage(value != 0)
             else -> setOn(key, value != 0)
