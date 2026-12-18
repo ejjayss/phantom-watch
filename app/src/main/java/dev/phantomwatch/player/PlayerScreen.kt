@@ -143,6 +143,8 @@ internal fun PlayerScreen(title: String,
     onOpenTitle: (Title) -> Unit = {},
     startFullscreen: Boolean = false,) {
     val context = LocalContext.current
+    val container = dev.phantomwatch.di.LocalAppContainer.current
+    val settings = container.settings
     val activity = context as? android.app.Activity
     val token = remember { PlayerUi.token }
     LaunchedEffect(Unit) { PlayerUi.brightness?.let { PlayerUi.applyBrightness(activity, it) } }
@@ -177,7 +179,8 @@ internal fun PlayerScreen(title: String,
         if (buildError != null) AppLog.d("build crash $buildError") else AppLog.d("built")
     }
     val controller = remember(media.id, season, episode) {
-        PlayerController(context, media, season, episode, meta, resumeScope).also {
+        val deps = PlayerDeps(context, container.settings, container.resume, container.downloads)
+        PlayerController(deps, media, season, episode, meta, resumeScope).also {
             it.exoOrNull = player
             it.onBack = onBack
             it.fullscreen = startFullscreen
@@ -300,8 +303,8 @@ internal fun PlayerScreen(title: String,
     LaunchedEffect(controller.current.url) { controller.subs.runOsSubs() }
     LaunchedEffect(controller.current.url) { controller.subs.sync() }
     LaunchedEffect(controller.current.url) { controller.subs.watchSelection() }
-    val subSize = remember { Settings.sizeScale(Settings.choice(context, Settings.SUBS_SIZE, Settings.SIZE_MEDIUM)) }
-    val subBg = remember { Settings.bgAlpha(Settings.choice(context, Settings.SUBS_BG, Settings.BG_DIM)) }
+    val subSize = remember { Settings.sizeScale(settings.choice(Settings.SUBS_SIZE, Settings.SIZE_MEDIUM)) }
+    val subBg = remember { Settings.bgAlpha(settings.choice(Settings.SUBS_BG, Settings.BG_DIM)) }
     LaunchedEffect(controller.embedNames) { controller.detectEmbedLang() }
 
     DisposableEffect(exo) {
@@ -314,7 +317,7 @@ internal fun PlayerScreen(title: String,
     }
     var episodeSwitch by remember { mutableStateOf(false) }
     LaunchedEffect(controller.episodesOpen) { controller.loadEpisodesDetail() }
-    val skipOn = remember { Settings.on(context, Settings.SKIP_INTRO, true) }
+    val skipOn = remember { settings.on(Settings.SKIP_INTRO, true) }
     LaunchedEffect(controller.current.url, controller.durationMs > 0) {
         controller.setLiveSkipFill(controller.durationMs, skipOn)
     }
@@ -638,8 +641,8 @@ internal fun PlayerScreen(title: String,
     val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val tablet = cfg.screenWidthDp >= 840
     Box(Modifier.fillMaxSize()) {
-        if (Settings.on(context, Settings.AUTOPLAY, true)) {
-            NextUpHost(exo, media, season, episode, onEpisode, Settings.nextSeconds(Settings.choice(context, Settings.NEXT_COUNT, 1)))
+        if (settings.on(Settings.AUTOPLAY, true)) {
+            NextUpHost(exo, media, season, episode, onEpisode, Settings.nextSeconds(settings.choice(Settings.NEXT_COUNT, 1)))
         }
         if (Pip.inPip) {
             stage(0.dp, false)

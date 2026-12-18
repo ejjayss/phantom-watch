@@ -10,10 +10,10 @@ import dev.phantomwatch.R
 import dev.phantomwatch.UpdateInstallActivity
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.UpdateChecker
-import dev.phantomwatch.data.Downloads
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
+import dev.phantomwatch.di.appContainer
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -145,7 +145,7 @@ internal object PhantomDownload {
             false
         } else {
             context.startActivity(intent)
-            Downloads.noteHandoff(context, job)
+            context.appContainer().downloads.noteHandoff(job)
             true
         }
     } catch (_: Exception) {

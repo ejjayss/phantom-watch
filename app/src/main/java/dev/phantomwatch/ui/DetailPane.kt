@@ -5,7 +5,6 @@ import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import dev.phantomwatch.core.isWifi
-import dev.phantomwatch.data.Resume
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.provider.Resolve
 
@@ -19,6 +18,7 @@ internal fun DetailPane(
 ) {
     if (item == null) return
     val ctx = LocalContext.current
+    val resume = dev.phantomwatch.di.LocalAppContainer.current.resume
     DetailScreen(
         item = item,
         onClose = onClose,
@@ -29,7 +29,7 @@ internal fun DetailPane(
             if (isWifi(ctx)) {
                 val (s, e) = if (t.kind == "movie") "" to ""
                 else {
-                    val r = Resume.recent(ctx).firstOrNull { it.kind == t.kind && it.id == t.id }
+                    val r = resume.recent().firstOrNull { it.kind == t.kind && it.id == t.id }
                     (r?.season?.ifBlank { "1" } ?: "1") to (r?.episode?.ifBlank { "1" } ?: "1")
                 }
                 Resolve.prefetch(t, s, e)

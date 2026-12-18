@@ -21,11 +21,13 @@ import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.core.Telemetry
 import dev.phantomwatch.data.DetailCache
-import dev.phantomwatch.data.Downloads
+import dev.phantomwatch.data.DownloadsRepository
 import dev.phantomwatch.data.Dub
 import dev.phantomwatch.data.DubPref
 import dev.phantomwatch.data.Resume
+import dev.phantomwatch.data.ResumeRepository
 import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.SettingsRepository
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
@@ -53,26 +55,19 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-private const val SEEK_SETTLE_MS = 250L
-
-// dead provider stack bans every host, past this many swaps loop is not recovering
-private const val MAX_SWAPS = 3
-
-internal fun burstSeconds(prevSide: SeekSide?, side: SeekSide, deltaMs: Long, prevTotal: Int, stepSec: Int): Int =
-    if (prevSide == side && deltaMs < 1000) prevTotal + stepSec else stepSec
-
-internal fun isDoubleTap(prevSide: ZoneTap?, prevAt: Long, now: Long, side: ZoneTap): Boolean =
-    prevSide == side && now - prevAt < 320
-
 @Suppress("LargeClass")
 internal class PlayerController(
-    private val context: Context,
+    private val deps: PlayerDeps,
     private val media: Title,
     private val season: String,
     private val episode: String,
     private val meta: MediaMetadata,
     private val scope: CoroutineScope,
 ) {
+    private val context: Context get() = deps.context
+    private val settings: SettingsRepository get() = deps.settings
+    private val resume: ResumeRepository get() = deps.resume
+    private val downloads: DownloadsRepository get() = deps.downloads
     var exoOrNull: ExoPlayer? = null
         internal set
     var resolved by mutableStateOf<Stream?>(null)
@@ -272,11 +267,14 @@ internal class PlayerController(
 
     val subs: SubsController by lazy {
         SubsController(
-            context = context,
-            exo = requireNotNull(exoOrNull),
-            streamProvider = { current },
-            season = season,
-            episode = episode,
+            deps = SubsDeps(
+                context = context,
+                settings = settings,
+                exo = requireNotNull(exoOrNull),
+                streamProvider = { current },
+                season = season,
+                episode = episode,
+            ),
             scope = scope,
             tracks = { latestTracks },
             attach = { s, u, p, a -> attachSubs(s, u, current, p, a) },
@@ -405,7 +403,7 @@ internal class PlayerController(
         val same = exo.currentMediaItem?.localConfiguration?.uri?.toString() == r.url
         if (same && exo.playbackState != Player.STATE_IDLE) return
         val saved = if (same) Resume.startAt(exo.currentPosition, exo.duration)
-        else Resume.position(context, media.kind, media.id, season, episode)
+        else resume.position(media.kind, media.id, season, episode)
         if (saved > 0) AppLog.d("resume at ${saved / 1000}s")
         attach(saved)
     }
@@ -465,12 +463,12 @@ internal class PlayerController(
     }
 
     fun saveProgress(positionMs: Long, durationMs: Long) {
-        if (Settings.on(context, Settings.SAVE_HISTORY, true)) {
-            Resume.save(context, media, season, episode, positionMs, durationMs)
+        if (settings.on(Settings.SAVE_HISTORY, true)) {
+            resume.save(media, season, episode, positionMs, durationMs)
         }
         // downloaded files live in own store, keep library thumbnail progress in sync with what player recorded
         if (localFile) {
-            Downloads.updateProgress(context, media.id, season, episode, positionMs, durationMs)
+            downloads.updateProgress(media.id, season, episode, positionMs, durationMs)
         }
     }
 
@@ -717,7 +715,7 @@ internal class PlayerController(
     }
 
     fun skipIntro() {
-        if (!Settings.on(context, Settings.SKIP_INTRO, true)) return
+        if (!settings.on(Settings.SKIP_INTRO, true)) return
         val exo = exoOrNull ?: return
         current.intro?.last?.let { exo.seekTo(it) }
     }
@@ -744,7 +742,7 @@ internal class PlayerController(
     }
 
     private fun seekStepSec(): Int =
-        Settings.seekSeconds(Settings.choice(context, Settings.SEEK_STEP, 1))
+        Settings.seekSeconds(settings.choice(Settings.SEEK_STEP, 1))
 
     fun accSeek(side: SeekSide) {
         val exo = exoOrNull ?: return

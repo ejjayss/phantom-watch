@@ -79,9 +79,12 @@ class MainActivity : ComponentActivity() {
             },
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        val container = (application as PhantomApp).container
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(), typography = PhantomTypography()) {
-                Surface(modifier = Modifier.fillMaxSize()) { AppRoot() }
+            androidx.compose.runtime.CompositionLocalProvider(dev.phantomwatch.di.LocalAppContainer provides container) {
+                MaterialTheme(colorScheme = darkColorScheme(), typography = PhantomTypography()) {
+                    Surface(modifier = Modifier.fillMaxSize()) { AppRoot() }
+                }
             }
         }
         UpdateNotice.show(this)

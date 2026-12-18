@@ -263,7 +263,7 @@ private fun SubtitleLayer(cues: String, style: Pair<Float, Float>?, topPx: Float
     if (cues.isEmpty()) return
     val d = LocalDensity.current
     val ctx = LocalContext.current
-    val outlined = Settings.choice(ctx, SettingsKeys.SUBS_STYLE, Settings.STYLE_OUTLINED) == Settings.STYLE_OUTLINED
+    val outlined = dev.phantomwatch.di.LocalAppContainer.current.settings.choice(SettingsKeys.SUBS_STYLE, Settings.STYLE_OUTLINED) == Settings.STYLE_OUTLINED
     val top = topPx?.let { with(d) { it.toDp() } }
     BoxWithConstraints(
         Modifier.fillMaxSize().then(if (top != null) Modifier.padding(top = top) else Modifier),
