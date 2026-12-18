@@ -12,6 +12,23 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
+
+// retry or relink starts a new resolve while the old one is still awaiting,
+// the old token losing the race is how stale results used to overwrite fresh ones
+internal class GenerationGuard {
+    private val current = AtomicLong(0)
+
+    fun next(): Long = current.incrementAndGet()
+
+    fun isCurrent(token: Long): Boolean = token == current.get()
+
+    fun dropIfStale(token: Long, tag: String): Boolean {
+        if (isCurrent(token)) return false
+        AppLog.d(tag)
+        return true
+    }
+}
 
 object Resolve {
     data class Bundle(val formats: List<VideoFormat>, val subs: List<Sub>, val imdb: String?)

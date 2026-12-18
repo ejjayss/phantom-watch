@@ -38,6 +38,7 @@ import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.withDub
 import dev.phantomwatch.lan.LanShare
 import dev.phantomwatch.provider.DeadReleases
+import dev.phantomwatch.provider.GenerationGuard
 import dev.phantomwatch.provider.JsProviders
 import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
@@ -226,8 +227,7 @@ internal class PlayerViewModel(
     var onBack: () -> Unit = {}
         internal set
 
-    // magnets that failed this session, retry skips them instead of
-    // picking same dead torrent
+    // magnets that failed this session, retry skips picking same dead torrent
     private val failedTorrentInputs = mutableSetOf<String>()
     private var lastTorrentInput: String? = null
 
@@ -249,6 +249,7 @@ internal class PlayerViewModel(
     private var gaveUpSent = false
 
     private var forceResolve = false
+    private val resolveGuard = GenerationGuard()
 
     private var directErrs = 0
 
@@ -319,10 +320,11 @@ internal class PlayerViewModel(
     suspend fun resolve() {
         if (resolved != null && !forceResolve) return
         forceResolve = false
+        val token = resolveGuard.next()
         try {
             val bundle = resolveBundle()
-            // resolve ranks banned host last never drops it, filtering it out is
-            // how one false positive erased provider from picker and dub menu
+            if (resolveGuard.dropIfStale(token, "stale resolve dropped")) return
+            // resolve ranks banned host last, filtering it out erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }
             resolvedFormats = liveFormats
             AppLog.d("direct ${liveFormats.size} formats subs=${bundle.subs.size}")
@@ -356,9 +358,10 @@ internal class PlayerViewModel(
             resolveErr = null
             live = resolved
         } catch (e: CancellationException) {
-            TorrentEngine.stopAsync()
+            if (resolveGuard.isCurrent(token)) TorrentEngine.stopAsync()
             throw e
         } catch (e: Exception) {
+            if (resolveGuard.dropIfStale(token, "stale resolve error dropped")) return
             TorrentEngine.stopAsync()
             torrentStage = null
             resolveErr = e.message ?: context.getString(R.string.player_resolve_failed)
@@ -715,8 +718,7 @@ internal class PlayerViewModel(
         val exo = exoOrNull ?: return
         val d = exo.duration
         if (d > 0) exo.seekTo((f * d).toLong())
-        // bar seek happens with chrome up, only restarts timer, swipe seek happens with chrome down
-        // and finger still on picture, waking player over frame user just picked ruins it
+        // bar seek only restarts timer, waking player over picked frame ruins swipe seek
         if (controls) poke()
     }
 
@@ -883,8 +885,7 @@ internal class PlayerViewModel(
                     0
                 }
                 val span = (max - min).coerceAtLeast(1)
-                // stream only moves in whole steps, drag float and round it for stream
-                // while readout follows float, otherwise bar and percent jump several at once
+                // stream moves in whole steps, round drag float while readout follows float or bar jumps
                 if (volFrac < 0f) {
                     volFrac = ((audio.getStreamVolume(AudioManager.STREAM_MUSIC) - min).toFloat() / span)
                         .coerceIn(0f, 1f)
