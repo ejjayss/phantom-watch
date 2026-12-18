@@ -137,7 +137,6 @@ import dev.phantomwatch.core.Push
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.social.MentionHandle
 import dev.phantomwatch.social.Social
-import dev.phantomwatch.social.watchComments
 import dev.phantomwatch.ui.settings.trashPainter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive

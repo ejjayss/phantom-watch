@@ -223,7 +223,7 @@ internal fun AppRoot() {
     }
     // user browses while clip keys and first stream warm in the background
     LaunchedEffect(browse.trending) {
-        preloadClips(browse.trending, scope)
+        preloadClips(browse.trending, scope, container.social)
     }
     LaunchedEffect(PushOpen.about) {
         if (!PushOpen.about) return@LaunchedEffect

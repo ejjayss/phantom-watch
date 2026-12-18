@@ -120,6 +120,7 @@ import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
 import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.PhantomInstallDialog
+import dev.phantomwatch.ui.screenViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -178,20 +179,15 @@ internal fun PlayerScreen(title: String,
     LaunchedEffect(player, buildError) {
         if (buildError != null) AppLog.d("build crash $buildError") else AppLog.d("built")
     }
-    val controller = remember(media.id, season, episode) {
+    val controller: PlayerViewModel = screenViewModel("${media.kind}:${media.id}:$season:$episode") {
         val deps = PlayerDeps(context, container.settings, container.resume, container.downloads)
-        PlayerController(deps, media, season, episode, meta, resumeScope).also {
+        PlayerViewModel(deps, media, season, episode, meta).also {
             it.exoOrNull = player
             it.onBack = onBack
             it.fullscreen = startFullscreen
             it.controls = !startFullscreen
             if (initial != null) it.seed(initial)
         }
-    }
-    // installed before resolving early return below, backing out
-    // mid resolve still stops torrent only half started
-    DisposableEffect(controller) {
-        onDispose { controller.onScreenDisposed() }
     }
     LaunchedEffect(media.id, media.kind, season, episode, controller.retryN) {
         controller.resolve()

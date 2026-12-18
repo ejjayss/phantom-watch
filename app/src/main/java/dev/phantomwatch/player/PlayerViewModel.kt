@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -56,14 +58,14 @@ import org.json.JSONObject
 import kotlin.math.roundToInt
 
 @Suppress("LargeClass")
-internal class PlayerController(
+internal class PlayerViewModel(
     private val deps: PlayerDeps,
     private val media: Title,
     private val season: String,
     private val episode: String,
     private val meta: MediaMetadata,
-    private val scope: CoroutineScope,
-) {
+) : ViewModel() {
+    private val scope: CoroutineScope get() = viewModelScope
     private val context: Context get() = deps.context
     private val settings: SettingsRepository get() = deps.settings
     private val resume: ResumeRepository get() = deps.resume
@@ -472,7 +474,11 @@ internal class PlayerController(
         }
     }
 
-    fun onScreenDisposed() {
+    override fun onCleared() {
+        onScreenDisposed()
+    }
+
+    private fun onScreenDisposed() {
         TorrentEngine.stopAsync()
         val exo = exoOrNull ?: return
         LanShare.stop()
@@ -891,11 +897,6 @@ internal class PlayerController(
                 swipeHud = SwipeHud(false, volFrac)
             }
         }
-    }
-
-    fun onSwipeEnd() {
-        swipeActive = false
-        volFrac = -1f
     }
 
     fun onCues(cues: List<Cue>) {

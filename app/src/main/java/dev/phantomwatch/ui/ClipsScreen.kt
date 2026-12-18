@@ -85,6 +85,7 @@ import dev.phantomwatch.core.ioDispatcher
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.TmdbHost
+import dev.phantomwatch.di.LocalAppContainer
 import dev.phantomwatch.player.ThumbButton
 import dev.phantomwatch.player.TrailerBridge
 import dev.phantomwatch.social.Social
@@ -107,7 +108,7 @@ internal suspend fun clipKeyOf(t: Title): String? {
     return Tmdb.clipKey(TmdbHost.key, t.kind, t.id)?.also { clipKeys[id] = it }
 }
 
-internal fun preloadClips(titles: List<Title>, scope: CoroutineScope) {
+internal fun preloadClips(titles: List<Title>, scope: CoroutineScope, social: dev.phantomwatch.social.Social) {
     TrailerBridge.warm()
     scope.launch {
         if (titles.isEmpty()) return@launch
@@ -122,7 +123,7 @@ internal fun preloadClips(titles: List<Title>, scope: CoroutineScope) {
             titles.forEach { t ->
                 launch {
                     withContext(ioDispatcher) {
-                        Social.preloadCounts(t.kind, t.id.toIntOrNull() ?: 0)
+                        social.preloadCounts(t.kind, t.id.toIntOrNull() ?: 0)
                     }
                 }
             }
@@ -172,6 +173,7 @@ fun ClipsScreen(
     modifier: Modifier = Modifier,
     onCommentsOpenChange: (Boolean) -> Unit = {},
 ) {
+    val social = LocalAppContainer.current.social
     val seed = remember(titles) { warmClips(titles) }
     var clips by remember(titles) { mutableStateOf(seed) }
     var loading by remember(titles) { mutableStateOf(seed.isEmpty() && titles.isNotEmpty()) }
@@ -209,14 +211,14 @@ fun ClipsScreen(
             commentTargetId = target.commentId
             pushTitle = null
             commentsFor = clips[idx].title
-            withContext(ioDispatcher) { Social.markNotificationReadForComment(target.commentId) }
+            withContext(ioDispatcher) { social.markNotificationReadForComment(target.commentId) }
         } else if (!loading) {
             PushOpen.comment = null
             pushTitle = Title(
                 id = target.tmdbId.toString(), kind = target.kind, title = "", poster = null,
             )
             commentTargetId = target.commentId
-            withContext(ioDispatcher) { Social.markNotificationReadForComment(target.commentId) }
+            withContext(ioDispatcher) { social.markNotificationReadForComment(target.commentId) }
         }
     }
 
@@ -461,22 +463,23 @@ private fun BoxScope.ClipOverlay(clip: Clip, frame: ClipFrame, onOpen: (Title) -
 
 @Composable
 private fun BoxScope.ClipActions(side: Dp, tabClear: Dp, title: Title, onComments: (Title) -> Unit) {
+    val social = LocalAppContainer.current.social
     val tmdbId = title.id.toIntOrNull() ?: 0
     var stats by remember(title.kind, title.id) {
-        mutableStateOf(Social.cachedStats(title.kind, tmdbId) ?: Social.Stats())
+        mutableStateOf(social.cachedStats(title.kind, tmdbId) ?: Social.Stats())
     }
     LaunchedEffect(title.kind, title.id) {
         if (tmdbId > 0) {
-            Social.stats(title.kind, tmdbId)?.let { stats = it.copy(comments = stats.comments) }
-            Social.commentCount(title.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+            social.stats(title.kind, tmdbId)?.let { stats = it.copy(comments = stats.comments) }
+            social.commentCount(title.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
         }
     }
     val scope = rememberCoroutineScope()
     val cast: (Int) -> Unit = { v ->
         val prev = stats
-        if (Social.enabled && tmdbId > 0) {
+        if (social.enabled && tmdbId > 0) {
             stats = prev.toggled(v)
-            scope.launch { stats = Social.vote(title.kind, tmdbId, v)?.copy(comments = stats.comments) ?: prev }
+            scope.launch { stats = social.vote(title.kind, tmdbId, v)?.copy(comments = stats.comments) ?: prev }
         }
     }
     Column(

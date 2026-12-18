@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
+import dev.phantomwatch.di.appContainer
 import dev.phantomwatch.social.Social
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,13 +22,14 @@ class ReplyReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
 
         val pending = goAsync()
+        val social = context.appContainer().social
         scope.launch {
             try {
                 val ok = text.isNotEmpty() &&
                     tmdb > 0 &&
                     mediaKind.isNotEmpty() &&
                     Social.validCommentBody(text) &&
-                    Social.post(mediaKind, tmdb, text, parent = commentId) == null
+                    social.post(mediaKind, tmdb, text, parent = commentId) == null
                 if (ok) {
                     Push.dismissThread(context, rootId)
                 } else {

@@ -12,7 +12,6 @@ import dev.phantomwatch.di.AppContainer
 import dev.phantomwatch.player.TrailerBridge
 import dev.phantomwatch.provider.JsProviders
 import dev.phantomwatch.provider.TorrentEngine
-import dev.phantomwatch.social.Social
 import dev.phantomwatch.ui.Geo
 import dev.phantomwatch.ui.countryChoiceCode
 
@@ -36,7 +35,7 @@ class PhantomApp : Application() {
         Geo.overrideCode = countryChoiceCode(container.settings.choice(SettingsKeys.COUNTRY, 0))
         JsProviders.init(this)
         TrailerBridge.init(this)
-        Social.init(this)
+        container.social
         // the signed config carries the provider legs, so a stale one means dead sources
         Thread {
             RemoteConfig.refresh(this)

@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.R
+import dev.phantomwatch.di.LocalAppContainer
 import dev.phantomwatch.social.Social
 
 @Composable
@@ -282,7 +283,7 @@ internal fun CommentRow(
                             modifier = Modifier.padding(start = 4.dp).size(16.dp).clickable { onBadge() }.align(Alignment.CenterVertically),
                         )
                     }
-                    val ago = Social.ago(c.at)
+                    val ago = LocalAppContainer.current.social.ago(c.at)
                     if (ago.isNotEmpty()) {
                         Text(
                             stringResource(R.string.comments_time_dot, ago), color = MetaInk,
@@ -310,7 +311,7 @@ internal fun CommentRow(
                     c.image?.let { path ->
                         Spacer(Modifier.height(6.dp))
                         AsyncImage(
-                            model = Social.imageUrl(path), contentDescription = null, contentScale = ContentScale.Crop,
+                            model = LocalAppContainer.current.social.imageUrl(path), contentDescription = null, contentScale = ContentScale.Crop,
                             modifier = Modifier.size(140.dp).clip(RoundedCornerShape(12.dp)),
                         )
                     }

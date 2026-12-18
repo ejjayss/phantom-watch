@@ -30,12 +30,40 @@ import org.json.JSONObject
 import java.time.OffsetDateTime
 import java.util.concurrent.TimeUnit
 
-internal object Social {
-    const val LIKE = 1
-    const val DISLIKE = -1
-    const val REACTION = 2
+@Suppress("LargeClass")
+internal class Social(context: Context) : SocialRepository {
+    companion object {
+        const val LIKE = 1
+        const val DISLIKE = -1
+        const val REACTION = 2
 
-    fun reactionValue(index: Int): Int = REACTION + index
+        fun reactionValue(index: Int): Int = REACTION + index
+
+        fun validCommentBody(body: String): Boolean = body.isNotBlank() && body.trim().length <= 500
+
+        internal fun parseProfileBits(body: String): ProfileBits = runCatching {
+            val avatars = HashMap<String, String>()
+            val developers = HashSet<String>()
+            val names = HashMap<String, String>()
+            val handles = HashMap<String, String>()
+            val a = JSONArray(body)
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val uid = o.optString("user_id")
+                if (!o.isNull("avatar_key")) {
+                    o.optString("avatar_key").takeIf { it.isNotEmpty() }?.let { avatars[uid] = it }
+                }
+                if (!o.isNull("role") && o.optString("role") == "developer") developers.add(uid)
+                if (!o.isNull("display_name")) {
+                    o.optString("display_name").trim().takeIf { it.isNotEmpty() }?.let { names[uid] = it }
+                }
+                if (!o.isNull("handle")) {
+                    o.optString("handle").trim().takeIf { it.isNotEmpty() }?.let { handles[uid] = it }
+                }
+            }
+            ProfileBits(avatars, developers, names, handles)
+        }.getOrDefault(ProfileBits())
+    }
 
     data class Stats(
         val likes: Int = 0,
@@ -163,27 +191,28 @@ internal object Social {
         commentCount(kind, id)
     }
 
-    val enabled: Boolean
+    override val enabled: Boolean
         get() = BuildConfig.SUPABASE_URL.startsWith("https://") && BuildConfig.SUPABASE_ANON_KEY.isNotEmpty()
 
-    fun init(ctx: Context) {
-        prefs = ctx.applicationContext.getSharedPreferences("community", Context.MODE_PRIVATE)
-        StatsCodec.prefs = prefs
-        if (prefs?.getString("anon_id", null).isNullOrEmpty()) {
-            prefs?.edit()?.putString("anon_id", java.util.UUID.randomUUID().toString())?.apply()
+    init {
+        val p = context.applicationContext.getSharedPreferences("community", Context.MODE_PRIVATE)
+        prefs = p
+        StatsCodec.prefs = p
+        if (p.getString("anon_id", null).isNullOrEmpty()) {
+            p.edit().putString("anon_id", java.util.UUID.randomUUID().toString()).apply()
         }
     }
 
     fun me(): String? = prefs?.getString("uid", null)
 
-    fun handle(): String? {
+    override fun handle(): String? {
         prefs?.getString("display_name", null)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         return AnonNames.forId(me() ?: prefs?.getString("anon_id", null) ?: return null)
     }
 
     private fun avatarPref(uid: String? = me()): String = "avatar_key_" + (uid ?: "local")
 
-    fun avatarKey(): String? = prefs?.getString(avatarPref(), null)?.takeIf { it.isNotEmpty() }
+    override fun avatarKey(): String? = prefs?.getString(avatarPref(), null)?.takeIf { it.isNotEmpty() }
 
     fun setAvatarKey(key: String, pending: Boolean = false) {
         prefs?.edit()?.putString(avatarPref(), key)?.putBoolean(avatarPendingPref(), pending)?.apply()
@@ -346,9 +375,7 @@ internal object Social {
         }?.apply()
     }
 
-    internal fun validCommentBody(body: String): Boolean = body.isNotBlank() && body.trim().length <= 500
-
-    fun ago(at: Long): String {
+    override fun ago(at: Long): String {
         if (at <= 0) return ""
         val d = System.currentTimeMillis() - at
         return when {
@@ -445,7 +472,7 @@ internal object Social {
         return result
     }
 
-    suspend fun commentVote(comment: Long, value: Int): Stats? {
+    override suspend fun commentVote(comment: Long, value: Int): Stats? {
         val (at, _) = session() ?: return null
         if (comment <= 0 || value == 0 || value !in -1..8) return null
         val r = call(
@@ -479,11 +506,11 @@ internal object Social {
         return total
     }
 
-    fun cachedPage(kind: String, id: Int): Page? = pageCache["$kind:$id"] ?: StatsCodec.storedPage(kind, id)?.also { pageCache["$kind:$id"] = it }
+    override fun cachedPage(kind: String, id: Int): Page? = pageCache["$kind:$id"] ?: StatsCodec.storedPage(kind, id)?.also { pageCache["$kind:$id"] = it }
 
     fun preloadComments(kind: String, id: Int) { if (enabled && id > 0 && cachedPage(kind, id) == null) bgScope.launch { comments(kind, id) } }
 
-    suspend fun comments(kind: String, id: Int): Page? {
+    override suspend fun comments(kind: String, id: Int): Page? {
         val (at, _) = session() ?: return null
         val base = "/rest/v1/comments?kind=eq.$kind&tmdb_id=eq.$id" +
             "&hidden=eq.false&moderation_status=eq.visible&order=created_at.desc&limit=200"
@@ -586,33 +613,22 @@ internal object Social {
         return parseProfileBits(r.body)
     }
 
-    internal fun parseProfileBits(body: String): ProfileBits = runCatching {
-        val avatars = HashMap<String, String>()
-        val developers = HashSet<String>()
-        val names = HashMap<String, String>()
-        val handles = HashMap<String, String>()
-        val a = JSONArray(body)
-        for (i in 0 until a.length()) {
-            val o = a.optJSONObject(i) ?: continue
-            val uid = o.optString("user_id")
-            if (!o.isNull("avatar_key")) {
-                o.optString("avatar_key").takeIf { it.isNotEmpty() }?.let { avatars[uid] = it }
-            }
-            if (!o.isNull("role") && o.optString("role") == "developer") developers.add(uid)
-            if (!o.isNull("display_name")) {
-                o.optString("display_name").trim().takeIf { it.isNotEmpty() }?.let { names[uid] = it }
-            }
-            if (!o.isNull("handle")) {
-                o.optString("handle").trim().takeIf { it.isNotEmpty() }?.let { handles[uid] = it }
-            }
-        }
-        ProfileBits(avatars, developers, names, handles)
-    }.getOrDefault(ProfileBits())
+    override suspend fun fetchNotifications(limit: Int): List<InboxItem> = fetchNotificationsRemote(limit)
 
-    fun imageUrl(path: String): String =
+    override suspend fun markNotificationRead(id: Long) = markNotificationReadRemote(id)
+
+    override suspend fun markAllNotificationsRead() = markAllNotificationsReadRemote()
+
+    override suspend fun watchComments(kind: String, id: Int, knownIds: () -> Set<Long>, onChange: () -> Unit) {
+        realtimeComments(kind, id, knownIds, onChange)
+    }
+
+    override fun reactionValue(index: Int): Int = Companion.reactionValue(index)
+
+    override fun imageUrl(path: String): String =
         BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/public/comment-images/" + path
 
-    suspend fun uploadImage(jpeg: ByteArray): String? {
+    override suspend fun uploadImage(jpeg: ByteArray): String? {
         val (at, uid) = session() ?: return null
         val path = "$uid/${java.util.UUID.randomUUID()}.jpg"
         return withContext(Dispatchers.IO) {
@@ -637,13 +653,13 @@ internal object Social {
         }
     }
 
-    suspend fun deleteImage(path: String): Boolean {
+    override suspend fun deleteImage(path: String): Boolean {
         val (at, _) = session() ?: return false
         val r = call("/storage/v1/object/comment-images/$path", "DELETE", at)
         return r.code in 200..299
     }
 
-    suspend fun post(kind: String, id: Int, text: String, parent: Long = 0, image: String? = null): Int? {
+    override suspend fun post(kind: String, id: Int, text: String, parent: Long, image: String?): Int? {
         val (at, _) = session() ?: return R.string.social_signin_unavailable
         val body = text.trim()
         if (kind !in setOf("movie", "tv") || id <= 0) return R.string.social_invalid_title
@@ -676,7 +692,7 @@ internal object Social {
         else -> R.string.social_post_failed
     }
 
-    suspend fun updateComment(id: Long, text: String): Int? {
+    override suspend fun updateComment(id: Long, text: String): Int? {
         val (at, _) = session() ?: return R.string.social_signin_unavailable
         val body = text.trim()
         if (body.length > 500) return R.string.social_bad_body
@@ -689,7 +705,7 @@ internal object Social {
         }
     }
 
-    suspend fun deleteComment(id: Long): Boolean {
+    override suspend fun deleteComment(id: Long): Boolean {
         val (at, _) = session() ?: return false
         if (id <= 0) return false
         val r = call(
@@ -704,7 +720,7 @@ internal object Social {
         return gone
     }
 
-    suspend fun reportComment(id: Long, reason: ReportReason, details: String = ""): Boolean {
+    override suspend fun reportComment(id: Long, reason: ReportReason, details: String): Boolean {
         val (at, _) = session() ?: return false
         if (id <= 0 || details.length > 300) return false
         val r = call(

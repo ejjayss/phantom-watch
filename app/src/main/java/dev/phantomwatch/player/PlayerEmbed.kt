@@ -10,7 +10,7 @@ import dev.phantomwatch.subs.MkvSubs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal fun PlayerController.syncEmbedTracks() {
+internal fun PlayerViewModel.syncEmbedTracks() {
     val exo = exoOrNull ?: return
     val t = latestTracks ?: return
     val texts = t.groups.filter { it.type == C.TRACK_TYPE_TEXT }
@@ -36,7 +36,7 @@ internal fun PlayerController.syncEmbedTracks() {
 }
 
 // media3 drops override when group rebuilds, reapply till track sticks
-private fun PlayerController.forceEmbedPick(
+private fun PlayerViewModel.forceEmbedPick(
     exo: ExoPlayer,
     flat: List<Triple<TrackGroup, Int, String>>,
     wi: Int,
@@ -60,7 +60,7 @@ private fun PlayerController.forceEmbedPick(
     AppLog.d("subs source=stream ${names.getOrNull(wi)} sup=${supported?.get(g)}")
 }
 
-internal suspend fun PlayerController.detectEmbedLang() {
+internal suspend fun PlayerViewModel.detectEmbedLang() {
     val exo = exoOrNull ?: return
     val base = resolved ?: return
     if (langDone || base.subs.isNotEmpty() || embedNames.isEmpty()) return
@@ -75,7 +75,7 @@ internal suspend fun PlayerController.detectEmbedLang() {
     if (fullest >= 0 && pickEmbedOverride(exo, embedGroup, fullest, "auto", embedNames)) embedIdx = fullest
 }
 
-private fun PlayerController.embedPath(url: String): String? {
+private fun PlayerViewModel.embedPath(url: String): String? {
     if (!url.startsWith("file")) return null
     val path = try {
         Uri.parse(url).path
@@ -95,4 +95,9 @@ private fun fullestEnglish(tracks: List<MkvSubs.Track>, langs: List<String>): In
         }
     }
     return fullest
+}
+
+internal fun PlayerViewModel.onSwipeEnd() {
+    swipeActive = false
+    volFrac = -1f
 }

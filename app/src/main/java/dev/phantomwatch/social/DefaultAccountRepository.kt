@@ -2,53 +2,53 @@ package dev.phantomwatch.social
 
 import dev.phantomwatch.data.Account
 
-internal class DefaultAccountRepository : AccountRepository {
+internal class DefaultAccountRepository(private val social: Social) : AccountRepository {
     override val enabled: Boolean
-        get() = Social.enabled
+        get() = social.enabled
 
-    override fun account(): Account? = Social.account()
+    override fun account(): Account? = social.account()
 
-    override fun me(): String? = Social.me()
+    override fun me(): String? = social.me()
 
-    override fun handle(): String? = Social.handle()
+    override fun handle(): String? = social.handle()
 
-    override fun avatarKey(): String? = Social.avatarKey()
+    override fun avatarKey(): String? = social.avatarKey()
 
-    override fun setAvatarKey(key: String, pending: Boolean) = Social.setAvatarKey(key, pending)
+    override fun setAvatarKey(key: String, pending: Boolean) = social.setAvatarKey(key, pending)
 
-    override fun avatarPending(): Boolean = Social.avatarPending()
+    override fun avatarPending(): Boolean = social.avatarPending()
 
-    override fun setAvatarPending(pending: Boolean) = Social.setAvatarPending(pending)
+    override fun setAvatarPending(pending: Boolean) = social.setAvatarPending(pending)
 
-    override fun cachedDeveloper(): Boolean = Social.cachedDeveloper()
+    override fun cachedDeveloper(): Boolean = social.cachedDeveloper()
 
-    override fun setDisplayName(name: String) = Social.setDisplayName(name)
+    override fun setDisplayName(name: String) = social.setDisplayName(name)
 
-    override fun imageUrl(path: String): String = Social.imageUrl(path)
+    override fun imageUrl(path: String): String = social.imageUrl(path)
 
-    override suspend fun updateName(name: String): Boolean = Social.updateName(name)
+    override suspend fun updateName(name: String): Boolean = social.updateName(name)
 
-    override suspend fun loadRole(): Boolean = Social.loadRole()
+    override suspend fun loadRole(): Boolean = social.loadRole()
 
-    override suspend fun loadAvatarKey(): String? = Social.loadAvatarKey()
+    override suspend fun loadAvatarKey(): String? = social.loadAvatarKey()
 
-    override suspend fun saveAvatarKey(key: String): Boolean = Social.saveAvatarKey(key)
+    override suspend fun saveAvatarKey(key: String): Boolean = social.saveAvatarKey(key)
 
-    override suspend fun loadDisplayName(): String? = Social.loadDisplayName()
+    override suspend fun loadDisplayName(): String? = social.loadDisplayName()
 
-    override suspend fun loadNotifyPrefs(): Triple<Boolean, Boolean, Boolean>? = Social.loadNotifyPrefs()
+    override suspend fun loadNotifyPrefs(): Triple<Boolean, Boolean, Boolean>? = social.loadNotifyPrefs()
 
     override suspend fun saveNotifyPref(all: Boolean?, replies: Boolean?, mentions: Boolean?) =
-        Social.saveNotifyPref(all, replies, mentions)
+        social.saveNotifyPref(all, replies, mentions)
 
-    override suspend fun unreadNotificationCount(): Int = Social.unreadNotificationCount()
+    override suspend fun unreadNotificationCount(): Int = social.unreadNotificationCount()
 
-    override suspend fun signInWithGoogle(idToken: String): Boolean = Social.signInWithGoogle(idToken)
+    override suspend fun signInWithGoogle(idToken: String): Boolean = social.signInWithGoogle(idToken)
 
-    override fun signOut() = Social.signOut()
+    override fun signOut() = social.signOut()
 
-    override suspend fun uploadImage(jpeg: ByteArray): String? = Social.uploadImage(jpeg)
+    override suspend fun uploadImage(jpeg: ByteArray): String? = social.uploadImage(jpeg)
 
     override suspend fun sendAnnouncement(title: String, body: String, imageUrl: String): Boolean =
-        Social.sendAnnouncement(title, body, imageUrl)
+        social.sendAnnouncement(title, body, imageUrl)
 }

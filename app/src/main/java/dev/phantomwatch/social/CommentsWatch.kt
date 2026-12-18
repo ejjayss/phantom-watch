@@ -61,7 +61,7 @@ private fun rtChanged(text: String, knownIds: () -> Set<Long>): Boolean {
     }
 }
 
-internal suspend fun Social.watchComments(kind: String, id: Int, knownIds: () -> Set<Long>, onChange: () -> Unit) { if (!enabled) return
+internal suspend fun Social.realtimeComments(kind: String, id: Int, knownIds: () -> Set<Long>, onChange: () -> Unit) { if (!enabled) return
     val wsUrl = BuildConfig.SUPABASE_URL.trimEnd('/').replaceFirst("https://", "wss://") +
         "/realtime/v1/websocket?apikey=" + BuildConfig.SUPABASE_ANON_KEY + "&vsn=1.0.0"
     var backoffMs = 1_000L
