@@ -49,6 +49,24 @@ class SettingsCatalogTest {
     }
 
     @Test
+    fun searchFindsByKeyWords() {
+        val hits = settingsHits(catalog, "subs size")
+        assertTrue(hits.any { it.category.id == "subtitles" && (it.item as? SettingItem.Choice)?.key == SettingsKeys.SUBS_SIZE })
+    }
+
+    @Test
+    fun searchFindsActionByNameWords() {
+        val hits = settingsHits(catalog, "clear history")
+        assertTrue(hits.any { (it.item as? SettingItem.Action)?.action == SettingsAction.ClearHistory })
+    }
+
+    @Test
+    fun searchBlankAndNonsenseFindNothing() {
+        assertTrue(settingsHits(catalog, "  ").isEmpty())
+        assertTrue(settingsHits(catalog, "zzqqx").isEmpty())
+    }
+
+    @Test
     fun versionReachesTheScreen() {
         val values = catalog.flatMap { it.items }.filterIsInstance<SettingItem.Value>()
         assertTrue(values.any { it.value == "1.0 (1)" })

@@ -42,6 +42,8 @@ import dev.phantomwatch.res.Res
 import dev.phantomwatch.res.ic_cat_notifications
 import dev.phantomwatch.res.you_profile_anonymous
 import dev.phantomwatch.res.you_profile_note
+import dev.phantomwatch.res.you_search_none
+import dev.phantomwatch.res.you_search_settings
 import dev.phantomwatch.res.you_section_general
 import dev.phantomwatch.res.you_section_notifications
 import dev.phantomwatch.res.you_section_playback
@@ -64,6 +66,8 @@ internal fun SettingsRoot(
 ) {
     val playback = categories.filter { it.id in PlaybackIds }
     val app = categories.filterNot { it.id in PlaybackIds }
+    var query by remember { mutableStateOf("") }
+    val hits = remember(query, categories) { settingsHits(categories, query) }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = SettingsContentMax).fillMaxWidth()) {
@@ -99,45 +103,74 @@ internal fun SettingsRoot(
                     }
                 }
             }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(Res.string.you_search_settings)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp),
+            )
             LazyColumn(
                 Modifier.weight(1f),
                 contentPadding = PaddingValues(top = 12.dp, bottom = SettingsNavClearance),
             ) {
-                item("account") {
-                    val account = data.account
-                    Column(Modifier.padding(horizontal = gutter)) {
-                        SettingsAccountHeader(
-                            name = account?.name?.takeIf { it.isNotBlank() }
-                                ?: data.handle
-                                ?: stringResource(Res.string.you_profile_anonymous),
-                            subtitle = account?.email ?: stringResource(Res.string.you_profile_note),
-                            avatar = data.avatar,
-                            anonymous = account == null,
-                            onEditAvatar = data.onEditAvatar,
-                        )
-                        if (data.googleReady && account == null) {
-                            Spacer(Modifier.height(16.dp))
-                            SignInButton(data.accountBusy, data.onSignIn)
-                        }
-                        data.accountError?.let {
-                            Spacer(Modifier.height(8.dp))
-                            Text(it, color = SettingsError, style = MaterialTheme.typography.labelSmall)
+                if (query.isNotBlank()) {
+                    item("hits") {
+                        if (hits.isEmpty()) {
+                            Text(
+                                stringResource(Res.string.you_search_none),
+                                color = SettingsText2,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = gutter, vertical = 12.dp),
+                            )
+                        } else {
+                            Column(Modifier.padding(horizontal = gutter)) {
+                                hits.forEach { hit ->
+                                    SettingsHitRow(hit) {
+                                        data.onOpenCategory(hit.category.id)
+                                        onOpen(hit.categoryIndex)
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-                item("playback") {
-                    SettingsSectionLabel(
-                        stringResource(Res.string.you_section_playback),
-                        Modifier.padding(start = gutter, end = gutter, top = 32.dp, bottom = 8.dp),
-                    )
-                    CategoryList(playback, categories, gutter, data.onOpenCategory, onOpen)
-                }
-                item("app") {
-                    SettingsSectionLabel(
-                        stringResource(Res.string.you_section_general),
-                        Modifier.padding(start = gutter, end = gutter, top = 24.dp, bottom = 8.dp),
-                    )
-                    CategoryList(app, categories, gutter, data.onOpenCategory, onOpen)
+                } else {
+                    item("account") {
+                        val account = data.account
+                        Column(Modifier.padding(horizontal = gutter)) {
+                            SettingsAccountHeader(
+                                name = account?.name?.takeIf { it.isNotBlank() }
+                                    ?: data.handle
+                                    ?: stringResource(Res.string.you_profile_anonymous),
+                                subtitle = account?.email ?: stringResource(Res.string.you_profile_note),
+                                avatar = data.avatar,
+                                anonymous = account == null,
+                                onEditAvatar = data.onEditAvatar,
+                            )
+                            if (data.googleReady && account == null) {
+                                Spacer(Modifier.height(16.dp))
+                                SignInButton(data.accountBusy, data.onSignIn)
+                            }
+                            data.accountError?.let {
+                                Spacer(Modifier.height(8.dp))
+                                Text(it, color = SettingsError, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    item("playback") {
+                        SettingsSectionLabel(
+                            stringResource(Res.string.you_section_playback),
+                            Modifier.padding(start = gutter, end = gutter, top = 32.dp, bottom = 8.dp),
+                        )
+                        CategoryList(playback, categories, gutter, data.onOpenCategory, onOpen)
+                    }
+                    item("app") {
+                        SettingsSectionLabel(
+                            stringResource(Res.string.you_section_general),
+                            Modifier.padding(start = gutter, end = gutter, top = 24.dp, bottom = 8.dp),
+                        )
+                        CategoryList(app, categories, gutter, data.onOpenCategory, onOpen)
+                    }
                 }
             }
         }
@@ -188,6 +221,40 @@ private fun CategoryRow(category: SettingCategory, gutter: Dp, onClick: () -> Un
             }
             Text(
                 stringResource(category.blurb),
+                style = MaterialTheme.typography.bodyMedium,
+                color = SettingsText2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        SettingsChevron()
+    }
+}
+
+@Composable
+private fun SettingsHitRow(hit: SettingHit, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(hit.item.icon),
+            contentDescription = null,
+            tint = SettingsText,
+            modifier = Modifier.size(22.dp),
+        )
+        Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp)) {
+            Text(
+                stringResource(hit.item.title),
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                color = SettingsText,
+            )
+            Text(
+                stringResource(hit.category.title),
                 style = MaterialTheme.typography.bodyMedium,
                 color = SettingsText2,
                 maxLines = 1,
