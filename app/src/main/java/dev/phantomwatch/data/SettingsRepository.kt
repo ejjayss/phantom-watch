@@ -14,6 +14,7 @@ class SettingsRepository(context: Context) {
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> _changes.value++ }
 
     init {
+        StoreMigrations.stamp(prefs, "settings")
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
