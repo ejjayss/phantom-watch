@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-object JsProviders {
+object JsProviders : ProviderBridge {
     private val main = Handler(Looper.getMainLooper())
     private val pool = Executors.newFixedThreadPool(8)
     private val voePool = Executors.newSingleThreadExecutor()
@@ -72,7 +72,7 @@ object JsProviders {
         }
     }
 
-    suspend fun resolve(leg: String, args: JSONObject, timeoutSec: Long = 20): JSONObject? {
+    override suspend fun resolve(leg: String, args: JSONObject, timeoutSec: Long): JSONObject? {
         val t0 = System.currentTimeMillis()
         val out = withTimeoutOrNull(timeoutSec * 1000) {
             val w = view() ?: return@withTimeoutOrNull null
@@ -93,7 +93,7 @@ object JsProviders {
     }
 
     // canonical pick order lives in providers.js; this asks for it
-    suspend fun sortOrder(formats: List<VideoFormat>): List<VideoFormat>? {
+    override suspend fun sortOrder(formats: List<VideoFormat>): List<VideoFormat>? {
         if (formats.size < 2) return formats
         val arr = JSONArray()
         formats.forEach { f ->

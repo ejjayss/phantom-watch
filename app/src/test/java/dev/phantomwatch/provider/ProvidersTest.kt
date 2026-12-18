@@ -3,6 +3,7 @@ package dev.phantomwatch.provider
 import dev.phantomwatch.data.Dub
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -32,6 +33,37 @@ class ProvidersTest {
         val arr = JSONArray()
         formats.forEach { arr.put(JSONObject(it)) }
         return JSONObject().put("formats", arr)
+    }
+
+    @Test
+    fun directAllRunsThroughInjectedBridge() = runBlocking {
+        val legs = mutableListOf<String>()
+        val fake = object : ProviderBridge {
+            override suspend fun resolve(leg: String, args: JSONObject, timeoutSec: Long): JSONObject? {
+                legs += leg
+                if (leg != "vix") return null
+                return JSONObject()
+                    .put(
+                        "formats",
+                        JSONArray()
+                            .put(JSONObject("""{"url":"https://fake.example/lo.mp4","label":"vix-720p","height":720}"""))
+                            .put(JSONObject("""{"url":"https://fake.example/hi.mp4","label":"vix-1080p","height":1080,"enSubs":true}""")),
+                    )
+                    .put("subs", JSONArray().put(JSONObject("""{"label":"English","url":"https://fake.example/en.vtt","src":"vix"}""")))
+            }
+
+            override suspend fun sortOrder(formats: List<VideoFormat>): List<VideoFormat> = formats.reversed()
+        }
+        Providers.bridgeOverride = fake
+        try {
+            val (formats, subs, _) = Providers.directAll("999999", "movie", "", "", "Test Title")
+            assertTrue(legs.contains("vix"))
+            assertEquals(2, formats.size)
+            assertEquals("https://fake.example/hi.mp4", formats[0].url)
+            assertEquals(1, subs.size)
+        } finally {
+            Providers.bridgeOverride = null
+        }
     }
 
     @Test

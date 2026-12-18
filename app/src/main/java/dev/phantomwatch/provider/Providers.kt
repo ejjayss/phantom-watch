@@ -41,6 +41,11 @@ data class VideoFormat(
 )
 
 object Providers {
+    @Volatile
+    internal var bridgeOverride: ProviderBridge? = null
+
+    internal val bridge: ProviderBridge get() = bridgeOverride ?: JsProviders
+
     internal val UA get() = RemoteConfig.valueOr("ua", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Safari/537.36")
 
     private data class LegResult(
@@ -144,7 +149,7 @@ object Providers {
                             }
                             val imdbArg = if (name in imdbLegs) imdb.await() else null
                             val args = jsArgs(name, tmdbId, kind, season, episode, title, imdbArg)
-                            val js = JsProviders.resolve(name, args, legBudget(name))
+                            val js = bridge.resolve(name, args, legBudget(name))
                             if (js == null) AppLog.d("leg $name no js result")
                             // dead bridge is not provider outage, kind keeps it out of leg stats
                             val formats = formatsOf(js)
@@ -177,7 +182,7 @@ object Providers {
                         .distinctBy { DeadHosts.hostOf(it.url) }
                     forgiveBlocked(blocked)
                     val live = all.filter { it.url !in DeadReleases.urls }.distinctBy { it.url }
-                    val ordered = rankLast(JsProviders.sortOrder(live) ?: FormatOrder.sort(live)) {
+                    val ordered = rankLast(bridge.sortOrder(live) ?: FormatOrder.sort(live)) {
                         DeadHosts.blocked(it)
                     }
                     Triple(ordered, subs.distinctBy { it.url }, imdb.await())
