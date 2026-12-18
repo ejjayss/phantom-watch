@@ -59,6 +59,14 @@ internal fun pickEmbedOverride(exo: ExoPlayer, group: TrackGroup?, idx: Int, why
 
 internal fun subLangCode(label: String): String = Subtitles.langCodeFor(label) ?: "en"
 
+// default flag goes to the top ranked sub, or the best available when nothing matches preferred or english
+internal fun isDefaultPick(first: Boolean, wanted: Boolean, code: String, preferredCode: String): Boolean = when {
+    !first -> false
+    !wanted -> true
+    code == preferredCode -> true
+    else -> code == "en"
+}
+
 internal fun configsFor(
     subs: List<Sub>,
     firstUri: Uri? = null,
@@ -73,8 +81,7 @@ internal fun configsFor(
             .setLanguage(subLangCode(sub.label))
             .setLabel(sub.label)
             .apply {
-                val code = subLangCode(sub.label)
-                if (i == 0 && (!wanted || code == preferredCode || code == "en")) {
+                if (isDefaultPick(i == 0, wanted, subLangCode(sub.label), preferredCode)) {
                     setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                 }
             }

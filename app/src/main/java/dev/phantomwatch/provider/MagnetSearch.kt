@@ -485,6 +485,7 @@ object MagnetSearch {
         }
     }
 
+    @Suppress("LongParameterList")
     fun rank(
         cands: List<Candidate>,
         season: String,
