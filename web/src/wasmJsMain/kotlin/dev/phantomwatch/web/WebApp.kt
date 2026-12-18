@@ -161,6 +161,7 @@ fun WebApp() {
                                             SettingsAction.ReportProblem -> window.open("$REPO/issues/new", "_blank")
                                             SettingsAction.GetPhantom -> window.open("$PHANTOM/releases/latest", "_blank")
                                             SettingsAction.Announcements -> {}
+                                            SettingsAction.PreferredLanguage -> {}
                                         }
                                     },
                                 ),
