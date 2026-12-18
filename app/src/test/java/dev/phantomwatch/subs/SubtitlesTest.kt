@@ -56,6 +56,30 @@ class SubtitlesTest {
     }
 
     @Test
+    fun preferredLanguageOutranksEnglish() {
+        val subs = listOf(Sub("Spanish", "a"), Sub("English SDH", "b"), Sub("French", "c"))
+        assertEquals(listOf("a", "b", "c"), Subtitles.rankCandidates(subs, "es").map { it.url })
+    }
+
+    @Test
+    fun englishIsFallbackWhenPreferredMissing() {
+        val subs = listOf(Sub("French", "c"), Sub("English SDH", "b"), Sub("German", "d"))
+        assertEquals(listOf("b", "c", "d"), Subtitles.rankCandidates(subs, "es").map { it.url })
+    }
+
+    @Test
+    fun savedLabelOutranksPreferredLanguage() {
+        val subs = listOf(Sub("Spanish", "a"), Sub("English SDH", "b"), Sub("French", "c"))
+        assertEquals(listOf("c", "a", "b"), Subtitles.rankCandidates(subs, "es", savedLabel = "French").map { it.url })
+    }
+
+    @Test
+    fun otherLanguagesKeepOriginalOrder() {
+        val subs = listOf(Sub("French", "c"), Sub("German", "d"), Sub("Spanish", "a"))
+        assertEquals(listOf("c", "d", "a"), Subtitles.rankCandidates(subs, "ko").map { it.url })
+    }
+
+    @Test
     fun shiftSubFileMovesCues() {
         val dir = java.nio.file.Files.createTempDirectory("phantom-subs").toFile()
         val f = Subtitles.shiftSubFile("1\n00:00:01,000 --> 00:00:02,000\nHi\n", 1000, dir)

@@ -10,8 +10,19 @@ object Subtitles {
 
     fun stripTags(text: String): String = text.replace(Regex("\\{[^}]*\\}"), "").trim()
 
-    fun englishFirst(subs: List<Sub>): List<Sub> =
-        subs.sortedBy { if (it.label.contains("english", true)) 0 else 1 }
+    fun englishFirst(subs: List<Sub>): List<Sub> = rankCandidates(subs, "en")
+
+    // saved label outranks language, preferred language outranks english fallback, stable within a bucket
+    fun rankCandidates(subs: List<Sub>, preferredCode: String, savedLabel: String? = null): List<Sub> =
+        subs.sortedBy { sub ->
+            val code = langCodeFor(sub.label) ?: if (sub.label.contains("english", true)) "en" else null
+            when {
+                savedLabel != null && sub.label == savedLabel -> 0
+                code == preferredCode -> 1
+                code == "en" -> 2
+                else -> 3
+            }
+        }
 
     private val langTokens = mapOf(
         "en" to "en", "eng" to "en", "english" to "en",
