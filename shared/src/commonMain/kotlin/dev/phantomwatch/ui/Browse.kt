@@ -90,10 +90,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.phantomwatch.core.Loadable
 import dev.phantomwatch.core.Log
 import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.ioDispatcher
+import dev.phantomwatch.core.loading
 import dev.phantomwatch.core.nowMs
+import dev.phantomwatch.core.valueOrNull
 import dev.phantomwatch.data.Aliases
 import dev.phantomwatch.data.Chart
 import dev.phantomwatch.data.Recent
@@ -163,7 +166,6 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    var searching by remember { mutableStateOf(false) }
     var searchSeq by remember { mutableStateOf(0) }
     var selected by remember(browse.openTitle) { mutableStateOf(browse.openTitle) }
     val recents = remember { mutableStateListOf<Title>() }
@@ -296,26 +298,23 @@ fun HomeScreen(
     LaunchedEffect(browse.query) {
         val term = browse.query.trim()
         if (term.length < 2) {
-            browse.results = emptyList()
-            browse.resultsFor = ""
-            searching = false
+            browse.search = Loadable.Ready(emptyList())
+            browse.searchFor = ""
             return@LaunchedEffect
         }
-        if (term == browse.resultsFor) return@LaunchedEffect
-        searching = true
+        if (term == browse.searchFor) return@LaunchedEffect
+        browse.search = browse.search.loading()
         delay(300)
         searchSeq += 1
         val mine = searchSeq
         try {
             val found = withContext(ioDispatcher) { Search.titles(term) }
             if (mine == searchSeq) {
-                browse.results = found
-                browse.resultsFor = term
+                browse.search = Loadable.Ready(found)
+                browse.searchFor = term
             }
-        } catch (_: Exception) {
-            if (mine == searchSeq) browse.results = emptyList()
-        } finally {
-            if (mine == searchSeq) searching = false
+        } catch (e: Exception) {
+            if (mine == searchSeq) browse.search = Loadable.Err(e.message)
         }
     }
 
@@ -387,8 +386,7 @@ fun HomeScreen(
                             )
                             SearchBody(
                                 query = browse.query,
-                                results = browse.results,
-                                searching = searching,
+                                search = browse.search,
                                 recents = recents,
                                 cols = cols,
                                 gridW = gridW,
@@ -766,14 +764,15 @@ private fun RailSection(
 @Composable
 private fun SearchBody(
     query: String,
-    results: List<Title>,
-    searching: Boolean,
+    search: Loadable<List<Title>>,
     recents: List<Title>,
     cols: Int,
     gridW: androidx.compose.ui.unit.Dp,
     onOpen: (Title) -> Unit,
     searchGhost: @Composable (Dp, Int) -> Unit,
 ) {
+    val results = search.valueOrNull.orEmpty()
+    val searching = search is Loadable.Loading
     if (query.trim().length >= 2) {
         Column(Modifier.fillMaxSize()) {
             Text(

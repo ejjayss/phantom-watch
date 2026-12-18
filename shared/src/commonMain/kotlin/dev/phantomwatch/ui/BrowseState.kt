@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.phantomwatch.core.Loadable
 import dev.phantomwatch.core.Log
 import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.ioDispatcher
@@ -219,8 +220,8 @@ class BrowseState {
     var openTitle by mutableStateOf<Title?>(null)
     var backToEpisodes by mutableStateOf(false)
     var query by mutableStateOf("")
-    var results by mutableStateOf<List<Title>>(emptyList())
-    var resultsFor by mutableStateOf("")
+    var search by mutableStateOf<Loadable<List<Title>>>(Loadable.Ready(emptyList()))
+    var searchFor by mutableStateOf("")
     var trending by mutableStateOf<List<Title>>(emptyList())
     var rails by mutableStateOf<List<RailState>>(emptyList())
     var recent by mutableStateOf<List<Recent>>(emptyList())
