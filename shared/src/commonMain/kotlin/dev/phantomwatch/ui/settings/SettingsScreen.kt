@@ -1,6 +1,7 @@
 package dev.phantomwatch.ui.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,8 +77,15 @@ fun SettingsScreen(data: SettingsData) {
             )
         }
         var languageOpen by rememberSaveable { mutableStateOf(false) }
+        var qualityOpen by rememberSaveable { mutableStateOf(false) }
+        var sourceOpen by rememberSaveable { mutableStateOf(false) }
         val onAction: (SettingsAction) -> Unit = { action ->
-            if (action == SettingsAction.PreferredLanguage) languageOpen = true else data.onAction(action)
+            when (action) {
+                SettingsAction.PreferredLanguage -> languageOpen = true
+                SettingsAction.PreferredQuality -> qualityOpen = true
+                SettingsAction.StreamSource -> sourceOpen = true
+                else -> data.onAction(action)
+            }
         }
         LaunchedEffect(data.settings) {
             data.settings.forEach { (key, value) -> state[key] = value }
@@ -96,6 +104,10 @@ fun SettingsScreen(data: SettingsData) {
             state[key] = value
             data.onValue(key, value)
         }
+        val subEnterForward = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 20 }
+        val subExitBack = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 24 }
+        val subEnterBack = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { -it / 20 }
+        val subExitForward = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { -it / 24 }
 
         Box(Modifier.fillMaxSize().background(SettingsCanvas)) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -114,18 +126,17 @@ fun SettingsScreen(data: SettingsData) {
                                 categories.getOrNull(index)?.let { data.onOpenCategory(it.id) }
                                 open = index
                                 languageOpen = false
+                                qualityOpen = false
+                                sourceOpen = false
                             },
                         )
                         Box(Modifier.width(1.dp).fillMaxHeight().background(SettingsHairline))
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            if (languageOpen) {
-                                PreferredLanguageScreen(
-                                    state = state,
-                                    gutter = settingsGutter(pane),
-                                    onBack = { languageOpen = false },
-                                    onValue = onValue,
-                                )
-                            } else {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !sourceOpen && !languageOpen && !qualityOpen,
+                                enter = subEnterBack,
+                                exit = subExitForward,
+                            ) {
                                 SettingsDetail(
                                     category = categories.getOrNull(open) ?: categories.first(),
                                     state = state,
@@ -136,11 +147,50 @@ fun SettingsScreen(data: SettingsData) {
                                     onAction = onAction,
                                 )
                             }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = sourceOpen,
+                                enter = subEnterForward,
+                                exit = subExitBack,
+                            ) {
+                                StreamSourceScreen(
+                                    state = state,
+                                    gutter = settingsGutter(pane),
+                                    onBack = { sourceOpen = false },
+                                    onValue = onValue,
+                                )
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = languageOpen && !sourceOpen,
+                                enter = subEnterForward,
+                                exit = subExitBack,
+                            ) {
+                                PreferredLanguageScreen(
+                                    state = state,
+                                    gutter = settingsGutter(pane),
+                                    onBack = { languageOpen = false },
+                                    onValue = onValue,
+                                )
+                            }
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = qualityOpen && !sourceOpen && !languageOpen,
+                                enter = subEnterForward,
+                                exit = subExitBack,
+                            ) {
+                                PreferredQualityScreen(
+                                    state = state,
+                                    gutter = settingsGutter(pane),
+                                    onBack = { qualityOpen = false },
+                                    onValue = onValue,
+                                )
+                            }
                         }
                     }
                 } else {
-                    PlatformBackHandler(enabled = languageOpen || open >= 0) {
-                        if (languageOpen) languageOpen = false else open = OVERVIEW_INDEX
+                    PlatformBackHandler(enabled = languageOpen || qualityOpen || sourceOpen || open >= 0) {
+                        if (sourceOpen) sourceOpen = false
+                        else if (languageOpen) languageOpen = false
+                        else if (qualityOpen) qualityOpen = false
+                        else open = OVERVIEW_INDEX
                     }
                     val holder = rememberSaveableStateHolder()
                     AnimatedContent(
@@ -157,29 +207,64 @@ fun SettingsScreen(data: SettingsData) {
                     ) { index ->
                         holder.SaveableStateProvider(index) {
                             val category = categories.getOrNull(index)
-                            if (languageOpen) {
+                            AnimatedVisibility(
+                                visible = !sourceOpen && !languageOpen && !qualityOpen,
+                                enter = subEnterBack,
+                                exit = subExitForward,
+                            ) {
+                                if (category != null) {
+                                    SettingsDetail(
+                                        category = category,
+                                        state = state,
+                                        gutter = settingsGutter(pane),
+                                        showBack = true,
+                                        onBack = { open = OVERVIEW_INDEX },
+                                        onValue = onValue,
+                                        onAction = onAction,
+                                    )
+                                } else {
+                                    SettingsRoot(
+                                        categories = categories,
+                                        gutter = settingsGutter(pane),
+                                        onOpen = { open = it },
+                                        data = data,
+                                    )
+                                }
+                            }
+                            AnimatedVisibility(
+                                visible = sourceOpen,
+                                enter = subEnterForward,
+                                exit = subExitBack,
+                            ) {
+                                StreamSourceScreen(
+                                    state = state,
+                                    gutter = settingsGutter(pane),
+                                    onBack = { sourceOpen = false },
+                                    onValue = onValue,
+                                )
+                            }
+                            AnimatedVisibility(
+                                visible = languageOpen && !sourceOpen,
+                                enter = subEnterForward,
+                                exit = subExitBack,
+                            ) {
                                 PreferredLanguageScreen(
                                     state = state,
                                     gutter = settingsGutter(pane),
                                     onBack = { languageOpen = false },
                                     onValue = onValue,
                                 )
-                            } else if (category != null) {
-                                SettingsDetail(
-                                    category = category,
+                            }
+                            AnimatedVisibility(
+                                visible = qualityOpen && !sourceOpen && !languageOpen,
+                                enter = subEnterForward,
+                                exit = subExitBack,
+                            ) {
+                                PreferredQualityScreen(
                                     state = state,
                                     gutter = settingsGutter(pane),
-                                    showBack = true,
-                                    onBack = { open = OVERVIEW_INDEX },
+                                    onBack = { qualityOpen = false },
                                     onValue = onValue,
-                                    onAction = onAction,
-                                )
-                            } else {
-                                SettingsRoot(
-                                    categories = categories,
-                                    gutter = settingsGutter(pane),
-                                    onOpen = { open = it },
-                                    data = data,
                                 )
                             }
                         }

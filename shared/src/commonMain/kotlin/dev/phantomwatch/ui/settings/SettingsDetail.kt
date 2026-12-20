@@ -114,6 +114,9 @@ internal fun SettingsDetail(
                         },
                     )
                 }
+                category.footer?.let { footer ->
+                    item("footer") { SettingsNote(stringResource(footer), gutter) }
+                }
             }
         }
     }

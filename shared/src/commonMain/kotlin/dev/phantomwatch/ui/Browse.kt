@@ -92,7 +92,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.core.Loadable
 import dev.phantomwatch.core.Log
-import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.ioDispatcher
 import dev.phantomwatch.core.loading
 import dev.phantomwatch.core.nowMs
@@ -223,13 +222,11 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         if (browse.hydrated) {
-            SplashGate.ready = true
             return@LaunchedEffect
         }
         val raw = withContext(ioDispatcher) { runCatching { readFeed() }.getOrNull() }
         if (raw != null) browse.restoreFeed(raw, country)
         browse.hydrated = true
-        SplashGate.ready = true
         if (nowMs() - browse.loadedAt > 6 * 60 * 60 * 1000L) loadBrowse()
     }
 

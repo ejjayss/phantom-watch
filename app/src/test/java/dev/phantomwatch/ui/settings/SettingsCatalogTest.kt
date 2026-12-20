@@ -12,11 +12,12 @@ class SettingsCatalogTest {
         when (item) {
             is SettingItem.Toggle -> listOf(item.key)
             is SettingItem.Choice -> listOf(item.key)
-            // the action opens the language screen that writes these keys
-            is SettingItem.Action -> if (item.action == SettingsAction.PreferredLanguage) {
-                listOf(SettingsKeys.SOURCE_SUB_LANG, SettingsKeys.SOURCE_AUDIO_LANG)
-            } else {
-                emptyList()
+            // the action opens the language screen that writes these keys, stream source opens its order screen
+            is SettingItem.Action -> when (item.action) {
+                SettingsAction.PreferredLanguage -> listOf(SettingsKeys.SOURCE_SUB_LANG, SettingsKeys.SOURCE_AUDIO_LANG)
+                SettingsAction.PreferredQuality -> listOf(SettingsKeys.SOURCE_QUALITY)
+                SettingsAction.StreamSource -> listOf(SettingsKeys.STREAM_SOURCE)
+                else -> emptyList()
             }
             else -> emptyList()
         }
@@ -43,7 +44,7 @@ class SettingsCatalogTest {
     @Test
     fun categoriesKeepTheirOrder() {
         assertEquals(
-            listOf("playback", "sources", "subtitles", "library", "notifications", "region", "support", "about"),
+            listOf("playback", "subtitles", "sources", "library", "notifications", "region", "support", "about"),
             catalog.map { it.id },
         )
     }

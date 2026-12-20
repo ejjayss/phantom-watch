@@ -67,6 +67,7 @@ import dev.phantomwatch.res.guest_avatar
 import dev.phantomwatch.res.ic_check
 import dev.phantomwatch.res.ic_chevron_right
 import dev.phantomwatch.res.ic_google_g
+import dev.phantomwatch.res.ic_info
 import dev.phantomwatch.res.ic_pen
 import dev.phantomwatch.res.you_edit_avatar
 import dev.phantomwatch.res.you_sign_in_google
@@ -603,5 +604,27 @@ internal fun SignInButton(busy: Boolean, onClick: () -> Unit) {
                 fontWeight = FontWeight.Medium,
             )
         }
+    }
+}
+
+@Composable
+internal fun SettingsNote(text: String, gutter: Dp) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = gutter, end = gutter, top = 16.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            painter = painterResource(Res.drawable.ic_info),
+            contentDescription = null,
+            tint = SettingsText2,
+            modifier = Modifier.padding(top = 1.dp).size(16.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            color = SettingsText2,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

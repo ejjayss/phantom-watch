@@ -431,6 +431,8 @@ internal fun AppRoot() {
                                                     else showInstallDialog = true
                                                 // handled inside SettingsScreen's own sub screen
                                                 SettingsAction.PreferredLanguage -> Unit
+                                                SettingsAction.PreferredQuality -> Unit
+                                                SettingsAction.StreamSource -> Unit
                                             }
                                         },
                                         onEditAvatar = { showProfile = true },

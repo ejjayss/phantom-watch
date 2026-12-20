@@ -26,6 +26,8 @@ import dev.phantomwatch.res.ic_cat_subtitles
 import dev.phantomwatch.res.ic_cat_support
 import dev.phantomwatch.res.ic_comment
 import dev.phantomwatch.res.ic_history
+import dev.phantomwatch.res.ic_lang
+import dev.phantomwatch.res.ic_quality
 import dev.phantomwatch.res.ic_row_analytics
 import dev.phantomwatch.res.ic_row_announce
 import dev.phantomwatch.res.ic_row_caption_bg
@@ -42,14 +44,14 @@ import dev.phantomwatch.res.ic_row_play
 import dev.phantomwatch.res.ic_row_refresh
 import dev.phantomwatch.res.ic_row_seek
 import dev.phantomwatch.res.ic_row_shield
-import dev.phantomwatch.res.ic_row_signal
 import dev.phantomwatch.res.ic_row_tag
 import dev.phantomwatch.res.ic_row_text
-import dev.phantomwatch.res.ic_row_volume
-import dev.phantomwatch.res.ic_row_wifi
 import dev.phantomwatch.res.ic_source_code
+import dev.phantomwatch.res.ic_sources
+import dev.phantomwatch.res.ic_stream_source
 import dev.phantomwatch.res.ic_style
 import dev.phantomwatch.res.ic_trash
+import dev.phantomwatch.res.ic_version
 import dev.phantomwatch.res.ic_whats_new
 import dev.phantomwatch.res.you_about_licences
 import dev.phantomwatch.res.you_about_licences_note
@@ -77,11 +79,7 @@ import dev.phantomwatch.res.you_playback_autoplay_note
 import dev.phantomwatch.res.you_playback_skip
 import dev.phantomwatch.res.you_playback_skip_note
 import dev.phantomwatch.res.you_playback_source
-import dev.phantomwatch.res.you_playback_source_auto
 import dev.phantomwatch.res.you_playback_source_note
-import dev.phantomwatch.res.you_playback_source_providers_only
-import dev.phantomwatch.res.you_playback_source_torrent_first
-import dev.phantomwatch.res.you_playback_source_torrent_only
 import dev.phantomwatch.res.you_player_countdown
 import dev.phantomwatch.res.you_player_countdown_10
 import dev.phantomwatch.res.you_player_countdown_15
@@ -111,14 +109,10 @@ import dev.phantomwatch.res.you_section_subtitles
 import dev.phantomwatch.res.you_section_subtitles_blurb
 import dev.phantomwatch.res.you_section_support
 import dev.phantomwatch.res.you_section_support_blurb
+import dev.phantomwatch.res.you_sources_footer
 import dev.phantomwatch.res.you_sources_language
 import dev.phantomwatch.res.you_sources_language_note
 import dev.phantomwatch.res.you_sources_quality
-import dev.phantomwatch.res.you_sources_quality_1080
-import dev.phantomwatch.res.you_sources_quality_1440
-import dev.phantomwatch.res.you_sources_quality_2160
-import dev.phantomwatch.res.you_sources_quality_720
-import dev.phantomwatch.res.you_sources_quality_auto
 import dev.phantomwatch.res.you_sources_quality_note
 import dev.phantomwatch.res.you_sources_version
 import dev.phantomwatch.res.you_sources_version_auto
@@ -196,7 +190,19 @@ sealed interface SettingItem {
     ) : SettingItem
 }
 
-enum class SettingsAction { ClearHistory, WhatsNew, Updates, Licences, Privacy, ReportProblem, GetPhantom, Announcements, PreferredLanguage }
+enum class SettingsAction {
+    ClearHistory,
+    WhatsNew,
+    Updates,
+    Licences,
+    Privacy,
+    ReportProblem,
+    GetPhantom,
+    Announcements,
+    PreferredLanguage,
+    PreferredQuality,
+    StreamSource,
+}
 
 data class SettingCategory(
     val id: String,
@@ -206,6 +212,7 @@ data class SettingCategory(
     val items: List<SettingItem>,
     val iconScale: Float = 1f,
     val badge: Boolean = false,
+    val footer: StringResource? = null,
 )
 
 fun settingsCatalog(
@@ -263,59 +270,6 @@ fun settingsCatalog(
         iconScale = 1.06f,
     ),
     SettingCategory(
-        id = "sources",
-        icon = Res.drawable.ic_row_wifi,
-        title = Res.string.you_section_sources,
-        blurb = Res.string.you_section_sources_blurb,
-        items = listOf(
-            SettingItem.Choice(
-                SettingsKeys.STREAM_SOURCE,
-                Res.string.you_playback_source,
-                Res.drawable.ic_row_play,
-                Res.string.you_playback_source_note,
-                options = listOf(
-                    Res.string.you_playback_source_auto,
-                    Res.string.you_playback_source_torrent_first,
-                    Res.string.you_playback_source_torrent_only,
-                    Res.string.you_playback_source_providers_only,
-                ),
-                default = 0,
-            ),
-            SettingItem.Action(
-                SettingsAction.PreferredLanguage,
-                Res.string.you_sources_language,
-                Res.drawable.ic_row_text,
-                Res.string.you_sources_language_note,
-            ),
-            SettingItem.Choice(
-                SettingsKeys.SOURCE_AUDIO,
-                Res.string.you_sources_version,
-                Res.drawable.ic_row_volume,
-                Res.string.you_sources_version_note,
-                options = listOf(
-                    Res.string.you_sources_version_auto,
-                    Res.string.you_sources_version_sub,
-                    Res.string.you_sources_version_dub,
-                ),
-                default = 0,
-            ),
-            SettingItem.Choice(
-                SettingsKeys.SOURCE_QUALITY,
-                Res.string.you_sources_quality,
-                Res.drawable.ic_row_signal,
-                Res.string.you_sources_quality_note,
-                options = listOf(
-                    Res.string.you_sources_quality_auto,
-                    Res.string.you_sources_quality_720,
-                    Res.string.you_sources_quality_1080,
-                    Res.string.you_sources_quality_1440,
-                    Res.string.you_sources_quality_2160,
-                ),
-                default = 0,
-            ),
-        ),
-    ),
-    SettingCategory(
         id = "subtitles",
         icon = Res.drawable.ic_cat_subtitles,
         title = Res.string.you_section_subtitles,
@@ -360,6 +314,45 @@ fun settingsCatalog(
                     Res.string.you_subs_bg_solid,
                 ),
                 default = 1,
+            ),
+        ),
+    ),
+    SettingCategory(
+        id = "sources",
+        icon = Res.drawable.ic_sources,
+        title = Res.string.you_section_sources,
+        blurb = Res.string.you_section_sources_blurb,
+        footer = Res.string.you_sources_footer,
+        items = listOf(
+            SettingItem.Action(
+                SettingsAction.StreamSource,
+                Res.string.you_playback_source,
+                Res.drawable.ic_stream_source,
+                Res.string.you_playback_source_note,
+            ),
+            SettingItem.Action(
+                SettingsAction.PreferredLanguage,
+                Res.string.you_sources_language,
+                Res.drawable.ic_lang,
+                Res.string.you_sources_language_note,
+            ),
+            SettingItem.Choice(
+                SettingsKeys.SOURCE_AUDIO,
+                Res.string.you_sources_version,
+                Res.drawable.ic_version,
+                Res.string.you_sources_version_note,
+                options = listOf(
+                    Res.string.you_sources_version_auto,
+                    Res.string.you_sources_version_sub,
+                    Res.string.you_sources_version_dub,
+                ),
+                default = 0,
+            ),
+            SettingItem.Action(
+                SettingsAction.PreferredQuality,
+                Res.string.you_sources_quality,
+                Res.drawable.ic_quality,
+                Res.string.you_sources_quality_note,
             ),
         ),
     ),

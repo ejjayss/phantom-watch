@@ -1,5 +1,14 @@
 package dev.phantomwatch.ui.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +28,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +43,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,7 +53,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.common_close
 import dev.phantomwatch.res.ic_cat_notifications
+import dev.phantomwatch.res.ic_close
+import dev.phantomwatch.res.ic_search
 import dev.phantomwatch.res.you_profile_anonymous
 import dev.phantomwatch.res.you_profile_note
 import dev.phantomwatch.res.you_search_none
@@ -51,6 +68,9 @@ import dev.phantomwatch.res.you_title_settings
 import dev.phantomwatch.ui.Badge
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
+import dev.phantomwatch.ui.PlatformBackHandler
+import dev.phantomwatch.ui.Slate200
+import dev.phantomwatch.ui.SurfaceColor
 import dev.phantomwatch.ui.WorkSans
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -67,7 +87,15 @@ internal fun SettingsRoot(
     val playback = categories.filter { it.id in PlaybackIds }
     val app = categories.filterNot { it.id in PlaybackIds }
     var query by remember { mutableStateOf("") }
+    var searchOpen by remember { mutableStateOf(false) }
     val hits = remember(query, categories) { settingsHits(categories, query) }
+
+    fun closeSearch() {
+        query = ""
+        searchOpen = false
+    }
+
+    PlatformBackHandler(searchOpen) { closeSearch() }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = SettingsContentMax).fillMaxWidth()) {
@@ -75,41 +103,77 @@ internal fun SettingsRoot(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    stringResource(Res.string.you_title_settings),
-                    color = SettingsText,
-                    fontSize = 28.sp,
-                    fontFamily = Lilita,
-                    fontWeight = FontWeight.Normal,
+                AnimatedContent(
+                    targetState = searchOpen,
+                    transitionSpec = {
+                        (fadeIn(tween(200)) + expandHorizontally(tween(240), Alignment.End)) togetherWith
+                            (fadeOut(tween(120)) + shrinkHorizontally(tween(180), Alignment.End)) using
+                            SizeTransform(clip = false)
+                    },
                     modifier = Modifier.weight(1f),
-                )
-                data.onOpenNotifications?.let { openNotifications ->
-                    Box(
-                        Modifier.size(38.dp).clip(CircleShape).clickable { openNotifications() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_cat_notifications),
-                            contentDescription = stringResource(Res.string.you_section_notifications),
-                            tint = SettingsText,
-                            modifier = Modifier.size(24.dp),
+                    label = "settings-search",
+                ) { open ->
+                    if (open) {
+                        SettingsSearchField(query) { query = it }
+                    } else {
+                        Text(
+                            stringResource(Res.string.you_title_settings),
+                            color = SettingsText,
+                            fontSize = 28.sp,
+                            fontFamily = Lilita,
+                            fontWeight = FontWeight.Normal,
                         )
-                        if (data.unreadNotifications > 0) {
-                            Box(
-                                Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 8.dp)
-                                    .size(8.dp).background(Badge, CircleShape),
+                    }
+                }
+                AnimatedVisibility(
+                    visible = !searchOpen,
+                    enter = fadeIn(tween(200)) + expandHorizontally(tween(240), Alignment.End),
+                    exit = fadeOut(tween(120)) + shrinkHorizontally(tween(180), Alignment.End),
+                ) {
+                    data.onOpenNotifications?.let { openNotifications ->
+                        Box(
+                            Modifier.size(38.dp).clip(CircleShape).clickable { openNotifications() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_cat_notifications),
+                                contentDescription = stringResource(Res.string.you_section_notifications),
+                                tint = SettingsText,
+                                modifier = Modifier.size(24.dp),
                             )
+                            if (data.unreadNotifications > 0) {
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 8.dp)
+                                        .size(8.dp).background(Badge, CircleShape),
+                                )
+                            }
                         }
                     }
                 }
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).clickable {
+                        if (searchOpen) closeSearch() else searchOpen = true
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (searchOpen) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_close),
+                            contentDescription = stringResource(Res.string.common_close),
+                            tint = Slate200,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_search),
+                            contentDescription = stringResource(Res.string.you_search_settings),
+                            tint = Slate200,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
             }
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text(stringResource(Res.string.you_search_settings)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = gutter, vertical = 8.dp),
-            )
             LazyColumn(
                 Modifier.weight(1f),
                 contentPadding = PaddingValues(top = 12.dp, bottom = SettingsNavClearance),
@@ -229,6 +293,36 @@ private fun CategoryRow(category: SettingCategory, gutter: Dp, onClick: () -> Un
             )
         }
         SettingsChevron()
+    }
+}
+
+@Composable
+private fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    val textStyle = MaterialTheme.typography.bodyLarge.copy(color = SettingsText)
+    Row(
+        Modifier.fillMaxWidth().height(42.dp).clip(CircleShape).background(SurfaceColor)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BasicTextField(
+            value = query,
+            onValueChange = onQuery,
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
+            textStyle = textStyle,
+            singleLine = true,
+            cursorBrush = SolidColor(Cyan),
+            decorationBox = { inner ->
+                if (query.isEmpty()) {
+                    BasicText(
+                        stringResource(Res.string.you_search_settings),
+                        style = textStyle.copy(color = SettingsText2),
+                    )
+                }
+                inner()
+            },
+        )
     }
 }
 

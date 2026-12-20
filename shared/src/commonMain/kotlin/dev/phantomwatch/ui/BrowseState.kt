@@ -92,7 +92,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.core.Loadable
 import dev.phantomwatch.core.Log
-import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.ioDispatcher
 import dev.phantomwatch.core.nowMs
 import dev.phantomwatch.data.Aliases

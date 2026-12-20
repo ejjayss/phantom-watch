@@ -45,6 +45,8 @@ class SettingsRepository(context: Context) {
         Settings.SOURCE_AUDIO to choice(Settings.SOURCE_AUDIO, 0),
         Settings.SOURCE_SUB_LANG to choice(Settings.SOURCE_SUB_LANG, 0),
         Settings.SOURCE_AUDIO_LANG to choice(Settings.SOURCE_AUDIO_LANG, 0),
+        SettingsKeys.SOURCE_SUB_LANGS to choice(SettingsKeys.SOURCE_SUB_LANGS, 0),
+        SettingsKeys.SOURCE_AUDIO_LANGS to choice(SettingsKeys.SOURCE_AUDIO_LANGS, 0),
         Settings.SOURCE_QUALITY to choice(Settings.SOURCE_QUALITY, 0),
         Settings.SUBS_BG to choice(Settings.SUBS_BG, Settings.BG_DIM),
         Settings.SUBS_STYLE to choice(Settings.SUBS_STYLE, Settings.STYLE_OUTLINED),
@@ -65,6 +67,7 @@ class SettingsRepository(context: Context) {
             Settings.SUBS_SIZE, Settings.SUBS_BG, Settings.SUBS_STYLE, Settings.SEEK_STEP,
             Settings.NEXT_COUNT, Settings.STREAM_SOURCE, Settings.SOURCE_AUDIO, Settings.SOURCE_QUALITY,
             Settings.SOURCE_SUB_LANG, Settings.SOURCE_AUDIO_LANG, SettingsKeys.COUNTRY,
+            SettingsKeys.SOURCE_SUB_LANGS, SettingsKeys.SOURCE_AUDIO_LANGS,
             -> setChoice(key, value)
             Settings.SHARE_USAGE -> setShareUsage(value != 0)
             else -> setOn(key, value != 0)
