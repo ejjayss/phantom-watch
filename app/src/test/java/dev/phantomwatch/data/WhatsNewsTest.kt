@@ -35,6 +35,15 @@ class WhatsNewsTest {
     }
 
     @Test
+    fun badEntryDoesNotSinkGoodOnes() {
+        val json = """{"entries":[{"version":"v1","title":"one","highlight":true},"junk",{"version":"v2","title":"two","highlight":false}]}"""
+        val entries = WhatsNews.parse(json)
+        assertEquals(2, entries.size)
+        assertEquals("one", entries[0].title)
+        assertEquals("two", entries[1].title)
+    }
+
+    @Test
     fun parseWithoutBodyLeavesItEmpty() {
         val entry = WhatsNews.parse("""{"entries":[{"version":"v","title":"t","highlight":true}]}""").single()
         assertEquals("", entry.body)

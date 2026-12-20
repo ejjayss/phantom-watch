@@ -67,6 +67,21 @@ class ResolveTest {
     }
 
     @Test
+    fun freshTokenIsCurrent() {
+        val guard = GenerationGuard()
+        org.junit.Assert.assertTrue(guard.isCurrent(guard.next()))
+    }
+
+    @Test
+    fun olderTokenGoesStaleOnNextResolve() {
+        val guard = GenerationGuard()
+        val first = guard.next()
+        val second = guard.next()
+        org.junit.Assert.assertFalse(guard.isCurrent(first))
+        org.junit.Assert.assertTrue(guard.isCurrent(second))
+    }
+
+    @Test
     fun emptyResultIsNotCached() = runBlocking {
         val calls = AtomicInteger()
         val block: suspend () -> Resolve.Bundle = {

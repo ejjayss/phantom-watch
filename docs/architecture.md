@@ -40,7 +40,7 @@ TMDB browse/detail ──► Resolve (5 min cache, in-flight dedupe)
 | `app/agent` | `AgentFunctions.kt`, `PlayRequest.kt` |
 | `shared/ui` | `Browse.kt`, `BrowseState.kt`, `Nav.kt`, `Detail.kt`, `WideDetail.kt`, `History.kt`, `HomeLiquidTabs.kt`, `LiquidTabs.kt`, `Theme.kt`, `WindowLayout.kt`, `ScreenMetrics.kt`, `settings/*` |
 | `shared/data` | `Tmdb.kt`, `Models.kt`, `Search.kt`, `Chart.kt`, `Aliases.kt`, `DetailCache.kt`, `SettingsKeys.kt`, `TmdbHost.kt` |
-| `shared/core` | `Http.kt` (android), `Net.kt` (common + wasm), `Log.kt`, `SplashGate.kt` |
+| `shared/core` | `Http.kt` (android), `Net.kt` (common + wasm), `Log.kt` |
 | `web/*` | `WebApp.kt`, `PlayerScreen.kt`, `PlayerPanels.kt` |
 
 ## Decisions

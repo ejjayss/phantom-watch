@@ -2,6 +2,8 @@ package dev.phantomwatch.provider
 
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
+import dev.phantomwatch.data.initialQualityOrder
+import dev.phantomwatch.data.qualityHeights
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -20,6 +22,7 @@ object MagnetSearch {
         val seeders: Int,
         val height: Int,
         val source: String,
+        val packSize: Boolean = false,
     )
 
     // https opentrackr cert is revoked, every announce there fails tls
@@ -28,6 +31,19 @@ object MagnetSearch {
         "udp://open.stealth.si:80/announce",
         "udp://tracker.torrent.eu.org:451/announce",
     )
+
+    // P2P-only direct config generated on the public Midnight instance, no account or credential
+    private const val MF_BASE = "https://mediafusionfortheweebs.midnightignite.me/" +
+        "D-H4BO0OTY4-acFKFYr_DUzfiIrCj62D2FsSq8lu5ZLxVgbOHql3dJsdoj5XfMEyBIxcPmQHGECLOCN3vbWM-jQFArmmAjFMt1zjhA3rTQ008j1KzfMgwgmW" +
+        "TTbCGJEGOOVoTOaDsRSCxoWRXH9F06QCCts_xUnf7qzsIpeP9W6gIU1ehE485jY4VQ9P4oIhXTG2MO8s1l43XOcH3p1R3PBvmwqIGXoAKv4Dsm4klQNvgjZO" +
+        "16WvDG-2DletAtNX1Y_0ABmiMX3BVkbzp_Wp5V-i2FWQdCSZsem6IPMr9dNqbBWLcf5D0FV4j9ESDR1TX5Zc9mLRQVRFUpayCMrGBIAnHvfEb4hcBMJJN4kG" +
+        "kEevGMQ-er3XPBhQx0BpVWXsFEeCvt3dxa6xGTxHA1wcq2kEmJIgOsWYyqnK4VUstl2mK2XEuAE_J5By2IRoA7eBs1H6D3entGpOdGdJn4Qg8Jcy9U2JVPGu" +
+        "RKUohIzwimP8BVrV8ejwMjmFop_6glIIpTIch_CxOknf_OtMh_aHnnrTua_vZfNz8KPsXOzzrKPAAxGwrSxwj4_WkF4SbwhQ9LPhXsKji3bhK8kcprBN0xJt" +
+        "lH0dBQoIrhLM6ML0JVlrf_pdLmFqWoAk7N3-EfD5epHTfM87wW3DNazDDkBtB1f-qQ3-h-238mRBsoYoepl-G3ArODC02VLheKnhuH7n2872cvVXkFG0NT-P" +
+        "dPJzZnCbuTJNsR9YzOJTdWgV-AXgY7D4HttJCcuEJgO6XT5tvtJXDd48Ss093zGINQEdGcv-BcFuUn_38wJx7bB3WzlI8fj2kOn-0XkpLstoutsFh0iJpO1P" +
+        "wlkeRq7ublHXiBYayYJzxhSRhqzaELAgvShcX0klAsEp7fAfmhp6P_u4-5FubugFHr3Li_C7GEmuzs6P7VWGJ9pMu_bJk4k8orZwLgWTGfc9sww9jlLAJgCl" +
+        "gMBlLFLMicog-qDYC1sISlFMCyl8yH4axAAphgozESTsIrw8XVa7bW6jHIkqVsKdYn6j7kdnOpHdxuBWnTPWJtTVq23tZHnNlDosEIRKK8Cnnkqg3BjGtkt5" +
+        "DcPAgSW9trvIxP3l8bmBTLZcg2lxRJvV9e_L5ibC_dnTBJ5DvyYiVRI7SlUskMBeiNObc3YrUIfdFgCdKWc1N0vd91-H5wPOro9zoR2N0klgKfQ4Skcgk"
 
     data class Query(
         val title: String,
@@ -39,12 +55,18 @@ object MagnetSearch {
         val anime: Boolean,
     )
 
-    suspend fun search(q: Query): List<Candidate> = withContext(Dispatchers.IO) {
+    suspend fun search(
+        q: Query,
+        prefAudio: Int = 0,
+        prefQuality: Int = 0,
+        prefAudioLangs: List<String> = emptyList(),
+    ): List<Candidate> = withContext(Dispatchers.IO) {
         // sources are independent http calls, serial order only adds latency
         val jobs = mutableListOf<suspend () -> List<Candidate>>()
         if (q.kind == "movie") jobs += { yts(q.title, q.year, q.imdb) }
         jobs += { nyaa(q.title, q.kind, q.season, q.episode, q.anime) }
         jobs += { torrentio(q) }
+        jobs += { mediaFusion(q) }
         val out = coroutineScope {
             jobs.map { job ->
                 async {
@@ -54,7 +76,7 @@ object MagnetSearch {
                 }
             }.awaitAll()
         }.flatten()
-        rank(out, q.season, q.episode, q.kind == "movie", q.title)
+        rank(out, q.season, q.episode, q.kind == "movie", q.title, prefAudio, prefQuality, prefAudioLangs)
     }
 
     private fun httpGet(url: String): String? {
@@ -67,9 +89,9 @@ object MagnetSearch {
 
     private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
-    fun magnetFor(infoHashHex: String): String {
+    fun magnetFor(infoHashHex: String, trackerList: List<String> = trackers): String {
         val sb = StringBuilder("magnet:?xt=urn:btih:").append(infoHashHex.trim().lowercase())
-        for (t in trackers) sb.append("&tr=").append(enc(t))
+        for (t in trackerList) sb.append("&tr=").append(enc(t))
         return sb.toString()
     }
 
@@ -113,6 +135,57 @@ object MagnetSearch {
                 seeders = Regex("""👤\s*(\d+)""").find(title)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
                 height = height,
                 source = "torrentio",
+            )
+        }
+        return out
+    }
+
+    private fun mediaFusion(q: Query): List<Candidate> {
+        val imdb = q.imdb?.takeIf { it.startsWith("tt") } ?: return emptyList()
+        val series = q.kind != "movie"
+        val type = if (series) "series" else "movie"
+        val id = if (series) {
+            "$imdb:${q.season.toIntOrNull() ?: 1}:${q.episode.toIntOrNull() ?: 1}"
+        } else {
+            imdb
+        }
+        val body = httpGet("$MF_BASE/stream/$type/$id.json") ?: return emptyList()
+        // mf already matched the imdb id, some episode filenames omit the show name
+        return parseMediaFusion(body).map {
+            if (titleMatches(q.title, it.name)) it else it.copy(name = "${q.title} ${it.name}")
+        }
+    }
+
+    internal fun parseMediaFusion(body: String): List<Candidate> {
+        val streams = JSONObject(body).optJSONArray("streams") ?: return emptyList()
+        val out = mutableListOf<Candidate>()
+        for (i in 0 until streams.length()) {
+            val s = streams.optJSONObject(i) ?: continue
+            val hash = s.optString("infoHash")
+            if (hash.length != 40) continue
+            val desc = s.optString("description")
+            val streamName = s.optString("name")
+            val file = s.optJSONObject("behaviorHints")?.optString("filename").orEmpty()
+            val name = file.ifBlank { streamName }
+            // episode filename omits resolution, mf puts it in the display name line
+            val height = heightOf(name).takeIf { it > 0 } ?: heightOf(streamName).takeIf { it > 0 } ?: heightOf(desc)
+            val mfTrackers = s.optJSONArray("sources")?.let { a ->
+                buildList {
+                    for (j in 0 until a.length()) {
+                        val v = a.optString(j)
+                        if (v.startsWith("tracker:")) add(v.removePrefix("tracker:"))
+                    }
+                }
+            }.orEmpty()
+            out += Candidate(
+                name = name,
+                input = magnetFor(hash, mfTrackers.ifEmpty { trackers }),
+                sizeBytes = Regex("""📦\s*([\d.]+\s*[KMGT]i?B)""").find(desc)?.groupValues?.get(1)
+                    ?.let(::sizeBytesOf) ?: 0L,
+                seeders = Regex("""👤\s*(\d+)""").find(desc)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
+                height = height,
+                source = "mediafusion",
+                packSize = s.optInt("fileIdx", 0) > 0,
             )
         }
         return out
@@ -364,12 +437,24 @@ object MagnetSearch {
             """swedish|danish|norwegian|finnish|chinese|korean|japanese|jpn)\b""",
     )
 
-    internal fun langTier(name: String, source: String = ""): Int {
+    // subtitles matches auto, sub tiers already lead; dub lifts audio-only above subs-only
+    private fun langMatch(name: String, prefAudioLangs: List<String>): Int {
+        if (prefAudioLangs.isEmpty()) return 0
+        val words = name.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }.toSet()
+        for (i in prefAudioLangs.indices) {
+            if (prefAudioLangs[i].lowercase() in words) return prefAudioLangs.size - i
+        }
+        return 0
+    }
+
+    internal fun langTier(name: String, source: String = "", prefAudio: Int = 0): Int {
         val subs = enSubsRx.containsMatchIn(name)
         // yts releases are english audio even when name never says so
         val audio = source == "yts" || enAudioRx.containsMatchIn(name.replace(enSubsRx, " "))
         return when {
             subs && audio -> 5
+            prefAudio == 2 && audio -> 4
+            prefAudio == 2 && subs -> 3
             subs -> 4
             audio -> 3
             foreignRx.containsMatchIn(name) -> 1
@@ -416,12 +501,16 @@ object MagnetSearch {
         }
     }
 
+    @Suppress("LongParameterList")
     fun rank(
         cands: List<Candidate>,
         season: String,
         episode: String,
         movie: Boolean,
         title: String = "",
+        prefAudio: Int = 0,
+        prefQuality: Int = 0,
+        prefAudioLangs: List<String> = emptyList(),
     ): List<Candidate> {
         val s = season.toIntOrNull() ?: 0
         val e = episode.toIntOrNull() ?: 0
@@ -429,15 +518,16 @@ object MagnetSearch {
             // pack totals are not downloaded size: only picked episode streams
             .filter { c ->
                 c.seeders >= 3 && c.sizeBytes >= 50_000_000L &&
-                    (c.sizeBytes <= 30_000_000_000L || (!movie && isSeasonPack(c.name, s)))
+                    (c.sizeBytes <= 30_000_000_000L || c.packSize || (!movie && isSeasonPack(c.name, s)))
             }
             .filter { title.isBlank() || titleMatches(title, it.name) }
             .filter { movie || episodeMatches(it.name, s, e) || isSeasonPack(it.name, s) }
             .distinctBy { it.input }
             .sortedWith(
                 compareByDescending<Candidate> { rankTier(it, s, e, movie, title) }
-                    .thenByDescending { langTier(it.name, it.source) }
-                    .thenByDescending { score(it) }
+                    .thenByDescending { langMatch(it.name, prefAudioLangs) }
+                    .thenByDescending { langTier(it.name, it.source, prefAudio) }
+                    .thenByDescending { score(it, prefQuality) }
                     .thenBy { it.sizeBytes },
             )
     }
@@ -445,14 +535,30 @@ object MagnetSearch {
     // camera rips outrank real releases on height alone without this
     private val junkRx = Regex("""(?i)\b(?:camrip|telecine|telesync|hdts|hdtc|cam)\b""")
 
-    private fun score(c: Candidate): Int {
-        val h = when (c.height) {
-            1080 -> 30
-            720 -> 20
-            2160, 1440 -> 10
-            480 -> 0
-            else -> -10
+    private fun snapHeight(h: Int): Int {
+        if (h < 720) return 0
+        var best = 720
+        for (r in intArrayOf(720, 1080, 1440, 2160)) {
+            if (kotlin.math.abs(r - h) < kotlin.math.abs(best - h)) best = r
         }
+        return best
+    }
+
+    private fun heightScore(h: Int, prefQuality: Int): Int {
+        val heights = qualityHeights(initialQualityOrder(prefQuality))
+        val snapped = snapHeight(h)
+        val hit = if (snapped > 0) heights.indexOf(snapped) else -1
+        val auto = heights.indexOf(0)
+        val pos = when {
+            hit >= 0 -> hit
+            h <= 0 && auto >= 0 -> auto
+            else -> heights.size
+        }
+        return (heights.size - pos) * 6
+    }
+
+    private fun score(c: Candidate, prefQuality: Int = 0): Int {
+        val h = heightScore(c.height, prefQuality)
         val junk = if (junkRx.containsMatchIn(c.name)) 15000 else 0
         return h * 1000 + codecRank(c.name) * 250 + minOf(c.seeders, 500) / 10 * 10 - junk
     }

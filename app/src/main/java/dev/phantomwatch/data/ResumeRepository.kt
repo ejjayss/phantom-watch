@@ -7,6 +7,11 @@ import kotlinx.coroutines.flow.StateFlow
 // remembers where each title and episode was left
 class ResumeRepository(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    init {
+        StoreMigrations.stamp(prefs, "resume")
+    }
+
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version
 

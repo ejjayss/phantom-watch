@@ -8,11 +8,18 @@ import org.junit.Test
 class SettingsCatalogTest {
     private val catalog = settingsCatalog(version = "1.0 (1)")
 
-    private fun keys(): List<String> = catalog.flatMap { it.items }.mapNotNull {
-        when (it) {
-            is SettingItem.Toggle -> it.key
-            is SettingItem.Choice -> it.key
-            else -> null
+    private fun keys(): List<String> = catalog.flatMap { it.items }.flatMap { item ->
+        when (item) {
+            is SettingItem.Toggle -> listOf(item.key)
+            is SettingItem.Choice -> listOf(item.key)
+            // the action opens the language screen that writes these keys, stream source opens its order screen
+            is SettingItem.Action -> when (item.action) {
+                SettingsAction.PreferredLanguage -> listOf(SettingsKeys.SOURCE_SUB_LANG, SettingsKeys.SOURCE_AUDIO_LANG)
+                SettingsAction.PreferredQuality -> listOf(SettingsKeys.SOURCE_QUALITY)
+                SettingsAction.StreamSource -> listOf(SettingsKeys.STREAM_SOURCE)
+                else -> emptyList()
+            }
+            else -> emptyList()
         }
     }
 
@@ -37,9 +44,27 @@ class SettingsCatalogTest {
     @Test
     fun categoriesKeepTheirOrder() {
         assertEquals(
-            listOf("playback", "subtitles", "library", "notifications", "region", "support", "about"),
+            listOf("playback", "subtitles", "sources", "library", "notifications", "region", "support", "about"),
             catalog.map { it.id },
         )
+    }
+
+    @Test
+    fun searchFindsByKeyWords() {
+        val hits = settingsHits(catalog, "subs size")
+        assertTrue(hits.any { it.category.id == "subtitles" && (it.item as? SettingItem.Choice)?.key == SettingsKeys.SUBS_SIZE })
+    }
+
+    @Test
+    fun searchFindsActionByNameWords() {
+        val hits = settingsHits(catalog, "clear history")
+        assertTrue(hits.any { (it.item as? SettingItem.Action)?.action == SettingsAction.ClearHistory })
+    }
+
+    @Test
+    fun searchBlankAndNonsenseFindNothing() {
+        assertTrue(settingsHits(catalog, "  ").isEmpty())
+        assertTrue(settingsHits(catalog, "zzqqx").isEmpty())
     }
 
     @Test

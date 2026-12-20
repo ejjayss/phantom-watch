@@ -28,6 +28,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
+import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.lan.LanShare
@@ -57,20 +58,28 @@ internal fun pickEmbedOverride(exo: ExoPlayer, group: TrackGroup?, idx: Int, why
 
 internal fun subLangCode(label: String): String = Subtitles.langCodeFor(label) ?: "en"
 
-internal fun configsFor(subs: List<Sub>, firstUri: Uri? = null): List<MediaItem.SubtitleConfiguration> =
-    Subtitles.englishFirst(subs).mapIndexed { i, sub ->
+internal fun configsFor(
+    subs: List<Sub>,
+    firstUri: Uri? = null,
+    preferredCodes: List<String> = listOf("en"),
+): List<MediaItem.SubtitleConfiguration> {
+    val ranked = Subtitles.rankCandidates(subs, preferredCodes)
+    val codes = ranked.map { Subtitles.langCodeFor(it.label) ?: if (it.label.contains("english", true)) "en" else null }
+    val defaultIdx = codes.indexOfFirst { it != null && it in preferredCodes }.takeIf { it >= 0 }
+        ?: codes.indexOfFirst { it == "en" }.takeIf { it >= 0 }
+        ?: 0
+    return ranked.mapIndexed { i, sub ->
         val uri = if (i == 0 && firstUri != null) firstUri else Uri.parse(sub.url)
         MediaItem.SubtitleConfiguration.Builder(uri)
             .setMimeType(Subtitles.mimeOf(uri.toString()))
             .setLanguage(subLangCode(sub.label))
             .setLabel(sub.label)
             .apply {
-                if (sub.label.contains("english", true)) {
-                    setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                }
+                if (i == defaultIdx) setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
             }
             .build()
     }
+}
 
 @OptIn(UnstableApi::class)
 internal fun itemFor(
@@ -280,7 +289,7 @@ internal fun sourceFor(
 ): MediaSource {
     LanShare.onStream(stream, subs)
     return buildMediaFactory(context, stream, mediaHeaders(stream))
-        .createMediaSource(itemFor(stream.url, stream.isHls, configsFor(subs, firstUri), meta))
+        .createMediaSource(itemFor(stream.url, stream.isHls, configsFor(subs, firstUri, Settings.subLangCodes(context)), meta))
 }
 
 @OptIn(UnstableApi::class)

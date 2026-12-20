@@ -3,6 +3,7 @@ package dev.phantomwatch.core
 import android.content.Context
 import android.util.Base64
 import dev.phantomwatch.BuildConfig
+import dev.phantomwatch.data.StoreMigrations
 import okhttp3.Request
 import org.json.JSONObject
 import java.security.KeyFactory
@@ -32,6 +33,7 @@ object RemoteConfig {
     fun load(ctx: Context) {
         val app = ctx.applicationContext
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs?.let { StoreMigrations.stamp(it, "cfg") }
         pub = pubKey(app)
         val asset = try {
             app.assets.open("providers.json").bufferedReader().use { it.readText() }

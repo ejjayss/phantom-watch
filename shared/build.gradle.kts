@@ -33,6 +33,7 @@ kotlin {
             implementation(libs.coil.compose)
             implementation(libs.kyant.backdrop)
             implementation(libs.kyant.shapes)
+            implementation(libs.reorderable)
             implementation(libs.kotlinx.serialization.json)
         }
         commonTest.dependencies {

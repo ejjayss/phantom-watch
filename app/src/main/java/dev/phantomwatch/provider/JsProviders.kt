@@ -11,6 +11,9 @@ import android.webkit.WebViewClient
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.RemoteConfig
+import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.initialQualityOrder
+import dev.phantomwatch.data.qualityHeights
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -26,7 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-object JsProviders {
+object JsProviders : ProviderBridge {
     private val main = Handler(Looper.getMainLooper())
     private val pool = Executors.newFixedThreadPool(8)
     private val voePool = Executors.newSingleThreadExecutor()
@@ -72,7 +75,7 @@ object JsProviders {
         }
     }
 
-    suspend fun resolve(leg: String, args: JSONObject, timeoutSec: Long = 20): JSONObject? {
+    override suspend fun resolve(leg: String, args: JSONObject, timeoutSec: Long): JSONObject? {
         val t0 = System.currentTimeMillis()
         val out = withTimeoutOrNull(timeoutSec * 1000) {
             val w = view() ?: return@withTimeoutOrNull null
@@ -93,7 +96,7 @@ object JsProviders {
     }
 
     // canonical pick order lives in providers.js; this asks for it
-    suspend fun sortOrder(formats: List<VideoFormat>): List<VideoFormat>? {
+    override suspend fun sortOrder(formats: List<VideoFormat>): List<VideoFormat>? {
         if (formats.size < 2) return formats
         val arr = JSONArray()
         formats.forEach { f ->
@@ -109,13 +112,22 @@ object JsProviders {
                     .put("dub", f.dub.orEmpty()),
             )
         }
+        val prefs = JSONObject()
+        app?.let {
+            prefs.put("prefAudio", TorrentEngine.audioPref(it))
+            prefs.put("prefAudioLangs", JSONArray(Settings.audioLangNames(it)))
+            val order = initialQualityOrder(TorrentEngine.qualityPref(it))
+            // old cached ota script only reads prefQuality, it keeps the top choice
+            prefs.put("prefQuality", order.first())
+            prefs.put("prefQualities", JSONArray(qualityHeights(order)))
+        }
         val out = withTimeoutOrNull(8000) {
             val w = view() ?: return@withTimeoutOrNull null
             ready.await()
             val id = "s" + seq.incrementAndGet()
             val d = CompletableDeferred<JSONObject?>()
             waiting[id] = d
-            val js = "window.__pwSort(${JSONObject.quote(id)}, ${JSONObject.quote(arr.toString())})"
+            val js = "window.__pwSort(${JSONObject.quote(id)}, ${JSONObject.quote(arr.toString())}, ${JSONObject.quote(prefs.toString())})"
             main.post { w.evaluateJavascript(js, null) }
             try {
                 d.await()

@@ -10,8 +10,20 @@ object Subtitles {
 
     fun stripTags(text: String): String = text.replace(Regex("\\{[^}]*\\}"), "").trim()
 
-    fun englishFirst(subs: List<Sub>): List<Sub> =
-        subs.sortedBy { if (it.label.contains("english", true)) 0 else 1 }
+    fun englishFirst(subs: List<Sub>): List<Sub> = rankCandidates(subs, listOf("en"))
+
+    // saved label outranks language, preferred order outranks english fallback, stable within a bucket
+    fun rankCandidates(subs: List<Sub>, preferredCodes: List<String>, savedLabel: String? = null): List<Sub> =
+        subs.sortedBy { sub ->
+            val code = langCodeFor(sub.label) ?: if (sub.label.contains("english", true)) "en" else null
+            val idx = code?.let { preferredCodes.indexOf(it) } ?: -1
+            when {
+                savedLabel != null && sub.label == savedLabel -> 0
+                idx >= 0 -> 1 + idx
+                code == "en" -> 1 + preferredCodes.size
+                else -> 2 + preferredCodes.size
+            }
+        }
 
     private val langTokens = mapOf(
         "en" to "en", "eng" to "en", "english" to "en",
@@ -31,6 +43,12 @@ object Subtitles {
         "tr" to "tr", "tur" to "tr", "turkish" to "tr",
         "pl" to "pl", "pol" to "pl", "polish" to "pl",
         "nl" to "nl", "dut" to "nl", "dutch" to "nl",
+        "bn" to "bn", "ben" to "bn", "bengali" to "bn", "bangla" to "bn",
+        "tl" to "tl", "tgl" to "tl", "filipino" to "tl", "tagalog" to "tl",
+        "ms" to "ms", "msa" to "ms", "may" to "ms", "malay" to "ms",
+        "ur" to "ur", "urd" to "ur", "urdu" to "ur",
+        "pa" to "pa", "pan" to "pa", "punjabi" to "pa", "panjabi" to "pa",
+        "vi" to "vi", "vie" to "vi", "vietnamese" to "vi",
     )
 
     private val langNames = mapOf(
@@ -38,21 +56,53 @@ object Subtitles {
         "de" to "German", "it" to "Italian", "pt" to "Portuguese", "ko" to "Korean",
         "zh" to "Chinese", "ru" to "Russian", "ar" to "Arabic", "th" to "Thai",
         "id" to "Indonesian", "hi" to "Hindi", "tr" to "Turkish", "pl" to "Polish",
-        "nl" to "Dutch",
+        "nl" to "Dutch", "bn" to "Bengali", "tl" to "Filipino", "ms" to "Malay",
+        "ur" to "Urdu", "pa" to "Punjabi", "vi" to "Vietnamese",
     )
+
+    // provider labels sometimes carry the language in its own script, vidlink ships these verbatim
+    private val nativeLabels = listOf(
+        "العربية" to "ar", "اَلْعَرَبِيَّةُ" to "ar",
+        "বাংলা" to "bn",
+        "filipino" to "tl", "tagalog" to "tl",
+        "bahasa melayu" to "ms", "malay" to "ms",
+        "اردو" to "ur", "اُردُو" to "ur",
+        "ਪੰਜਾਬੀ" to "pa",
+        "tiếng việt" to "vi",
+        "हिन्दी" to "hi", "हिंदी" to "hi",
+        "ภาษาไทย" to "th",
+        "русский" to "ru",
+        "español" to "es", "français" to "fr", "francais" to "fr",
+    )
+
+    private val nativeMatchers = nativeLabels.map { (needle, code) ->
+        val rx = if (needle.all { it.code < 128 }) {
+            Regex("(?<![a-z0-9])${Regex.escape(needle)}(?![a-z0-9])")
+        } else {
+            null
+        }
+        Triple(needle, code, rx)
+    }
 
     fun langCodeFor(label: String): String? {
         val l = label.lowercase()
-        if (l.contains("español")) return "es"
-        if (l.contains("français") || l.contains("francais")) return "fr"
+        val bare = l.replace(Regex("[\u064B-\u065F\u0670]"), "")
+        nativeMatchers.firstOrNull { (needle, _, rx) ->
+            if (rx != null) rx.containsMatchIn(l) else l.contains(needle) || bare.contains(needle)
+        }?.let { return it.second }
         // tag trails name (It.2017.en.srt), "it" at head is title
         val stem = l.replace(Regex("""\.(srt|ass|ssa|vtt|sub)$"""), "")
         val toks = stem.substringAfterLast('/').split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-        (if (toks.size <= 2) toks.takeLast(1) else toks.takeLast(2))
+        val sdh = "sdh" in toks
+        val words = toks.filter { it != "sdh" }
+        (if (words.size <= 2) words.takeLast(1) else words.takeLast(2))
             .firstNotNullOfOrNull { langTokens[it] }?.let { return it }
         val slash = stem.lastIndexOf('/')
-        if (slash <= 0) return null
-        return stem.substring(0, slash).split(Regex("[^a-z]+")).firstNotNullOfOrNull { langTokens[it] }
+        if (slash > 0) {
+            stem.substring(0, slash).split(Regex("[^a-z]+")).firstNotNullOfOrNull { langTokens[it] }
+                ?.let { return it }
+        }
+        return if (sdh) "en" else null
     }
 
     fun langNameFor(code: String): String? = langNames[code]

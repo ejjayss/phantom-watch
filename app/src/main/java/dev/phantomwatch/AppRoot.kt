@@ -429,6 +429,10 @@ internal fun AppRoot() {
                                                 SettingsAction.GetPhantom ->
                                                     if (PhantomDownload.isInstalled(context)) PhantomDownload.open(context)
                                                     else showInstallDialog = true
+                                                // handled inside SettingsScreen's own sub screen
+                                                SettingsAction.PreferredLanguage -> Unit
+                                                SettingsAction.PreferredQuality -> Unit
+                                                SettingsAction.StreamSource -> Unit
                                             }
                                         },
                                         onEditAvatar = { showProfile = true },

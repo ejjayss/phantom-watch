@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.SettingsRepository
 import dev.phantomwatch.di.PushGateway
+import dev.phantomwatch.provider.Resolve
 import dev.phantomwatch.social.AccountRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,7 @@ internal class SettingsViewModel(
 
     fun setValue(key: String, value: Int) {
         settings.applyValue(key, value)
+        Resolve.clear()
         when (key) {
             SettingsKeys.NOTIFY_ALL -> viewModelScope.launch(Dispatchers.IO) {
                 account.saveNotifyPref(all = value != 0)

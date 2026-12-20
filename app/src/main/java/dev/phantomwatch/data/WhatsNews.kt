@@ -21,8 +21,8 @@ object WhatsNews {
 
     internal fun parse(text: String): List<WhatsNewEntry> = runCatching {
         val arr = JSONObject(text).optJSONArray("entries") ?: return@runCatching emptyList()
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val bullets = o.optJSONArray("bullets")
             WhatsNewEntry(
                 version = o.optString("version"),
