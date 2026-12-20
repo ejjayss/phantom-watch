@@ -42,6 +42,16 @@ object Resolve {
     private fun key(media: Title, season: String, episode: String) =
         "${media.kind}|${media.id}|$season|$episode"
 
+    // rank order is baked into the cached bundle, a settings change must not serve the old pick
+    fun clear() {
+        scope.launch {
+            mutex.withLock {
+                done.clear()
+                running.clear()
+            }
+        }
+    }
+
     fun prefetch(media: Title, season: String, episode: String) {
         scope.launch {
             try {

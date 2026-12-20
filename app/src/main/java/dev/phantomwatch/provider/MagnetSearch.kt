@@ -2,6 +2,8 @@ package dev.phantomwatch.provider
 
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
+import dev.phantomwatch.data.initialQualityOrder
+import dev.phantomwatch.data.qualityHeights
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -53,7 +55,12 @@ object MagnetSearch {
         val anime: Boolean,
     )
 
-    suspend fun search(q: Query, prefAudio: Int = 0, prefQuality: Int = 0): List<Candidate> = withContext(Dispatchers.IO) {
+    suspend fun search(
+        q: Query,
+        prefAudio: Int = 0,
+        prefQuality: Int = 0,
+        prefAudioLangs: List<String> = emptyList(),
+    ): List<Candidate> = withContext(Dispatchers.IO) {
         // sources are independent http calls, serial order only adds latency
         val jobs = mutableListOf<suspend () -> List<Candidate>>()
         if (q.kind == "movie") jobs += { yts(q.title, q.year, q.imdb) }
@@ -69,7 +76,7 @@ object MagnetSearch {
                 }
             }.awaitAll()
         }.flatten()
-        rank(out, q.season, q.episode, q.kind == "movie", q.title, prefAudio, prefQuality)
+        rank(out, q.season, q.episode, q.kind == "movie", q.title, prefAudio, prefQuality, prefAudioLangs)
     }
 
     private fun httpGet(url: String): String? {
@@ -431,6 +438,15 @@ object MagnetSearch {
     )
 
     // subtitles matches auto, sub tiers already lead; dub lifts audio-only above subs-only
+    private fun langMatch(name: String, prefAudioLangs: List<String>): Int {
+        if (prefAudioLangs.isEmpty()) return 0
+        val words = name.lowercase().map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").split(' ').filter { it.isNotEmpty() }.toSet()
+        for (i in prefAudioLangs.indices) {
+            if (prefAudioLangs[i].lowercase() in words) return prefAudioLangs.size - i
+        }
+        return 0
+    }
+
     internal fun langTier(name: String, source: String = "", prefAudio: Int = 0): Int {
         val subs = enSubsRx.containsMatchIn(name)
         // yts releases are english audio even when name never says so
@@ -494,6 +510,7 @@ object MagnetSearch {
         title: String = "",
         prefAudio: Int = 0,
         prefQuality: Int = 0,
+        prefAudioLangs: List<String> = emptyList(),
     ): List<Candidate> {
         val s = season.toIntOrNull() ?: 0
         val e = episode.toIntOrNull() ?: 0
@@ -508,6 +525,7 @@ object MagnetSearch {
             .distinctBy { it.input }
             .sortedWith(
                 compareByDescending<Candidate> { rankTier(it, s, e, movie, title) }
+                    .thenByDescending { langMatch(it.name, prefAudioLangs) }
                     .thenByDescending { langTier(it.name, it.source, prefAudio) }
                     .thenByDescending { score(it, prefQuality) }
                     .thenBy { it.sizeBytes },
@@ -517,26 +535,16 @@ object MagnetSearch {
     // camera rips outrank real releases on height alone without this
     private val junkRx = Regex("""(?i)\b(?:camrip|telecine|telesync|hdts|hdtc|cam)\b""")
 
-    private val prefHeights = intArrayOf(0, 720, 1080, 1440, 2160)
-    private val heightLadder = listOf(2160, 1440, 1080, 720, 480)
-
     private fun heightScore(h: Int, prefQuality: Int): Int {
-        val pref = prefHeights.getOrElse(prefQuality) { 0 }
-        if (pref == 0) return when (h) {
-            1080 -> 30
-            720 -> 20
-            2160, 1440 -> 10
-            480 -> 0
-            else -> -10
+        val heights = qualityHeights(initialQualityOrder(prefQuality))
+        val hit = if (h > 0) heights.indexOf(h) else -1
+        val auto = heights.indexOf(0)
+        val pos = when {
+            hit >= 0 -> hit
+            auto >= 0 -> auto
+            else -> heights.size
         }
-        val pi = heightLadder.indexOf(pref)
-        val hi = heightLadder.indexOf(h)
-        return when {
-            hi < 0 -> -10
-            hi == pi -> 30
-            hi < pi -> 25
-            else -> (20 - (hi - pi - 1) * 10).coerceAtLeast(-10)
-        }
+        return (heights.size - pos) * 6
     }
 
     private fun score(c: Candidate, prefQuality: Int = 0): Int {

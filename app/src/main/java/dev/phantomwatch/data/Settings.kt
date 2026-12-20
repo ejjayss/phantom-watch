@@ -44,6 +44,18 @@ object Settings {
     fun prefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    fun langOrder(ctx: Context, listKey: String, primaryKey: String): List<Int> =
+        initialLanguageOrder(choice(ctx, listKey, 0), choice(ctx, primaryKey, 0))
+
+    fun subLangCodes(ctx: Context): List<String> =
+        langOrder(ctx, SettingsKeys.SOURCE_SUB_LANGS, SOURCE_SUB_LANG).map { Languages.code(it) }
+
+    fun audioLangCodes(ctx: Context): List<String> =
+        langOrder(ctx, SettingsKeys.SOURCE_AUDIO_LANGS, SOURCE_AUDIO_LANG).map { Languages.code(it) }
+
+    fun audioLangNames(ctx: Context): List<String> =
+        langOrder(ctx, SettingsKeys.SOURCE_AUDIO_LANGS, SOURCE_AUDIO_LANG).map { Languages.name(it) }
+
     fun on(ctx: Context, key: String, fallback: Boolean): Boolean =
         prefs(ctx).getBoolean(key, fallback)
 

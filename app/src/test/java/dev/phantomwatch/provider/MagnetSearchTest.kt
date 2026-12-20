@@ -286,6 +286,17 @@ class MagnetSearchTest {
     }
 
     @Test
+    fun audioLanguagePrefPullsMatchingReleaseUp() {
+        val jp = cand("Show S01E01 1080p Japanese x264", seeds = 20)
+        val en = cand("Show S01E01 1080p English x264", seeds = 20)
+        val ranked = MagnetSearch.rank(
+            listOf(en, jp), "1", "1", movie = false, title = "Show",
+            prefAudioLangs = listOf("Japanese", "English"),
+        )
+        assertEquals(listOf(jp, en), ranked)
+    }
+
+    @Test
     fun languageTiersFromReleaseNames() {
         assertEquals(5, MagnetSearch.langTier("Movie 1080p ENG SUB Dual Audio"))
         assertEquals(4, MagnetSearch.langTier("[Ommex] Show Episode 945 [ENG SUB][1080p x265 AAC]"))

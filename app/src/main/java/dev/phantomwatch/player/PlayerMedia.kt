@@ -28,7 +28,6 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
-import dev.phantomwatch.data.Languages
 import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
@@ -59,21 +58,16 @@ internal fun pickEmbedOverride(exo: ExoPlayer, group: TrackGroup?, idx: Int, why
 
 internal fun subLangCode(label: String): String = Subtitles.langCodeFor(label) ?: "en"
 
-// default flag goes to the top ranked sub, or the best available when nothing matches preferred or english
-internal fun isDefaultPick(first: Boolean, wanted: Boolean, code: String, preferredCode: String): Boolean = when {
-    !first -> false
-    !wanted -> true
-    code == preferredCode -> true
-    else -> code == "en"
-}
-
 internal fun configsFor(
     subs: List<Sub>,
     firstUri: Uri? = null,
-    preferredCode: String = "en",
+    preferredCodes: List<String> = listOf("en"),
 ): List<MediaItem.SubtitleConfiguration> {
-    val ranked = Subtitles.rankCandidates(subs, preferredCode)
-    val wanted = ranked.any { subLangCode(it.label) == preferredCode || subLangCode(it.label) == "en" }
+    val ranked = Subtitles.rankCandidates(subs, preferredCodes)
+    val codes = ranked.map { subLangCode(it.label) }
+    val defaultIdx = codes.indexOfFirst { it in preferredCodes }.takeIf { it >= 0 }
+        ?: codes.indexOfFirst { it == "en" }.takeIf { it >= 0 }
+        ?: 0
     return ranked.mapIndexed { i, sub ->
         val uri = if (i == 0 && firstUri != null) firstUri else Uri.parse(sub.url)
         MediaItem.SubtitleConfiguration.Builder(uri)
@@ -81,9 +75,7 @@ internal fun configsFor(
             .setLanguage(subLangCode(sub.label))
             .setLabel(sub.label)
             .apply {
-                if (isDefaultPick(i == 0, wanted, subLangCode(sub.label), preferredCode)) {
-                    setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                }
+                if (i == defaultIdx) setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
             }
             .build()
     }
@@ -296,9 +288,8 @@ internal fun sourceFor(
     meta: MediaMetadata?,
 ): MediaSource {
     LanShare.onStream(stream, subs)
-    val preferred = Languages.code(Settings.choice(context, Settings.SOURCE_SUB_LANG, 0))
     return buildMediaFactory(context, stream, mediaHeaders(stream))
-        .createMediaSource(itemFor(stream.url, stream.isHls, configsFor(subs, firstUri, preferred), meta))
+        .createMediaSource(itemFor(stream.url, stream.isHls, configsFor(subs, firstUri, Settings.subLangCodes(context)), meta))
 }
 
 @OptIn(UnstableApi::class)

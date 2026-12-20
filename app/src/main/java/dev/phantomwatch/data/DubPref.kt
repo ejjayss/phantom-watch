@@ -13,9 +13,12 @@ object DubPref {
     fun get(ctx: Context, kind: String, id: String): String? =
         prefs(ctx).getString("$kind|$id", null)?.ifBlank { null }
 
-    // per title pick first, then the preferred audio language from settings
-    fun getOrLang(ctx: Context, kind: String, id: String): String? =
-        get(ctx, kind, id) ?: Languages.name(Settings.choice(ctx, Settings.SOURCE_AUDIO_LANG, 0))
+    // per title pick first, then the first preferred audio language that has a dub cut
+    fun defaultDub(ctx: Context, kind: String, id: String, dubs: List<Dub>): String? {
+        get(ctx, kind, id)?.let { return it }
+        val available = dubs.filter { !it.base }.map { it.label.substringBefore(" · ") }
+        return Settings.audioLangNames(ctx).firstOrNull { it in available }
+    }
 
     fun set(ctx: Context, kind: String, id: String, label: String?) {
         val e = prefs(ctx).edit()

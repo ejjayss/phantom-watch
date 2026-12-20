@@ -123,6 +123,24 @@ test('pref quality puts the chosen rung first', () => {
   assert.deepEqual(window.__pwRank([rung(2160)], { prefQuality: 1 }).map((f) => f.url), ['2160']);
 });
 
+test('pref quality order ranks rungs by the dragged list and auto catches the rest', () => {
+  const rung = (h) => ({ url: String(h), label: 'hianime-' + h + 'p', height: h, english: true, enSubs: true, enAudio: false, isHls: true });
+  const list = [rung(1080), rung(720), rung(480), rung(2160)];
+  assert.deepEqual(window.__pwRank(list, { prefQualities: [720, 1080, 2160, 0] }).map((f) => f.url), ['720', '1080', '2160', '480']);
+  assert.deepEqual(window.__pwRank(list, { prefQualities: [1080, 2160, 720, 0] }).map((f) => f.url), ['1080', '2160', '720', '480']);
+  assert.deepEqual(window.__pwRank(list, { prefQualities: [2160, 720, 1080, 0] }).map((f) => f.url), ['2160', '720', '1080', '480']);
+  assert.deepEqual(window.__pwRank(list, { prefQualities: [0, 1080, 720, 2160] }).map((f) => f.url), ['480', '1080', '720', '2160']);
+});
+
+test('pref audio languages order dubbed rungs', () => {
+  const sub = { url: 'sub', label: 'hianime-1080p', height: 1080, english: true, enSubs: true, enAudio: false, isHls: true };
+  const dubEn = { url: 'dubEn', label: 'hianime-dub-1080p', height: 1080, english: true, enSubs: false, enAudio: false, dub: 'English', isHls: true };
+  const dubEs = { url: 'dubEs', label: 'vidora-dub-1080p', height: 1080, english: false, enSubs: false, enAudio: false, dub: 'Spanish', isHls: true };
+  const list = [sub, dubEn, dubEs];
+  assert.deepEqual(window.__pwRank(list, { prefAudio: 2, prefAudioLangs: ['Spanish', 'English'] }).map((f) => f.url), ['dubEs', 'dubEn', 'sub']);
+  assert.deepEqual(window.__pwRank(list, { prefAudio: 2, prefAudioLangs: ['English', 'Spanish'] }).map((f) => f.url), ['dubEn', 'dubEs', 'sub']);
+});
+
 test('legs that cannot serve the title are skipped', () => {
   assert.equal(window.__pwSkip('vap', { kind: 'movie', imdb: '' }), true);
   assert.equal(window.__pwSkip('vap', { kind: 'movie', imdb: 'tt1' }), false);

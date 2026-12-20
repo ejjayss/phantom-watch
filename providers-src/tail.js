@@ -15,10 +15,11 @@
   window.__pwSubsFor = pwSubsFor;
   window.__pwHttp = http;
   window.__pwNormalize = normalized;
-  window.__pwSort = function (id, formatsJson) {
-    var list;
+  window.__pwSort = function (id, formatsJson, prefsJson) {
+    var list, prefs = {};
     try { list = JSON.parse(formatsJson); } catch (e) { pw.fail(id, 'sort args'); return; }
-    var order = pwRank(list).map(function (f) { return f.url; });
+    try { if (prefsJson) prefs = JSON.parse(prefsJson) || {}; } catch (e) { prefs = {}; }
+    var order = pwRank(list, prefs).map(function (f) { return f.url; });
     pw.done(id, JSON.stringify({ order: order }));
   };
   window.__pwRun = function (id, name, argsJson) {

@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 data class TorrentStatus(val frac: Float?, val downloadBps: Long, val peers: Int, val state: String?)
 
-// ordinals mirror the Stream source settings picker order
+// ordinals mirror the source mode settings picker order
 enum class StreamSourceMode { AUTOMATIC, TORRENT_FIRST, TORRENT_ONLY, PROVIDERS_ONLY }
 
 internal fun streamSourceModeOf(value: Int): StreamSourceMode =

@@ -11,6 +11,9 @@ import android.webkit.WebViewClient
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.RemoteConfig
+import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.initialQualityOrder
+import dev.phantomwatch.data.qualityHeights
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -112,7 +115,11 @@ object JsProviders : ProviderBridge {
         val prefs = JSONObject()
         app?.let {
             prefs.put("prefAudio", TorrentEngine.audioPref(it))
-            prefs.put("prefQuality", TorrentEngine.qualityPref(it))
+            prefs.put("prefAudioLangs", JSONArray(Settings.audioLangNames(it)))
+            val order = initialQualityOrder(TorrentEngine.qualityPref(it))
+            // old cached ota script only reads prefQuality, it keeps the top choice
+            prefs.put("prefQuality", order.first())
+            prefs.put("prefQualities", JSONArray(qualityHeights(order)))
         }
         val out = withTimeoutOrNull(8000) {
             val w = view() ?: return@withTimeoutOrNull null

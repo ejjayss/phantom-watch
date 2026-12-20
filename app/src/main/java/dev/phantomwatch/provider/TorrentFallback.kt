@@ -52,7 +52,10 @@ object TorrentFallback {
             val anime = runCatching { DetailCache.detail(media.kind, media.id)?.language }.getOrNull() == "ja"
             val imdb = runCatching { Tmdb.imdbOf(media.id, media.kind, RemoteConfig.tmdbKey()) }.getOrNull()
             val query = MagnetSearch.Query(media.title, media.year, media.kind, season, episode, imdb, anime)
-            val cands = MagnetSearch.search(query, TorrentEngine.audioPref(ctx), TorrentEngine.qualityPref(ctx))
+            val cands = MagnetSearch.search(
+                query, TorrentEngine.audioPref(ctx), TorrentEngine.qualityPref(ctx),
+                dev.phantomwatch.data.Settings.audioLangNames(ctx),
+            )
             AppLog.d(
                 "torrent candidates ${cands.size} for ${media.title} s=$season e=$episode " +
                     "anime=$anime imdb=$imdb top=${cands.firstOrNull()?.name?.take(60)}",

@@ -14,7 +14,6 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.phantomwatch.MainActivity
-import dev.phantomwatch.data.Languages
 import dev.phantomwatch.data.Settings
 import dev.phantomwatch.ui.Route
 
@@ -22,10 +21,22 @@ internal object Playback {
     @Volatile
     var player: ExoPlayer? = null
 
+    fun applyLangPrefs(context: Context) {
+        val p = player ?: return
+        val sel = p.trackSelector as? DefaultTrackSelector ?: return
+        sel.parameters = sel.buildUponParameters()
+            .setPreferredAudioLanguages(*Settings.audioLangCodes(context).toTypedArray())
+            .setPreferredTextLanguages(*Settings.subLangCodes(context).toTypedArray())
+            .build()
+    }
+
     var lastScreen: Route.Player? = null
 
     fun ensure(context: Context): ExoPlayer {
-        player?.let { return it }
+        player?.let {
+            applyLangPrefs(context)
+            return it
+        }
         synchronized(this) {
             player?.let { return it }
             val p = build(context.applicationContext)
@@ -40,8 +51,8 @@ internal object Playback {
         // one shared player cant shrink LoadControl for file:// streams, restore torrent readahead if they come back
         val selector = DefaultTrackSelector(context).apply {
             parameters = buildUponParameters()
-                .setPreferredAudioLanguage(Languages.code(Settings.choice(context, Settings.SOURCE_AUDIO_LANG, 0)))
-                .setPreferredTextLanguage(Languages.code(Settings.choice(context, Settings.SOURCE_SUB_LANG, 0)))
+                .setPreferredAudioLanguages(*Settings.audioLangCodes(context).toTypedArray())
+                .setPreferredTextLanguages(*Settings.subLangCodes(context).toTypedArray())
                 .build()
         }
         val load = loadControl()
