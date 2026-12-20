@@ -120,6 +120,7 @@ import dev.phantomwatch.res.browse_tap_retry
 import dev.phantomwatch.res.browse_tmdb_failed
 import dev.phantomwatch.res.browse_try_another
 import dev.phantomwatch.res.common_retry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -299,7 +300,10 @@ fun HomeScreen(
             browse.searchFor = ""
             return@LaunchedEffect
         }
-        if (term == browse.searchFor) return@LaunchedEffect
+        if (term == browse.searchFor) {
+            (browse.search as? Loadable.Loading<List<Title>>)?.previous?.let { browse.search = Loadable.Ready(it) }
+            return@LaunchedEffect
+        }
         browse.search = browse.search.loading()
         delay(300)
         searchSeq += 1
@@ -310,6 +314,8 @@ fun HomeScreen(
                 browse.search = Loadable.Ready(found)
                 browse.searchFor = term
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (mine == searchSeq) browse.search = Loadable.Err(e.message)
         }

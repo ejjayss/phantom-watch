@@ -123,6 +123,12 @@ test('pref quality puts the chosen rung first', () => {
   assert.deepEqual(window.__pwRank([rung(2160)], { prefQuality: 1 }).map((f) => f.url), ['2160']);
 });
 
+test('off-rung heights follow their nearest rung', () => {
+  const rung = (h) => ({ url: String(h), label: 'hianime-' + h + 'p', height: h, english: true, enSubs: true, enAudio: false, isHls: true });
+  const list = [rung(720), rung(1088), rung(480)];
+  assert.deepEqual(window.__pwRank(list, { prefQualities: [1080, 720, 2160, 1440, 0] }).map((f) => f.url), ['1088', '720', '480']);
+});
+
 test('pref quality order ranks rungs by the dragged list and auto catches the rest', () => {
   const rung = (h) => ({ url: String(h), label: 'hianime-' + h + 'p', height: h, english: true, enSubs: true, enAudio: false, isHls: true });
   const list = [rung(1080), rung(720), rung(480), rung(2160)];

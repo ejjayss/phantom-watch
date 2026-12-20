@@ -26,7 +26,7 @@ object Subtitles {
         }
 
     private val langTokens = mapOf(
-        "en" to "en", "eng" to "en", "english" to "en", "sdh" to "en",
+        "en" to "en", "eng" to "en", "english" to "en",
         "ja" to "ja", "jpn" to "ja", "japanese" to "ja",
         "es" to "es", "spa" to "es", "spanish" to "es",
         "fr" to "fr", "fra" to "fr", "french" to "fr",
@@ -78,12 +78,21 @@ object Subtitles {
     fun langCodeFor(label: String): String? {
         val l = label.lowercase()
         val bare = l.replace(Regex("[\u064B-\u065F\u0670]"), "")
-        nativeLabels.firstOrNull { (needle, _) -> l.contains(needle) || bare.contains(needle) }?.let { return it.second }
+        nativeLabels.firstOrNull { (needle, _) ->
+            if (needle.all { it.code < 128 }) {
+                Regex("""\b${Regex.escape(needle)}\b""").containsMatchIn(l)
+            } else {
+                l.contains(needle) || bare.contains(needle)
+            }
+        }?.let { return it.second }
         // tag trails name (It.2017.en.srt), "it" at head is title
         val stem = l.replace(Regex("""\.(srt|ass|ssa|vtt|sub)$"""), "")
         val toks = stem.substringAfterLast('/').split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-        (if (toks.size <= 2) toks.takeLast(1) else toks.takeLast(2))
+        val sdh = "sdh" in toks
+        val words = toks.filter { it != "sdh" }
+        (if (words.size <= 2) words.takeLast(1) else words.takeLast(2))
             .firstNotNullOfOrNull { langTokens[it] }?.let { return it }
+        if (sdh) return "en"
         val slash = stem.lastIndexOf('/')
         if (slash <= 0) return null
         return stem.substring(0, slash).split(Regex("[^a-z]+")).firstNotNullOfOrNull { langTokens[it] }

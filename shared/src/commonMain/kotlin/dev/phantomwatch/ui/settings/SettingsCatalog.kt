@@ -222,6 +222,7 @@ fun settingsCatalog(
     badgeUpdate: Boolean = false,
     phantomInstalled: Boolean = false,
     developer: Boolean = false,
+    sourcePrefs: Boolean = true,
 ): List<SettingCategory> = listOf(
     SettingCategory(
         id = "playback",
@@ -323,38 +324,48 @@ fun settingsCatalog(
         title = Res.string.you_section_sources,
         blurb = Res.string.you_section_sources_blurb,
         footer = Res.string.you_sources_footer,
-        items = listOf(
-            SettingItem.Action(
-                SettingsAction.StreamSource,
-                Res.string.you_playback_source,
-                Res.drawable.ic_stream_source,
-                Res.string.you_playback_source_note,
-            ),
-            SettingItem.Action(
-                SettingsAction.PreferredLanguage,
-                Res.string.you_sources_language,
-                Res.drawable.ic_lang,
-                Res.string.you_sources_language_note,
-            ),
-            SettingItem.Choice(
-                SettingsKeys.SOURCE_AUDIO,
-                Res.string.you_sources_version,
-                Res.drawable.ic_version,
-                Res.string.you_sources_version_note,
-                options = listOf(
-                    Res.string.you_sources_version_auto,
-                    Res.string.you_sources_version_sub,
-                    Res.string.you_sources_version_dub,
+        items = buildList {
+            add(
+                SettingItem.Action(
+                    SettingsAction.StreamSource,
+                    Res.string.you_playback_source,
+                    Res.drawable.ic_stream_source,
+                    Res.string.you_playback_source_note,
                 ),
-                default = 0,
-            ),
-            SettingItem.Action(
-                SettingsAction.PreferredQuality,
-                Res.string.you_sources_quality,
-                Res.drawable.ic_quality,
-                Res.string.you_sources_quality_note,
-            ),
-        ),
+            )
+            if (sourcePrefs) {
+                add(
+                    SettingItem.Action(
+                        SettingsAction.PreferredLanguage,
+                        Res.string.you_sources_language,
+                        Res.drawable.ic_lang,
+                        Res.string.you_sources_language_note,
+                    ),
+                )
+                add(
+                    SettingItem.Choice(
+                        SettingsKeys.SOURCE_AUDIO,
+                        Res.string.you_sources_version,
+                        Res.drawable.ic_version,
+                        Res.string.you_sources_version_note,
+                        options = listOf(
+                            Res.string.you_sources_version_auto,
+                            Res.string.you_sources_version_sub,
+                            Res.string.you_sources_version_dub,
+                        ),
+                        default = 0,
+                    ),
+                )
+                add(
+                    SettingItem.Action(
+                        SettingsAction.PreferredQuality,
+                        Res.string.you_sources_quality,
+                        Res.drawable.ic_quality,
+                        Res.string.you_sources_quality_note,
+                    ),
+                )
+            }
+        },
     ),
     SettingCategory(
         id = "library",

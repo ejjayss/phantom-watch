@@ -16,6 +16,7 @@ object DubPref {
     // per title pick first, then the first preferred audio language that has a dub cut
     fun defaultDub(ctx: Context, kind: String, id: String, dubs: List<Dub>): String? {
         get(ctx, kind, id)?.let { return it }
+        if (Settings.choice(ctx, Settings.SOURCE_AUDIO, 0) == 1) return null
         val available = dubs.filter { !it.base }.map { it.label.substringBefore(" · ") }
         return Settings.audioLangNames(ctx).firstOrNull { it in available }
     }

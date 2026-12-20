@@ -88,7 +88,15 @@ internal fun SettingsRoot(
     val app = categories.filterNot { it.id in PlaybackIds }
     var query by remember { mutableStateOf("") }
     var searchOpen by remember { mutableStateOf(false) }
-    val hits = remember(query, categories) { settingsHits(categories, query) }
+    val labels = mutableMapOf<String, String>()
+    for (category in categories) {
+        labels[category.title.key] = stringResource(category.title)
+        for (item in category.items) {
+            labels[item.title.key] = stringResource(item.title)
+            item.note?.let { labels[it.key] = stringResource(it) }
+        }
+    }
+    val hits = settingsHits(categories, query, labels)
 
     fun closeSearch() {
         query = ""

@@ -64,8 +64,8 @@ internal fun configsFor(
     preferredCodes: List<String> = listOf("en"),
 ): List<MediaItem.SubtitleConfiguration> {
     val ranked = Subtitles.rankCandidates(subs, preferredCodes)
-    val codes = ranked.map { subLangCode(it.label) }
-    val defaultIdx = codes.indexOfFirst { it in preferredCodes }.takeIf { it >= 0 }
+    val codes = ranked.map { Subtitles.langCodeFor(it.label) ?: if (it.label.contains("english", true)) "en" else null }
+    val defaultIdx = codes.indexOfFirst { it != null && it in preferredCodes }.takeIf { it >= 0 }
         ?: codes.indexOfFirst { it == "en" }.takeIf { it >= 0 }
         ?: 0
     return ranked.mapIndexed { i, sub ->

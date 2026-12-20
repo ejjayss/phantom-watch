@@ -541,7 +541,7 @@ object MagnetSearch {
         val auto = heights.indexOf(0)
         val pos = when {
             hit >= 0 -> hit
-            auto >= 0 -> auto
+            h <= 0 && auto >= 0 -> auto
             else -> heights.size
         }
         return (heights.size - pos) * 6

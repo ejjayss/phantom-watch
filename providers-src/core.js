@@ -25,7 +25,7 @@
     var dub = f.dub ? 1 : 0;
     var qh = [0, 720, 1080, 1440, 2160][p.prefQuality || 0] || 0;
     var qord = Array.isArray(p.prefQualities) && p.prefQualities.length ? p.prefQualities : (qh > 0 ? [qh] : []);
-    var qpos = h > 0 ? qord.indexOf(h) : -1; if (qpos < 0) qpos = qord.indexOf(0);
+    var rungs = [720, 1080, 1440, 2160], hr = 0; if (h >= 720) for (var ri = 0; ri < rungs.length; ri++) { if (!hr || Math.abs(rungs[ri] - h) < Math.abs(hr - h)) hr = rungs[ri]; } var qpos = hr > 0 ? qord.indexOf(hr) : -1; if (qpos < 0) qpos = qord.indexOf(0);
     var qscore = qord.length ? qord.length - (qpos < 0 ? qord.length : qpos) : 0, alangs = Array.isArray(p.prefAudioLangs) ? p.prefAudioLangs : [], ascore = 0;
     var dl = f.dub ? String(f.dub).toLowerCase() : '';
     if (dl) for (var ai = 0; ai < alangs.length; ai++) { var want = String(alangs[ai] || '').toLowerCase(); if (want && (dl === want || dl.indexOf(want) === 0)) { ascore = alangs.length - ai; break; } }

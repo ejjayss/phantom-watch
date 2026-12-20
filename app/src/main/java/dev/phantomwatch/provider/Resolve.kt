@@ -36,14 +36,19 @@ object Resolve {
     private const val TTL = 5 * 60_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private val done = HashMap<String, Pair<Long, Bundle>>()
-    private val running = HashMap<String, Deferred<Bundle>>()
+
+    private data class Entry(val at: Long, val gen: Long, val bundle: Bundle)
+
+    private val done = HashMap<String, Entry>()
+    private val running = HashMap<String, Pair<Long, Deferred<Bundle>>>()
+    private val gen = AtomicLong(0)
 
     private fun key(media: Title, season: String, episode: String) =
         "${media.kind}|${media.id}|$season|$episode"
 
     // rank order is baked into the cached bundle, a settings change must not serve the old pick
     fun clear() {
+        gen.incrementAndGet()
         scope.launch {
             mutex.withLock {
                 done.clear()
@@ -67,32 +72,34 @@ object Resolve {
         load(key(media, season, episode), fresh) { solve(media, season, episode) }
 
     internal suspend fun load(k: String, fresh: Boolean = false, block: suspend () -> Bundle): Bundle {
+        val g = gen.get()
         if (!fresh) {
             mutex.withLock {
                 done[k]?.let {
-                    if (System.currentTimeMillis() - it.first < TTL) {
+                    if (it.gen == g && System.currentTimeMillis() - it.at < TTL) {
                         // bans land after solve, cached order still points at the dead host
-                        return it.second.copy(formats = Providers.rankLast(it.second.formats) { DeadHosts.blocked(it) })
+                        return it.bundle.copy(formats = Providers.rankLast(it.bundle.formats) { DeadHosts.blocked(it) })
                     }
                 }
             }
         }
         val d = mutex.withLock {
-            running[k] ?: scope.async { block() }.also { running[k] = it }
+            running[k]?.takeIf { it.first == g }?.second
+                ?: scope.async { block() }.also { running[k] = g to it }
         }
         val b = try {
             d.await()
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            mutex.withLock { if (running[k] === d) running.remove(k) }
+            mutex.withLock { if (running[k]?.second === d) running.remove(k) }
             throw e
         }
         mutex.withLock {
-            if (running[k] === d) {
+            if (running[k]?.second === d) {
                 running.remove(k)
-                if (b.formats.isNotEmpty()) {
-                    done[k] = System.currentTimeMillis() to b
+                if (b.formats.isNotEmpty() && gen.get() == g) {
+                    done[k] = Entry(System.currentTimeMillis(), g, b)
                     if (done.size > 32) done.clear()
                 }
             }

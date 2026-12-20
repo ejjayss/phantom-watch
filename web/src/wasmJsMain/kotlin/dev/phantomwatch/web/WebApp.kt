@@ -147,6 +147,7 @@ fun WebApp() {
                                 SettingsData(
                                     version = "1.0 (web)",
                                     settings = WebSettings.values,
+                                    sourcePrefs = false,
                                     onValue = { key, value -> WebSettings.set(key, value) },
                                     onAction = { action ->
                                         when (action) {

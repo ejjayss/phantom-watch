@@ -150,7 +150,7 @@ internal fun PreferredLanguageScreen(
                 actionLabel = undoLabel,
                 duration = SnackbarDuration.Short,
             )
-            if (done == SnackbarResult.ActionPerformed) {
+            if (done == SnackbarResult.ActionPerformed && lang !in order && order.size < 6) {
                 order.add(index.coerceIn(0, order.size), lang)
                 writeOrder(kind, order.toList())
             }

@@ -48,6 +48,7 @@ data class SettingsData(
     val googleReady: Boolean = false,
     val badgeAbout: Boolean = false,
     val badgeUpdate: Boolean = false,
+    val sourcePrefs: Boolean = true,
     val openCategory: String? = null,
     val phantomInstalled: Boolean = false,
     val unreadNotifications: Int = 0,
@@ -64,8 +65,14 @@ data class SettingsData(
 fun SettingsScreen(data: SettingsData) {
     SettingsTheme {
         val pane = settingsPane(screenWidthDp())
-        val categories = remember(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled, data.developerTools) {
-            settingsCatalog(data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate, data.phantomInstalled, data.developerTools)
+        val categories = remember(
+            data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate,
+            data.phantomInstalled, data.developerTools, data.sourcePrefs,
+        ) {
+            settingsCatalog(
+                data.version, data.updateVersion, data.badgeAbout, data.badgeUpdate,
+                data.phantomInstalled, data.developerTools, data.sourcePrefs,
+            )
         }
         val state = rememberSaveable(saver = SettingsStateSaver) {
             defaultSettings(categories).apply { putAll(data.settings) }
@@ -112,6 +119,11 @@ fun SettingsScreen(data: SettingsData) {
         Box(Modifier.fillMaxSize().background(SettingsCanvas)) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                 if (isTwoPane(pane)) {
+                    PlatformBackHandler(enabled = languageOpen || qualityOpen || sourceOpen) {
+                        if (sourceOpen) sourceOpen = false
+                        else if (languageOpen) languageOpen = false
+                        else qualityOpen = false
+                    }
                     Row(Modifier.fillMaxSize()) {
                         SettingsRail(
                             categories = categories,
