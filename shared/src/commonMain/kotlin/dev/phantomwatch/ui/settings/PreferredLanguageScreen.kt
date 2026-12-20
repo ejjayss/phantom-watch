@@ -88,6 +88,7 @@ import kotlin.math.abs
 
 private const val KIND_SUBTITLE = 0
 private const val KIND_AUDIO = 1
+private const val MAX_LANGS = 6
 
 @Composable
 internal fun PreferredLanguageScreen(
@@ -129,7 +130,7 @@ internal fun PreferredLanguageScreen(
     fun toggleLanguage(kind: Int, lang: Int) {
         if (lang == 0) return
         val order = if (kind == KIND_SUBTITLE) subOrder else audioOrder
-        if (lang in order) order.remove(lang) else if (order.size < 6) order.add(lang)
+        if (lang in order) order.remove(lang) else if (order.size < MAX_LANGS) order.add(lang)
         writeOrder(kind, order.toList())
     }
 
@@ -150,7 +151,7 @@ internal fun PreferredLanguageScreen(
                 actionLabel = undoLabel,
                 duration = SnackbarDuration.Short,
             )
-            if (done == SnackbarResult.ActionPerformed && lang !in order && order.size < 6) {
+            if (done == SnackbarResult.ActionPerformed && lang !in order && order.size < MAX_LANGS) {
                 order.add(index.coerceIn(0, order.size), lang)
                 writeOrder(kind, order.toList())
             }

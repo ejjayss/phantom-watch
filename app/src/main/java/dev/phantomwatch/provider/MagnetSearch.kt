@@ -535,9 +535,19 @@ object MagnetSearch {
     // camera rips outrank real releases on height alone without this
     private val junkRx = Regex("""(?i)\b(?:camrip|telecine|telesync|hdts|hdtc|cam)\b""")
 
+    private fun snapHeight(h: Int): Int {
+        if (h < 720) return 0
+        var best = 720
+        for (r in intArrayOf(720, 1080, 1440, 2160)) {
+            if (kotlin.math.abs(r - h) < kotlin.math.abs(best - h)) best = r
+        }
+        return best
+    }
+
     private fun heightScore(h: Int, prefQuality: Int): Int {
         val heights = qualityHeights(initialQualityOrder(prefQuality))
-        val hit = if (h > 0) heights.indexOf(h) else -1
+        val snapped = snapHeight(h)
+        val hit = if (snapped > 0) heights.indexOf(snapped) else -1
         val auto = heights.indexOf(0)
         val pos = when {
             hit >= 0 -> hit

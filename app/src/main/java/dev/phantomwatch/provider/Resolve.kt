@@ -51,8 +51,9 @@ object Resolve {
         gen.incrementAndGet()
         scope.launch {
             mutex.withLock {
-                done.clear()
-                running.clear()
+                val current = gen.get()
+                done.entries.removeAll { it.value.gen != current }
+                running.entries.removeAll { it.value.first != current }
             }
         }
     }
@@ -71,39 +72,48 @@ object Resolve {
     suspend fun streams(media: Title, season: String, episode: String, fresh: Boolean = false): Bundle =
         load(key(media, season, episode), fresh) { solve(media, season, episode) }
 
-    internal suspend fun load(k: String, fresh: Boolean = false, block: suspend () -> Bundle): Bundle {
-        val g = gen.get()
-        if (!fresh) {
-            mutex.withLock {
-                done[k]?.let {
-                    if (it.gen == g && System.currentTimeMillis() - it.at < TTL) {
-                        // bans land after solve, cached order still points at the dead host
-                        return it.bundle.copy(formats = Providers.rankLast(it.bundle.formats) { DeadHosts.blocked(it) })
-                    }
-                }
+    private suspend fun cached(k: String, g: Long): Bundle? = mutex.withLock {
+        done[k]?.takeIf { it.gen == g && System.currentTimeMillis() - it.at < TTL }?.let {
+            // bans land after solve, cached order still points at the dead host
+            it.bundle.copy(formats = Providers.rankLast(it.bundle.formats) { dead -> DeadHosts.blocked(dead) })
+        }
+    }
+
+    private suspend fun forget(k: String, d: Deferred<Bundle>) {
+        mutex.withLock { if (running[k]?.second === d) running.remove(k) }
+    }
+
+    private suspend fun remember(k: String, d: Deferred<Bundle>, b: Bundle, g: Long) {
+        mutex.withLock {
+            if (running[k]?.second !== d) return
+            running.remove(k)
+            if (b.formats.isNotEmpty() && gen.get() == g) {
+                done[k] = Entry(System.currentTimeMillis(), g, b)
+                if (done.size > 32) done.clear()
             }
         }
+    }
+
+    internal suspend fun load(k: String, fresh: Boolean = false, block: suspend () -> Bundle): Bundle {
+        val g = gen.get()
+        if (!fresh) cached(k, g)?.let { return it }
         val d = mutex.withLock {
-            running[k]?.takeIf { it.first == g }?.second
-                ?: scope.async { block() }.also { running[k] = g to it }
+            running[k]?.takeIf { it.first == g }?.second ?: scope.async { block() }.also { def ->
+                running[k] = g to def
+                def.invokeOnCompletion { cause ->
+                    if (cause != null) scope.launch { forget(k, def) }
+                }
+            }
         }
         val b = try {
             d.await()
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            mutex.withLock { if (running[k]?.second === d) running.remove(k) }
+            forget(k, d)
             throw e
         }
-        mutex.withLock {
-            if (running[k]?.second === d) {
-                running.remove(k)
-                if (b.formats.isNotEmpty() && gen.get() == g) {
-                    done[k] = Entry(System.currentTimeMillis(), g, b)
-                    if (done.size > 32) done.clear()
-                }
-            }
-        }
+        remember(k, d, b, g)
         return b
     }
 

@@ -75,15 +75,20 @@ object Subtitles {
         "español" to "es", "français" to "fr", "francais" to "fr",
     )
 
+    private val nativeMatchers = nativeLabels.map { (needle, code) ->
+        val rx = if (needle.all { it.code < 128 }) {
+            Regex("(?<![a-z0-9])${Regex.escape(needle)}(?![a-z0-9])")
+        } else {
+            null
+        }
+        Triple(needle, code, rx)
+    }
+
     fun langCodeFor(label: String): String? {
         val l = label.lowercase()
         val bare = l.replace(Regex("[\u064B-\u065F\u0670]"), "")
-        nativeLabels.firstOrNull { (needle, _) ->
-            if (needle.all { it.code < 128 }) {
-                Regex("""\b${Regex.escape(needle)}\b""").containsMatchIn(l)
-            } else {
-                l.contains(needle) || bare.contains(needle)
-            }
+        nativeMatchers.firstOrNull { (needle, _, rx) ->
+            if (rx != null) rx.containsMatchIn(l) else l.contains(needle) || bare.contains(needle)
         }?.let { return it.second }
         // tag trails name (It.2017.en.srt), "it" at head is title
         val stem = l.replace(Regex("""\.(srt|ass|ssa|vtt|sub)$"""), "")
@@ -92,10 +97,12 @@ object Subtitles {
         val words = toks.filter { it != "sdh" }
         (if (words.size <= 2) words.takeLast(1) else words.takeLast(2))
             .firstNotNullOfOrNull { langTokens[it] }?.let { return it }
-        if (sdh) return "en"
         val slash = stem.lastIndexOf('/')
-        if (slash <= 0) return null
-        return stem.substring(0, slash).split(Regex("[^a-z]+")).firstNotNullOfOrNull { langTokens[it] }
+        if (slash > 0) {
+            stem.substring(0, slash).split(Regex("[^a-z]+")).firstNotNullOfOrNull { langTokens[it] }
+                ?.let { return it }
+        }
+        return if (sdh) "en" else null
     }
 
     fun langNameFor(code: String): String? = langNames[code]

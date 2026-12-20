@@ -353,7 +353,7 @@ internal class PlayerViewModel(
             val baseName = Providers.langName(DetailCache.detail(media.kind, media.id)?.language) ?: "Sub"
             val dubs = Providers.dubsOf(liveFormats, best, streamSubs, baseName)
                 .map { d -> d.copy(subs = d.subs.cached(context, d.url, d.headers, d.referer)) }
-            resolved = Providers.restore(base.copy(dubs = dubs), DubPref.defaultDub(context, media.kind, media.id, dubs))
+            resolved = Providers.restore(base.copy(dubs = dubs), DubPref.defaultDub(context, media.kind, media.id, dubs, best.dub))
             gaveUp = false
             resolveErr = null
             live = resolved
