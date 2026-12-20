@@ -162,6 +162,7 @@ fun WebApp() {
                                             SettingsAction.GetPhantom -> window.open("$PHANTOM/releases/latest", "_blank")
                                             SettingsAction.Announcements -> {}
                                             SettingsAction.PreferredLanguage -> {}
+                                            SettingsAction.PreferredQuality -> {}
                                             SettingsAction.StreamSource -> {}
                                         }
                                     },
