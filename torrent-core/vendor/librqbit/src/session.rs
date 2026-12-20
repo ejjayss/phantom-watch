@@ -1501,7 +1501,8 @@ impl Session {
                     .create(removed.shared(), &metadata)
             });
 
-        if let Some(p) = self.persistence.as_ref() {
+        // keeping files means keeping the fastresume bitfield too
+        if let Some(p) = self.persistence.as_ref().filter(|_| delete_files) {
             if let Err(e) = p.delete(id).await {
                 error!(
                     ?id,

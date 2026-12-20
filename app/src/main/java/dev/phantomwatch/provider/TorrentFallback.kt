@@ -125,12 +125,24 @@ object TorrentFallback {
         return name.substringBeforeLast('.', name).substringAfterLast('/').take(40)
     }
 
+    private const val PREBUFFER_BYTES = 4L * 1024 * 1024
+    private const val PREBUFFER_GRACE_NANOS = 4_000_000_000L
+
     // piece 0 can take far longer than one probe timeout on slow swarms,
     // only byte-probe once a peer is live or bytes are actually landing
     private suspend fun waitForData(url: String): Boolean {
         val deadline = System.nanoTime() + 30_000_000_000L
+        var probedAt = 0L
         while (true) {
-            if (probeReady(TorrentEngine.status()) && probe(url)) return true
+            val st = TorrentEngine.status()
+            if (probedAt == 0L && probeReady(st) && probe(url)) probedAt = System.nanoTime()
+            if (probedAt != 0L) {
+                val have = st?.haveBytes ?: -1
+                val target = minOf(PREBUFFER_BYTES, st?.fileLen ?: 0)
+                if (target > 0 && have >= target) return true
+                // slow swarm still plays, just without the cushion
+                if (System.nanoTime() - probedAt >= PREBUFFER_GRACE_NANOS) return true
+            }
             if (System.nanoTime() >= deadline) return false
             currentCoroutineContext().ensureActive()
             kotlinx.coroutines.delay(500)

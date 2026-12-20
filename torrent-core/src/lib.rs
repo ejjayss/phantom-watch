@@ -1,8 +1,8 @@
 use anyhow::{Context, Result};
 use librqbit::{
-    api::TorrentIdOrHash, AddTorrent, AddTorrentOptions, CreateTorrentOptions, DhtSessionConfig,
-    ListenerMode, ListenerOptions, ManagedTorrent, Session, SessionOptions,
-    SessionPersistenceConfig,
+    api::TorrentIdOrHash, dht::DhtPersistenceConfig, AddTorrent, AddTorrentOptions,
+    ConnectionOptions, CreateTorrentOptions, DhtSessionConfig, ListenerMode, ListenerOptions,
+    ManagedTorrent, PeerConnectionOptions, Session, SessionOptions, SessionPersistenceConfig,
 };
 use tokio_util::sync::CancellationToken;
 use std::io::Write as IoWrite;
@@ -10,7 +10,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 static LOG_PATH: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
@@ -230,7 +230,7 @@ pub struct StartOpts {
 
 pub const STATE_DIR_NAME: &str = ".rqbit-state";
 
-const DEFAULT_UPLOAD_BPS: u32 = 256 * 1024;
+const DEFAULT_UPLOAD_BPS: u32 = 1024 * 1024;
 
 fn mime_for(name: &str) -> &'static str {
     let lower = name.to_ascii_lowercase();
@@ -1207,9 +1207,20 @@ async fn start_inner(
                     Some(DhtSessionConfig {
                         bootstrap_addrs: None,
                         port: None,
-                        persistence: None,
+                        persistence: Some(DhtPersistenceConfig {
+                            dump_interval: Some(Duration::from_secs(30)),
+                            config_filename: Some(state_dir.join("dht.json")),
+                        }),
                     })
                 },
+                connect: Some(ConnectionOptions {
+                    enable_tcp: true,
+                    proxy_url: None,
+                    peer_opts: Some(PeerConnectionOptions {
+                        connect_timeout: Some(Duration::from_secs(5)),
+                        ..Default::default()
+                    }),
+                }),
                 listen: opts.bt_listen_port.map(|p| ListenerOptions {
                     mode: ListenerMode::TcpOnly,
                     listen_addr: ([127, 0, 0, 1], p).into(),
@@ -1222,6 +1233,7 @@ async fn start_inner(
                 persistence: Some(SessionPersistenceConfig::Json {
                     folder: Some(state_dir.clone()),
                 }),
+                // dht routing table survives app restarts in the state dir
                 // separate token, torrent stops cancel only their own token
                 cancellation_token: Some(CancellationToken::new()),
                 ratelimits: librqbit::limits::LimitsConfig {

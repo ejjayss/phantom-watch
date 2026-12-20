@@ -12,7 +12,14 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
-data class TorrentStatus(val frac: Float?, val downloadBps: Long, val peers: Int, val state: String?)
+data class TorrentStatus(
+    val frac: Float?,
+    val downloadBps: Long,
+    val peers: Int,
+    val state: String?,
+    val haveBytes: Long = -1,
+    val fileLen: Long = 0,
+)
 
 // ordinals mirror the source mode settings picker order
 enum class StreamSourceMode { AUTOMATIC, TORRENT_FIRST, TORRENT_ONLY, PROVIDERS_ONLY }
@@ -188,6 +195,8 @@ object TorrentEngine {
             downloadBps = s.optLong("download_speed_bps"),
             peers = s.optInt("peers"),
             state = s.optString("state").ifBlank { null },
+            haveBytes = have,
+            fileLen = fileLen,
         )
     }
 

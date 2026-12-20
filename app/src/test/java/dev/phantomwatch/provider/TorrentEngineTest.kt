@@ -15,6 +15,8 @@ class TorrentEngineTest {
         assertEquals(0.25f, st!!.frac!!, 0.001f)
         assertEquals(4096L, st.downloadBps)
         assertEquals(3, st.peers)
+        assertEquals(250L, st.haveBytes)
+        assertEquals(1000L, st.fileLen)
     }
 
     @Test
