@@ -1546,9 +1546,13 @@ async fn add_from_list_only(
             add_opts.trackers = Some(magnet.trackers);
         }
     }
+    let info_hash = lo.info_hash;
     let readd_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
     let resp = tokio::select! {
-        _ = cancel.cancelled() => anyhow::bail!("cancelled"),
+        _ = cancel.cancelled() => {
+            let _ = session.delete(TorrentIdOrHash::Hash(info_hash), true).await;
+            anyhow::bail!("cancelled")
+        }
         r = tokio::time::timeout_at(
             readd_deadline,
             session.add_torrent(AddTorrent::from_bytes(lo.torrent_bytes), Some(add_opts)),
