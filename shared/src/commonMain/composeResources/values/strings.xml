@@ -253,7 +253,7 @@
 <string name="country_sg">Singapore</string>
 <string name="country_my">Malaysia</string>
 <string name="you_clear_title">Clear watch history</string>
-<string name="you_clear_body">This empties Continue watching and Recently watched. It cannot be undone.</string>
+<string name="you_clear_body">This cannot be undone.</string>
 <string name="you_clear_confirm">Clear</string>
 <string name="you_about_version">Version</string>
 <string name="you_about_whats_new">What’s new</string>

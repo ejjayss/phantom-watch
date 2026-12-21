@@ -36,7 +36,7 @@ class ResumeRepository(context: Context) {
 
     @Synchronized
     fun remove(kind: String, id: String, season: String, episode: String) {
-        val dropped = ResumePolicy.dropRecent(recent(), kind, id, season, episode).toString()
+        val dropped = ResumePolicy.encodeEntries(ResumePolicy.dropRecent(recent(), kind, id, season, episode)).toString()
         prefs.edit()
             .remove(key(kind, id, season, episode))
             .putString(RECENT, dropped)
@@ -65,7 +65,7 @@ class ResumeRepository(context: Context) {
         if (ResumePolicy.shouldClear(positionMs, durationMs)) {
             prefs.edit()
                 .remove(k)
-                .putString(RECENT, ResumePolicy.dropRecent(old, media.kind, media.id, season, episode).toString())
+                .putString(RECENT, ResumePolicy.encodeEntries(ResumePolicy.dropRecent(old, media.kind, media.id, season, episode)).toString())
                 .apply()
             _version.value++
             return
@@ -73,7 +73,7 @@ class ResumeRepository(context: Context) {
         val entry = Recent(media.kind, media.id, media.title, media.poster, season, episode, positionMs, durationMs)
         prefs.edit()
             .putLong(k, positionMs)
-            .putString(RECENT, ResumePolicy.mergeRecent(old, entry).toString())
+            .putString(RECENT, ResumePolicy.encodeEntries(ResumePolicy.mergeRecent(old, entry)).toString())
             .apply()
         _version.value++
     }

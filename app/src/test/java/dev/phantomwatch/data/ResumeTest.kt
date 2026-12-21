@@ -30,4 +30,11 @@ class ResumeTest {
         assertEquals(0L, Resume.startAt(600_000, 600_000))
         assertEquals(120_000L, Resume.startAt(120_000, 600_000))
     }
+
+    @Test
+    fun recentSurvivesStoreRoundTrip() {
+        val list = listOf(Recent("tv", "1", "Show", "https://img/1.jpg", "1", "2", 120_000, 600_000))
+        val saved = ResumePolicy.encodeEntries(list).toString()
+        assertEquals(list, Resume.decode(saved))
+    }
 }
