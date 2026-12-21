@@ -174,6 +174,8 @@ fun PlayerStage(
     subsOn: Boolean,
     canSubs: Boolean,
     canSettings: Boolean = true,
+    controlsEnabled: Boolean = true,
+    controlsAlpha: Float = 1f,
     muted: Boolean = false,
     showSpinner: Boolean = true,
     onScrub: (Float?) -> Unit = {},
@@ -507,6 +509,8 @@ fun PlayerStage(
             }
         }
         val chrome = controlsVisible && !locked && swipeHud == null && seekSwipe == null
+        val controlAlpha = 0.4f + 0.6f * controlsAlpha.coerceIn(0f, 1f)
+        val controlTint = Color.White.copy(alpha = controlAlpha)
         AnimatedVisibility(
             visible = chrome,
             enter = fadeIn(tween(250, easing = FastOutSlowInEasing)),
@@ -529,7 +533,7 @@ fun PlayerStage(
                             durationMs = durationMs,
                             bufferedMs = bufferedMs,
                             slim = false,
-                            locked = locked,
+                            locked = locked || !controlsEnabled,
                             thumb = true,
                             onSeek = ::seekBarTo,
                             onInteract = onInteract,
@@ -546,7 +550,8 @@ fun PlayerStage(
                     ) {
                         Text(
                             "${playerClock(positionMs)} / ${playerClock(durationMs)}",
-                            color = Slate200, fontSize = clockSize, fontFamily = WorkSans,
+                            color = Slate200.copy(alpha = controlAlpha),
+                            fontSize = clockSize, fontFamily = WorkSans,
                             modifier = Modifier.weight(1f),
                         )
                         if (fullscreen && landscapePhone && canEpisodes) {
@@ -556,6 +561,7 @@ fun PlayerStage(
                                     .focusRing(RoundedCornerShape(28.dp)).clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                                        enabled = controlsEnabled,
                                     ) { onEpisodes() }
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -563,14 +569,14 @@ fun PlayerStage(
                             ) {
                                 Text(
                                     stringResource(R.string.player_episodes_short),
-                                    color = Color.White, fontSize = 12.sp, fontFamily = WorkSans,
+                                    color = controlTint, fontSize = 12.sp, fontFamily = WorkSans,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Icon(
                                     painterResource(R.drawable.ic_episodes),
                                     contentDescription = stringResource(R.string.player_episodes),
-                                    tint = Color.White, modifier = Modifier.size(ctrlIcon),
+                                    tint = controlTint, modifier = Modifier.size(ctrlIcon),
                                 )
                             }
                         }
@@ -578,19 +584,21 @@ fun PlayerStage(
                             Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                                enabled = controlsEnabled,
                             ) { onToggleMute() },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
                                 contentDescription = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
-                                tint = Color.White, modifier = Modifier.size(ctrlIcon),
+                                tint = controlTint, modifier = Modifier.size(ctrlIcon),
                             )
                         }
                         Box(
                             Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                                enabled = controlsEnabled,
                             ) { onFullscreen() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -598,7 +606,7 @@ fun PlayerStage(
                                 painterResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
                                 contentDescription =
                                     if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
-                                tint = Color.White, modifier = Modifier.size(ctrlIcon),
+                                tint = controlTint, modifier = Modifier.size(ctrlIcon),
                             )
                         }
                     }
@@ -707,6 +715,8 @@ fun PlayerStage(
                     fullscreen = fullscreen,
                     titleBelow = titleBelow,
                     canSettings = canSettings,
+                    controlsEnabled = controlsEnabled,
+                    controlsAlpha = controlsAlpha,
                     topGap = if (landscapePhone) 2.dp else 8.dp,
                     large = fullscreen && seekBar && !titleBelow && LocalConfiguration.current.smallestScreenWidthDp >= 600,
                     subsOn = subsOn,

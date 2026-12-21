@@ -14,7 +14,9 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -194,6 +196,11 @@ internal fun PlayerScreen(title: String,
     }
     val rs = controller.resolved
     val q = remember(controller.latestTracks) { qualityOf(controller.latestTracks) }
+    val controlsOn by animateFloatAsState(
+        if (rs != null && player != null) 1f else 0f,
+        tween(260, easing = FastOutSlowInEasing),
+        label = "controlsOn",
+    )
     if (rs == null || player == null) {
         if (player == null && buildError != null) {
             PlayerBuildFailed(buildError, onBack)
@@ -207,6 +214,7 @@ internal fun PlayerScreen(title: String,
             media = media,
             overview = overview,
             fullscreen = startFullscreen,
+            controlsAlpha = controlsOn,
             onBack = onBack,
             onRetry = { controller.retry() },
             onEpisode = onEpisode,
@@ -576,6 +584,7 @@ internal fun PlayerScreen(title: String,
             locked = controller.locked,
             subsOn = !controller.subs.subsOff,
             canSubs = canSubs,
+            controlsAlpha = controlsOn,
             muted = controller.muted,
             onScrub = ::scrubTo,
             preview = { mod -> previewSlot(mod.aspectRatio(videoAspect.coerceIn(1.1f, 2.4f))) },
