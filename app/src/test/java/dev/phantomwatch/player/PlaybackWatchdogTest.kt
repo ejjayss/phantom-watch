@@ -1,5 +1,6 @@
 package dev.phantomwatch.player
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,5 +24,11 @@ class PlaybackWatchdogTest {
     @Test
     fun anUnknownDurationIsNotATail() {
         assertFalse(resumeIsPastTail(started = false, positionMs = 1_390_000, durationMs = 0))
+    }
+
+    @Test
+    fun localTorrentStartRotatesFasterThanAProvider() {
+        assertTrue(watchdogTimeoutMs(started = false, loopback = true) < watchdogTimeoutMs(started = false, loopback = false))
+        assertEquals(watchdogTimeoutMs(started = true, loopback = false), watchdogTimeoutMs(started = true, loopback = true))
     }
 }

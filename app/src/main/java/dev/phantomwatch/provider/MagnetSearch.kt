@@ -470,6 +470,12 @@ object MagnetSearch {
         }
     }
 
+    private val moviePackRx = Regex(
+        """(?i)\b(?:collection|trilogy|quadrilogy|movie[ ._-]?set|movies?[ ._-]?pack|phase[ ._-]?\d+|franchise|anthology)\b""",
+    )
+
+    internal fun moviePack(name: String): Boolean = moviePackRx.containsMatchIn(name)
+
     // broadly playable first: h264 8 bit, then unknown, then hevc/av1, 10 bit last
     internal fun codecRank(name: String): Int {
         val l = name.lowercase()
@@ -533,6 +539,7 @@ object MagnetSearch {
             .distinctBy { it.input }
             .sortedWith(
                 compareByDescending<Candidate> { rankTier(it, s, e, movie, title) }
+                    .thenBy { if (movie && moviePack(it.name)) 1 else 0 }
                     .thenByDescending { langMatch(it.name, prefAudioLangs) }
                     .thenByDescending { langTier(it.name, it.source, prefAudio) }
                     .thenByDescending { score(it, prefQuality) }

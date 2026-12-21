@@ -23,6 +23,9 @@ private const val STUCK_MS = 30_000L
 // 25s, cold start fetches manifest and segment at resume point before render
 private const val START_STUCK_MS = 25_000L
 
+// local torrent swarm rotates faster, next magnet is one watchdog away
+private const val LOCAL_START_STUCK_MS = 12_000L
+
 // every rung of a leg shares one cdn host so a long ban hides recovered provider
 private const val HANG_BAN_MIN = 5L
 
@@ -31,6 +34,12 @@ private const val HANG_BAN_MIN = 5L
 // resume point at end of file is unplayable
 internal fun resumeIsPastTail(started: Boolean, positionMs: Long, durationMs: Long): Boolean =
     !started && durationMs > 0 && positionMs > durationMs - TAIL_MS
+
+internal fun watchdogTimeoutMs(started: Boolean, loopback: Boolean): Long = when {
+    started -> STUCK_MS
+    loopback -> LOCAL_START_STUCK_MS
+    else -> START_STUCK_MS
+}
 
 // a hang never errors so the fallback never runs, exoplayer just buffers
 // drop resume and url, walk to next format
@@ -46,6 +55,7 @@ internal fun PlaybackWatchdog(
     val stuckNow by rememberUpdatedState(onStuck)
     LaunchedEffect(live.url, stalled, started) {
         if (!stalled) return@LaunchedEffect
+        val loopback = live.url.startsWith("http://127.0.0.1:")
         val dur = exo.duration
         if (resumeIsPastTail(started, exo.currentPosition, dur)) {
             delay(RESUME_MS)
@@ -53,12 +63,13 @@ internal fun PlaybackWatchdog(
             AppLog.d("watchdog: resume ${exo.currentPosition / 1000}s past the tail, back to 0")
             exo.seekTo(0)
         }
-        delay(if (started) STUCK_MS else START_STUCK_MS)
+        delay(watchdogTimeoutMs(started, loopback))
         if (!stalledNow) return@LaunchedEffect
         val host = DeadHosts.hostOf(live.url)
+        // local torrent server has no cdn edge to blame, retry the swarm
         // wedged decoder stalls like dead cdn, ban only when probe fails, url is
         // dropped either way
-        val alive = withContext(Dispatchers.IO) { Providers.alive(live.url, live.headers, live.referer) }
+        val alive = if (loopback) true else withContext(Dispatchers.IO) { Providers.alive(live.url, live.headers, live.referer) }
         val banned = if (alive) false else DeadHosts.markHang(live.url, HANG_BAN_MIN)
         val why = when {
             alive -> "host answers"

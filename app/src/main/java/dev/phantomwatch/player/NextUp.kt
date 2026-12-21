@@ -84,7 +84,8 @@ internal fun rememberNextUp(media: Title, season: String, episode: String): Next
 // was cut for this release and is trusted, one that runs to end is the ambiguous
 // credits at the end case indexes get a minute wrong so it never surfaces past 3 min
 internal fun outroWindow(known: LongRange?, durationMs: Long, hasNext: Boolean): LongRange? {
-    if (durationMs <= 0) return known
+    // unknown duration makes any cached outro range wrong, pill fired at 0s
+    if (durationMs <= 0) return null
     val latest = (durationMs - 180_000).coerceAtLeast(0)
     if (known != null && known.first < durationMs) {
         val start = (known.first - 15_000).coerceAtLeast(0)

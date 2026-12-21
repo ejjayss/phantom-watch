@@ -21,6 +21,8 @@ enum class TorrentStage { SEARCHING, METADATA, PROBING, DOWNLOADING }
 class TorrentSession(
     val onStage: (TorrentStage) -> Unit = {},
     val failedInputs: MutableSet<String> = mutableSetOf(),
+    val startMs: Long = 0L,
+    val durationMs: Long = 0L,
 ) {
     // magnet that actually played, caller marks it failed on decode error
     var winningInput: String? = null
@@ -40,7 +42,7 @@ object TorrentFallback {
                 session.onStage(TorrentStage.METADATA)
                 val url = TorrentEngine.start(
                     ctx, magnet, TorrentEngine.testPeer(ctx),
-                    season.toIntOrNull() ?: 0, episode.toIntOrNull() ?: 0,
+                    TorrentPick(season.toIntOrNull() ?: 0, episode.toIntOrNull() ?: 0),
                 )
                 AppLog.d("torrent test bypass providers url=$url")
                 session.winningInput = magnet
@@ -68,45 +70,67 @@ object TorrentFallback {
         }
     }
 
+    private const val RACE_BATCH = 3
+    private const val MAX_ATTEMPTS = 6
+
     private suspend fun tryCandidates(
         ctx: Context,
         query: MagnetSearch.Query,
         session: TorrentSession,
         cands: List<MagnetSearch.Candidate>,
     ): Resolve.Bundle? {
-        val attempts = cands.filter { it.input !in session.failedInputs }.take(6)
-        for (cand in attempts) {
+        val queue = cands.filter { it.input !in session.failedInputs }.take(MAX_ATTEMPTS).toMutableList()
+        while (queue.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
+            val batch = queue.take(RACE_BATCH)
+            queue.subList(0, batch.size).clear()
+            val season = query.season.toIntOrNull() ?: 0
+            val episode = query.episode.toIntOrNull() ?: 0
+            val winner: MagnetSearch.Candidate
+            val url: String
             try {
                 session.onStage(TorrentStage.METADATA)
-                val url = TorrentEngine.start(
-                    ctx, cand.input, "",
-                    query.season.toIntOrNull() ?: 0, query.episode.toIntOrNull() ?: 0,
+                val won: String?
+                val pick = TorrentPick(
+                    season,
+                    episode,
+                    ReleaseMatch(query.title, query.year.orEmpty()),
+                    session.startMs,
+                    session.durationMs,
                 )
-                currentCoroutineContext().ensureActive()
-                session.onStage(TorrentStage.PROBING)
-                if (!waitForData(url)) {
-                    AppLog.d("torrent probe failed ${cand.name.take(60)}")
-                    session.failedInputs += cand.input
-                    TorrentEngine.stopAsync()
-                    continue
+                if (batch.size == 1) {
+                    url = TorrentEngine.start(ctx, batch[0].input, "", pick)
+                    won = batch[0].input
+                } else {
+                    val started = TorrentEngine.startRace(ctx, batch.map { it.input }, "", pick)
+                    url = started.first
+                    won = started.second
                 }
-                currentCoroutineContext().ensureActive()
-                session.winningInput = cand.input
-                AppLog.d("torrent playing ${cand.name.take(80)} from ${cand.source}")
+                winner = batch.firstOrNull { it.input == won } ?: batch[0]
+            } catch (ce: CancellationException) {
+                batch.forEach { session.failedInputs += it.input }
+                throw ce
+            } catch (e: Exception) {
+                AppLog.d("torrent candidate failed ${batch.first().name.take(60)} ${e.message}")
+                batch.forEach { session.failedInputs += it.input }
+                TorrentEngine.stopAsync()
+                continue
+            }
+            currentCoroutineContext().ensureActive()
+            session.onStage(TorrentStage.PROBING)
+            if (waitForData(url, session.startMs, session.durationMs)) {
+                session.winningInput = winner.input
+                AppLog.d("torrent playing ${winner.name.take(80)} from ${winner.source}")
                 return Resolve.Bundle(
-                    listOf(VideoFormat(url, false, "torrent-${cand.height}", cand.height)),
+                    listOf(VideoFormat(url, false, "torrent-${winner.height}", winner.height)),
                     torrentSubs(url),
                     query.imdb?.removePrefix("tt"),
                 )
-            } catch (ce: CancellationException) {
-                session.failedInputs += cand.input
-                throw ce
-            } catch (e: Exception) {
-                AppLog.d("torrent candidate failed ${cand.name.take(60)} ${e.message}")
-                session.failedInputs += cand.input
-                TorrentEngine.stopAsync()
             }
+            AppLog.d("torrent probe failed ${winner.name.take(60)}")
+            session.failedInputs += winner.input
+            TorrentEngine.stopAsync()
+            queue.addAll(0, batch.filter { it.input != winner.input })
         }
         return null
     }
@@ -127,35 +151,56 @@ object TorrentFallback {
 
     private const val PREBUFFER_BYTES = 4L * 1024 * 1024
     private const val PREBUFFER_GRACE_NANOS = 4_000_000_000L
+    private const val NO_PEER_WAIT_NANOS = 10_000_000_000L
 
     // piece 0 can take far longer than one probe timeout on slow swarms,
     // only byte-probe once a peer is live or bytes are actually landing
-    private suspend fun waitForData(url: String): Boolean {
-        val deadline = System.nanoTime() + 30_000_000_000L
+    private suspend fun waitForData(url: String, startMs: Long, durationMs: Long): Boolean {
+        val startedAt = System.nanoTime()
+        val deadline = startedAt + 30_000_000_000L
         var probedAt = 0L
         while (true) {
             val st = TorrentEngine.status()
-            if (probedAt == 0L && probeReady(st) && probe(url)) probedAt = System.nanoTime()
-            if (probedAt != 0L) {
-                val have = st?.haveBytes ?: -1
-                val target = minOf(PREBUFFER_BYTES, st?.fileLen ?: 0)
-                if (target > 0 && have >= target) return true
-                // slow swarm still plays, just without the cushion
-                if (System.nanoTime() - probedAt >= PREBUFFER_GRACE_NANOS) return true
-            }
+            val offset = if (probedAt == 0L) resumeOffset(st?.fileLen ?: 0, startMs, durationMs) else 0L
+            if (probedAt == 0L && probeReady(st) && probe(url, offset)) probedAt = System.nanoTime()
+            if (probedAt != 0L && dataReady(st, offset, probedAt)) return true
+            if (probedAt == 0L && swarmGone(st, System.nanoTime() - startedAt)) return false
             if (System.nanoTime() >= deadline) return false
             currentCoroutineContext().ensureActive()
             kotlinx.coroutines.delay(500)
         }
     }
 
+    private fun resumeOffset(fileLen: Long, startMs: Long, durationMs: Long): Long {
+        if (startMs <= 0 || durationMs <= 0 || fileLen <= 0) return 0L
+        return (fileLen * (startMs.toDouble() / durationMs).coerceIn(0.0, 1.0)).toLong()
+    }
+
+    private fun dataReady(st: TorrentStatus?, offset: Long, probedAt: Long): Boolean {
+        // resume byte is already verified by the probe, prebuffer only covers fresh starts
+        if (offset > 0) return true
+        val have = st?.haveBytes ?: -1
+        val target = minOf(PREBUFFER_BYTES, st?.fileLen ?: 0)
+        if (target > 0 && have >= target) return true
+        // slow swarm still plays, just without the cushion
+        return System.nanoTime() - probedAt >= PREBUFFER_GRACE_NANOS
+    }
+
     internal fun probeReady(st: TorrentStatus?): Boolean =
         st != null && (st.peers > 0 || (st.frac ?: 0f) > 0f)
 
-    private fun probe(url: String): Boolean {
+    internal fun swarmGone(st: TorrentStatus?, elapsedNanos: Long): Boolean {
+        if (st == null || elapsedNanos < NO_PEER_WAIT_NANOS) return false
+        val have = st.haveBytes
+        if (have > 0) return false
+        // bytes never moved, a flickering peer is not a swarm
+        return have == 0L || !probeReady(st)
+    }
+
+    private fun probe(url: String, offsetBytes: Long = 0L): Boolean {
         val c = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            setRequestProperty("Range", "bytes=0-0")
+            setRequestProperty("Range", "bytes=$offsetBytes-${offsetBytes + 3}")
             connectTimeout = 3_000
             // loopback sends headers before piece 0 exists, byte is test
             readTimeout = 3_000

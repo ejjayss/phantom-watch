@@ -27,6 +27,16 @@ class TorrentFallbackTest {
     }
 
     @Test
+    fun deadSwarmFailsFast() {
+        val dead = TorrentStatus(0f, 0, 0, "live")
+        assertFalse(TorrentFallback.swarmGone(dead, 5_000_000_000L))
+        assertTrue(TorrentFallback.swarmGone(dead, 10_000_000_000L))
+        assertFalse(TorrentFallback.swarmGone(TorrentStatus(0f, 0, 1, "live"), 30_000_000_000L))
+        assertTrue(TorrentFallback.swarmGone(TorrentStatus(0f, 0, 1, "live", 0, 1000), 10_000_000_000L))
+        assertFalse(TorrentFallback.swarmGone(TorrentStatus(0f, 0, 1, "live", 500, 1000), 10_000_000_000L))
+    }
+
+    @Test
     fun subLabelsFromFileNames() {
         assertEquals("English", TorrentFallback.subLabel("Show.S01E05.en.srt"))
         assertEquals("English", TorrentFallback.subLabel("Show.S01E05.ENG.ass"))

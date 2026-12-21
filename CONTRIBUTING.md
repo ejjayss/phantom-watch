@@ -41,6 +41,10 @@ deps: bump coil3 to 3.6.3
 docs: build guide
 ```
 
+Squash merges use the PR title as the commit subject and the PR description as
+the body. Small changes can leave the description empty, but large changes good
+to have one even just short.
+
 ## Never commit
 
 `local.properties` (it carries keys), build output, and any editor or tool

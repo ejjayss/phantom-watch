@@ -46,6 +46,13 @@ class DeadHostsTest {
     }
 
     @Test
+    fun loopbackIsNeverBanned() {
+        DeadHosts.markHang("http://127.0.0.1:41015/s/t/stream.mkv", 5)
+        DeadHosts.mark("http://127.0.0.1:41015/s/t/stream.mkv", 1)
+        assertFalse(DeadHosts.blocked("http://127.0.0.1:41015/s/t/stream.mkv"))
+    }
+
+    @Test
     fun aKeptHostIsStillBannedByAnError() {
         DeadHosts.keepHost("https://kept-err.example/a")
         DeadHosts.mark("https://kept-err.example/a", 2)

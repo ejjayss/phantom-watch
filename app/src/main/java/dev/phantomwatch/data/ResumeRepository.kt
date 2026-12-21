@@ -23,6 +23,11 @@ class ResumeRepository(context: Context) {
     fun position(kind: String, id: String, season: String, episode: String): Long =
         prefs.getLong(key(kind, id, season, episode), 0L)
 
+    fun duration(kind: String, id: String, season: String, episode: String): Long =
+        recent().firstOrNull {
+            it.kind == kind && it.id == id && it.season == season && it.episode == episode
+        }?.durationMs ?: 0L
+
     @Synchronized
     fun clear() {
         prefs.edit().clear().apply()

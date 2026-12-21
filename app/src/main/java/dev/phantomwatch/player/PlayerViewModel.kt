@@ -252,9 +252,7 @@ internal class PlayerViewModel(
     private val resolveGuard = GenerationGuard()
 
     private var directErrs = 0
-
     private var swaps = 0
-
     private var resumeJob: Job? = null
 
     val relinkActive: Boolean
@@ -303,9 +301,11 @@ internal class PlayerViewModel(
         retryN++
     }
 
-    private suspend fun resolveBundle(): Resolve.Bundle = withContext(Dispatchers.IO) { // stream source picks the order
-        val torrent: suspend () -> Resolve.Bundle? = { val session = TorrentSession(onStage = { torrentStage = it }, failedInputs = failedTorrentInputs)
-            TorrentFallback.bundle(context, media, season, episode, session)?.also { lastTorrentInput = session.winningInput } }
+    private suspend fun resolveBundle(seekMs: Long): Resolve.Bundle = withContext(Dispatchers.IO) { // stream source picks the order
+        val torrent: suspend () -> Resolve.Bundle? = {
+            val session = torrentSession({ torrentStage = it }, failedTorrentInputs, media, season, episode, resume, seekMs)
+            TorrentFallback.bundle(context, media, season, episode, session)?.also { lastTorrentInput = session.winningInput }
+        }
         val providers: suspend () -> Resolve.Bundle = { runCatching { Resolve.streams(media, season, episode, fresh = retryN > 0) }.onFailure {
             if (it is CancellationException) throw it else AppLog.d("providers resolve failed ${it.message}")
         }.getOrDefault(Resolve.Bundle(emptyList(), emptyList(), null)) }
@@ -317,12 +317,12 @@ internal class PlayerViewModel(
         }
     }
 
-    suspend fun resolve() {
+    suspend fun resolve(seekMs: Long = -1L) {
         if (resolved != null && !forceResolve) return
         forceResolve = false
         val token = resolveGuard.next()
         try {
-            val bundle = resolveBundle()
+            val bundle = resolveBundle(seekMs)
             if (resolveGuard.dropIfStale(token, "stale resolve dropped")) return
             // resolve ranks banned host last, filtering it out erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }
@@ -644,7 +644,7 @@ internal class PlayerViewModel(
                 TorrentEngine.stopAsync()
                 resolved = null
                 forceResolve = true
-                resolve()
+                resolve(errPos)
                 if (resolved == null) return false
                 AppLog.d("player relink torrent candidate at ${errPos / 1000}s")
                 attach(errPos)

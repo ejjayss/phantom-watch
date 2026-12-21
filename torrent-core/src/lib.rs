@@ -1,8 +1,9 @@
 use anyhow::{Context, Result};
 use librqbit::{
     api::TorrentIdOrHash, dht::DhtPersistenceConfig, AddTorrent, AddTorrentOptions,
-    ConnectionOptions, CreateTorrentOptions, DhtSessionConfig, ListenerMode, ListenerOptions,
-    ManagedTorrent, PeerConnectionOptions, Session, SessionOptions, SessionPersistenceConfig,
+    AddTorrentResponse, ConnectionOptions, CreateTorrentOptions, DhtSessionConfig, ListOnlyResponse,
+    ListenerMode, ListenerOptions, ManagedTorrent, PeerConnectionOptions, Session, SessionOptions,
+    SessionPersistenceConfig,
 };
 use tokio_util::sync::CancellationToken;
 use std::io::Write as IoWrite;
@@ -216,10 +217,15 @@ pub struct StartOpts {
     pub file_index: Option<usize>,
     pub disable_dht: bool,
     pub overwrite: bool,
+    pub disable_utp: bool,
     pub download_bps: Option<u32>,
     pub upload_bps: Option<u32>,
     pub season: u32,
     pub episode: u32,
+    pub title: String,
+    pub year: String,
+    pub start_ms: u64,
+    pub duration_ms: u64,
     /// loopback http token, empty generates random one per start
     pub token: String,
     /// cancel generation caller had seen when it asked for start,
@@ -712,32 +718,68 @@ fn season_marker(name: &str) -> Option<u32> {
     None
 }
 
+fn is_date_token(name: &str, spans: &[(String, usize, usize)], i: usize) -> bool {
+    let Some((tok, _, start)) = spans.get(i) else { return false };
+    if tok.len() != 4 || !tok.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let Ok(year) = tok.parse::<u32>() else { return false };
+    if !(1900..=2099).contains(&year) {
+        return false;
+    }
+    let Some((month, _, _)) = spans.get(i + 1) else { return false };
+    let Some((day, day_start, _)) = spans.get(i + 2) else { return false };
+    let Some((_, month_start, month_end)) = spans.get(i + 1) else { return false };
+    if month.len() > 2 || day.len() > 2 || !month.bytes().all(|b| b.is_ascii_digit()) || !day.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let sep_ok = |a: usize, b: usize| name[a..b].chars().all(|c| matches!(c, '-' | '.' | '_' | '/' | ' '));
+    if !sep_ok(*start, *month_start) || !sep_ok(*month_end, *day_start) {
+        return false;
+    }
+    let m = month.parse::<u32>().unwrap_or(0);
+    let d = day.parse::<u32>().unwrap_or(0);
+    (1..=12).contains(&m) && (1..=31).contains(&d)
+}
+
+fn is_decimal_token(name: &str, start: usize, end: usize) -> bool {
+    let b = name.as_bytes();
+    let after = end < b.len() && b[end] == b'.' && end + 1 < b.len() && b[end + 1].is_ascii_digit();
+    let before = start > 1 && b[start - 1] == b'.' && b[start - 2].is_ascii_digit();
+    after || before
+}
+
 fn bare_episode_numbers(name: &str) -> Vec<u32> {
     let spans = token_spans(name);
     let mut out = Vec::new();
-    for (i, (tok, start, _)) in spans.iter().enumerate() {
+    let mut i = 0;
+    while i < spans.len() {
+        let (tok, start, end) = &spans[i];
+        if is_date_token(name, &spans, i) {
+            i += 3;
+            continue;
+        }
         let t = tok
             .strip_prefix("ep")
             .or_else(|| tok.strip_prefix('e'))
             .unwrap_or(tok);
-        if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
+        if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) && !is_decimal_token(name, *start, *end) {
             // "Season 2" / "Season.2" number is season, "Season - 05" is episode
             if tok.bytes().all(|b| b.is_ascii_digit()) {
                 if let Some((prev, _, prev_end)) = i.checked_sub(1).and_then(|p| spans.get(p)) {
                     if prev == "season" && !name[*prev_end..*start].contains('-') {
+                        i += 1;
                         continue;
                     }
                 }
             }
             if let Ok(n) = t.parse::<u32>() {
-                if (1..=999).contains(&n)
-                    && !(1900..=2099).contains(&n)
-                    && ![480u32, 720, 1080, 1440, 2160].contains(&n)
-                {
+                if (1..=1899).contains(&n) && ![480u32, 720, 1080, 1440].contains(&n) {
                     out.push(n);
                 }
             }
         }
+        i += 1;
     }
     out
 }
@@ -784,12 +826,44 @@ fn marker_conflicts(name: &str, season: u32, episode: u32) -> bool {
     !bare.is_empty() && !bare.contains(&episode)
 }
 
+fn movie_file_matches(name: &str, title: &str, year: &str) -> bool {
+    let ftoks = tokens_of(base_name(name));
+    let wanted: Vec<String> = tokens_of(title).into_iter().filter(|t| !t.is_empty()).collect();
+    if wanted.is_empty() || !wanted.iter().all(|w| ftoks.contains(w)) {
+        return false;
+    }
+    if let Ok(y) = year.trim().parse::<u32>() {
+        let years: Vec<u32> = ftoks
+            .iter()
+            .filter_map(|t| t.parse::<u32>().ok())
+            .filter(|n| (1900..=2099).contains(n))
+            .collect();
+        if !years.is_empty() && !years.contains(&y) {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(test)]
 fn pick_file(
     names: &[String],
     lens: &[u64],
     season: u32,
     episode: u32,
     file_index: Option<usize>,
+) -> Result<usize, String> {
+    pick_file_titled(names, lens, season, episode, file_index, "", "")
+}
+
+fn pick_file_titled(
+    names: &[String],
+    lens: &[u64],
+    season: u32,
+    episode: u32,
+    file_index: Option<usize>,
+    title: &str,
+    year: &str,
 ) -> Result<usize, String> {
     if let Some(i) = file_index {
         return if i < names.len() {
@@ -828,6 +902,17 @@ fn pick_file(
             "no file for S{season}E{episode} in {} candidate files",
             pool.len()
         ));
+    }
+    if pool.len() > 1 && !title.trim().is_empty() {
+        let matched: Vec<usize> = pool
+            .iter()
+            .copied()
+            .filter(|&i| movie_file_matches(&names[i], title, year))
+            .collect();
+        if matched.is_empty() {
+            return Err(format!("no file for movie {title} in {} candidate files", pool.len()));
+        }
+        return Ok(*matched.iter().max_by_key(|&&i| lens[i]).unwrap());
     }
     pool.iter()
         .copied()
@@ -904,6 +989,10 @@ fn sub_file_ids_for(names: &[String], selected: usize) -> Vec<usize> {
                     Some((_, se)) => bare.contains(&se),
                     None => false,
                 };
+            }
+            // unnumbered subs in a multi-video pack belong to some other episode
+            if sel_ep.is_some() && names.iter().filter(|x| is_video_name(x)).count() > 1 {
+                return false;
             }
             same_tree(folder, sel_folder)
         })
@@ -1149,6 +1238,16 @@ pub fn start_engine_sync(
     log_path: Option<PathBuf>,
     opts: StartOpts,
 ) -> Result<String> {
+    start_engine_race_sync(input, cache_dir, log_path, opts).map(|(url, _)| url)
+}
+
+/// returns loopback stream URL and winning magnet when input held newline-separated magnets
+pub fn start_engine_race_sync(
+    input: &str,
+    cache_dir: &Path,
+    log_path: Option<PathBuf>,
+    opts: StartOpts,
+) -> Result<(String, Option<String>)> {
     init_logging(log_path);
     install_tls_provider_once();
     std::fs::create_dir_all(cache_dir).context("create cache dir")?;
@@ -1173,7 +1272,7 @@ async fn start_inner(
     cache_dir: &Path,
     opts: &StartOpts,
     cancel: CancellationToken,
-) -> Result<String> {
+) -> Result<(String, Option<String>)> {
     // serialized by lifecycle lock in start_engine_sync
     stop_inner_async().await;
 
@@ -1221,12 +1320,24 @@ async fn start_inner(
                         ..Default::default()
                     }),
                 }),
-                listen: opts.bt_listen_port.map(|p| ListenerOptions {
-                    mode: ListenerMode::TcpOnly,
-                    listen_addr: ([127, 0, 0, 1], p).into(),
-                    ipv4_only: true,
-                    ..Default::default()
-                }),
+                // app streams outbound with uTP + listener, host tests keep loopback TCP
+                listen: if opts.bt_listen_port.is_some() || opts.disable_dht {
+                    opts.bt_listen_port.map(|p| ListenerOptions {
+                        mode: ListenerMode::TcpOnly,
+                        listen_addr: ([127, 0, 0, 1], p).into(),
+                        ipv4_only: true,
+                        ..Default::default()
+                    })
+                } else {
+                    Some(ListenerOptions {
+                        mode: if opts.disable_utp {
+                            ListenerMode::TcpOnly
+                        } else {
+                            ListenerMode::TcpAndUtp
+                        },
+                        ..Default::default()
+                    })
+                },
                 // phones here have global ipv6, v4 only discards half the swarm
                 ipv4_only: false,
                 fastresume: true,
@@ -1262,18 +1373,22 @@ async fn start_inner(
     };
 
     match start_with_session(&session, input, cache_dir, &state_dir, &old_index, opts, token, cancel.clone()).await {
-        Ok(url) => Ok(url),
+        Ok(done) => Ok(done),
         Err(e) => {
-            // failed start can leave a partial-metadata torrent whose
-            // delete() panics, only a full session stop is safe there
-            {
-                let mut cache = session_cache().lock().unwrap_or_else(|e2| e2.into_inner());
-                let evict = matches!(&*cache, Some((_, s)) if Arc::ptr_eq(s, &session));
-                if evict {
-                    *cache = None;
+            // a failed race cleans its own torrents; keep the cached session/DHT
+            let has_torrents = session.with_torrents(|mut it| it.next().is_some());
+            if has_torrents {
+                // failed start can leave a partial-metadata torrent whose
+                // delete() panics, only a full session stop is safe there
+                {
+                    let mut cache = session_cache().lock().unwrap_or_else(|e2| e2.into_inner());
+                    let evict = matches!(&*cache, Some((_, s)) if Arc::ptr_eq(s, &session));
+                    if evict {
+                        *cache = None;
+                    }
                 }
+                session.stop().await;
             }
-            session.stop().await;
             Err(e)
         }
     }
@@ -1284,6 +1399,316 @@ fn stop_requested(opts: &StartOpts, cancel: &CancellationToken) -> bool {
         || opts.cancel_gen.is_some_and(|gen| gen != CANCEL_EPOCH.load(Ordering::SeqCst))
 }
 
+async fn race_metadata(
+    session: &Arc<Session>,
+    inputs: &[&str],
+    opts: &StartOpts,
+    deadline: tokio::time::Instant,
+    cancel: &CancellationToken,
+) -> Result<Vec<(String, ListOnlyResponse)>> {
+    let batch: Vec<&str> = inputs.iter().take(3).copied().collect();
+    log_line(&format!("racing metadata for {} magnets", batch.len()));
+    let mut set = tokio::task::JoinSet::new();
+    for (idx, magnet) in batch.iter().enumerate() {
+        let s = session.clone();
+        let m = magnet.to_string();
+        let overwrite = opts.overwrite;
+        set.spawn(async move {
+            let add_opts = AddTorrentOptions {
+                overwrite,
+                list_only: true,
+                ..Default::default()
+            };
+            let r = s.add_torrent(AddTorrent::from_url(m), Some(add_opts)).await;
+            (idx, r)
+        });
+    }
+    let mut found: Vec<(String, ListOnlyResponse)> = Vec::new();
+    let mut hashes: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut first_at: Option<tokio::time::Instant> = None;
+    loop {
+        if set.is_empty() {
+            break;
+        }
+        let grace_end = first_at.map(|t| t + std::time::Duration::from_millis(1200));
+        if grace_end.is_some_and(|g| tokio::time::Instant::now() >= g) {
+            set.abort_all();
+            break;
+        }
+        let until = grace_end.map_or(deadline, |g| g.min(deadline));
+        let joined = tokio::select! {
+            _ = cancel.cancelled() => anyhow::bail!("cancelled"),
+            _ = tokio::time::sleep_until(until) => None,
+            j = set.join_next() => j,
+        };
+        let Some(j) = joined else {
+            if first_at.is_some() {
+                set.abort_all();
+                break;
+            }
+            anyhow::bail!("metadata timeout");
+        };
+        match j {
+            Ok((idx, Ok(AddTorrentResponse::ListOnly(lo)))) => {
+                let names: Vec<String> = lo
+                    .info
+                    .iter_file_details()
+                    .map(|fd| fd.filename.to_pathbuf().to_string_lossy().to_string())
+                    .collect();
+                let lens: Vec<u64> = lo.info.iter_file_details().map(|fd| fd.len).collect();
+                if let Err(e) = pick_file_titled(
+                    &names,
+                    &lens,
+                    opts.season,
+                    opts.episode,
+                    opts.file_index,
+                    &opts.title,
+                    &opts.year,
+                ) {
+                    log_line(&format!("race candidate {idx} skipped: {e}"));
+                    continue;
+                }
+                if !hashes.insert(lo.info_hash.as_string()) {
+                    continue;
+                }
+                found.push((batch[idx].to_string(), lo));
+                if first_at.is_none() {
+                    first_at = Some(tokio::time::Instant::now());
+                }
+                if found.len() >= 3 {
+                    set.abort_all();
+                    break;
+                }
+            }
+            Ok((idx, Err(e))) => log_line(&format!("race candidate {idx} failed: {e:#}")),
+            Ok((_, Ok(_))) => log_line("race candidate returned no metadata"),
+            Err(e) => log_line(&format!("race task failed: {e}")),
+        }
+    }
+    if found.is_empty() {
+        anyhow::bail!("metadata race failed");
+    }
+    Ok(found)
+}
+
+async fn add_from_list_only(
+    session: &Arc<Session>,
+    input: &str,
+    lo: ListOnlyResponse,
+    opts: &StartOpts,
+    cancel: &CancellationToken,
+) -> Result<Arc<ManagedTorrent>> {
+    let mut add_opts = AddTorrentOptions {
+        overwrite: opts.overwrite,
+        ..Default::default()
+    };
+    if let Some(peer) = &opts.initial_peer {
+        let addr: SocketAddr = peer.parse().context("parse initial peer")?;
+        add_opts.initial_peers = Some(vec![addr]);
+    } else if !lo.seen_peers.is_empty() {
+        add_opts.initial_peers = Some(lo.seen_peers.iter().take(64).copied().collect());
+    }
+    if let Ok(magnet) = librqbit::Magnet::parse(input) {
+        if !magnet.trackers.is_empty() {
+            add_opts.trackers = Some(magnet.trackers);
+        }
+    }
+    let readd_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+    let resp = tokio::select! {
+        _ = cancel.cancelled() => anyhow::bail!("cancelled"),
+        r = tokio::time::timeout_at(
+            readd_deadline,
+            session.add_torrent(AddTorrent::from_bytes(lo.torrent_bytes), Some(add_opts)),
+        ) => match r {
+            Ok(r) => r.context("add race candidate")?,
+            Err(_) => anyhow::bail!("metadata timeout"),
+        },
+    };
+    resp.into_handle().context("race candidate without handle")
+}
+
+struct RaceEntry {
+    input: String,
+    handle: Arc<ManagedTorrent>,
+    file_id: usize,
+    offset: u64,
+    target: u64,
+}
+
+const DATA_RACE_BYTES: u64 = 1024 * 1024;
+const DATA_RACE_WAIT_SECS: u64 = 15;
+
+async fn select_only_files(session: &Arc<Session>, handle: &Arc<ManagedTorrent>, file_id: usize) {
+    let names = match handle.with_metadata(|m| {
+        m.file_infos
+            .iter()
+            .map(|f| f.relative_filename.to_string_lossy().to_string())
+            .collect::<Vec<_>>()
+    }) {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+    let subs = sub_file_ids_for(&names, file_id);
+    if names.len() > 1 || !subs.is_empty() {
+        let mut only = std::collections::HashSet::new();
+        only.insert(file_id);
+        for s in subs {
+            only.insert(s);
+        }
+        if let Err(e) = session.update_only_files(handle, &only).await {
+            log_line(&format!("update_only_files failed (continuing): {e:#}"));
+        }
+    }
+}
+
+async fn cleanup_entries(session: &Arc<Session>, entries: &mut Vec<RaceEntry>) {
+    for e in entries.drain(..) {
+        let _ = session
+            .delete(TorrentIdOrHash::Id(e.handle.id()), true)
+            .await;
+    }
+}
+
+async fn race_data(
+    session: &Arc<Session>,
+    cands: Vec<(String, ListOnlyResponse)>,
+    opts: &StartOpts,
+    cancel: &CancellationToken,
+) -> Result<(Arc<ManagedTorrent>, String)> {
+    log_line(&format!("racing data for {} magnets", cands.len()));
+    let init_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut entries: Vec<RaceEntry> = Vec::new();
+    for (input, lo) in cands {
+        let names: Vec<String> = lo
+            .info
+            .iter_file_details()
+            .map(|fd| fd.filename.to_pathbuf().to_string_lossy().to_string())
+            .collect();
+        let lens: Vec<u64> = lo.info.iter_file_details().map(|fd| fd.len).collect();
+        let file_id = match pick_file_titled(
+            &names,
+            &lens,
+            opts.season,
+            opts.episode,
+            opts.file_index,
+            &opts.title,
+            &opts.year,
+        ) {
+            Ok(id) => id,
+            Err(e) => {
+                log_line(&format!("race data skip {input}: {e}"));
+                continue;
+            }
+        };
+        let handle = match add_from_list_only(session, &input, lo, opts, cancel).await {
+            Ok(h) => h,
+            Err(e) => {
+                log_line(&format!("race data add failed: {e:#}"));
+                continue;
+            }
+        };
+        let init = tokio::select! {
+            _ = cancel.cancelled() => anyhow::bail!("cancelled"),
+            r = tokio::time::timeout_at(init_deadline, handle.wait_until_initialized()) => r,
+        };
+        match init {
+            Ok(Ok(())) => {
+                select_only_files(session, &handle, file_id).await;
+                let file_len = lens.get(file_id).copied().unwrap_or(0);
+                let offset = if opts.start_ms > 0 && opts.duration_ms > 0 && file_len > 0 {
+                    let frac = (opts.start_ms as f64 / opts.duration_ms as f64).clamp(0.0, 1.0);
+                    (file_len as f64 * frac) as u64
+                } else {
+                    0
+                };
+                let remaining = file_len.saturating_sub(offset).max(1);
+                let target = remaining.min(DATA_RACE_BYTES).max(1);
+                entries.push(RaceEntry {
+                    input,
+                    handle,
+                    file_id,
+                    offset,
+                    target,
+                });
+            }
+            Ok(Err(e)) => {
+                log_line(&format!("race data init failed: {e:#}"));
+                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), true).await;
+            }
+            Err(_) => {
+                log_line("race data init timeout");
+                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), true).await;
+            }
+        }
+    }
+    if entries.is_empty() {
+        anyhow::bail!("no raced torrent initialized");
+    }
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(DATA_RACE_WAIT_SECS);
+    let mut jobs = tokio::task::JoinSet::new();
+    for (i, e) in entries.iter().enumerate() {
+        let h = e.handle.clone();
+        let fid = e.file_id;
+        let offset = e.offset;
+        let need = e.target.max(1);
+        jobs.spawn(async move {
+            let mut stream = h.stream(fid).await?;
+            if offset > 0 {
+                stream.seek(std::io::SeekFrom::Start(offset)).await?;
+            }
+            let mut buf = [0u8; 32768];
+            let mut got = 0u64;
+            while got < need {
+                let n = stream.read(&mut buf).await?;
+                if n == 0 {
+                    break;
+                }
+                got += n as u64;
+            }
+            if got < need {
+                anyhow::bail!("stream short {got}/{need}");
+            }
+            Ok::<usize, anyhow::Error>(i)
+        });
+    }
+    let winner_idx = loop {
+        let next = tokio::select! {
+            _ = cancel.cancelled() => Err("cancelled"),
+            _ = tokio::time::sleep_until(deadline) => Err("no peer data in raced torrents"),
+            j = jobs.join_next() => Ok(j),
+        };
+        let joined = match next {
+            Ok(j) => j,
+            Err(msg) => {
+                jobs.abort_all();
+                cleanup_entries(session, &mut entries).await;
+                anyhow::bail!("{msg}");
+            }
+        };
+        match joined {
+            Some(Ok(Ok(i))) => break i,
+            Some(Ok(Err(e))) => log_line(&format!("race data stream failed: {e:#}")),
+            Some(Err(e)) => log_line(&format!("race data task failed: {e}")),
+            None => {
+                jobs.abort_all();
+                cleanup_entries(session, &mut entries).await;
+                anyhow::bail!("no peer data in raced torrents");
+            }
+        }
+    };
+    jobs.abort_all();
+    let winner = entries.swap_remove(winner_idx);
+    let RaceEntry {
+        input: winner_input,
+        handle: winner_handle,
+        ..
+    } = winner;
+    cleanup_entries(session, &mut entries).await;
+    log_line(&format!("data race winner {winner_input}"));
+    Ok((winner_handle, winner_input))
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn start_with_session(
     session: &Arc<Session>,
     input: &str,
@@ -1293,38 +1718,52 @@ async fn start_with_session(
     opts: &StartOpts,
     token: String,
     cancel: CancellationToken,
-) -> Result<String> {
-    let add = if input.starts_with("magnet:") || input.starts_with("http") {
-        AddTorrent::from_url(input.to_string())
-    } else {
-        AddTorrent::from_local_filename(input).with_context(|| format!("read torrent file {input}"))?
-    };
-
-    let mut add_opts = AddTorrentOptions {
-        overwrite: opts.overwrite,
-        ..Default::default()
-    };
-    if let Some(peer) = &opts.initial_peer {
-        let addr: SocketAddr = peer.parse().context("parse initial peer")?;
-        add_opts.initial_peers = Some(vec![addr]);
-    }
-
+) -> Result<(String, Option<String>)> {
     // one budget for add+init: dead magnet must not sit in add_torrent forever
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
-    let resp = tokio::select! {
-        _ = cancel.cancelled() => anyhow::bail!("cancelled"),
-        r = tokio::time::timeout_at(deadline, session.add_torrent(add, Some(add_opts))) => match r {
-            Ok(r) => r.context("add_torrent")?,
-            Err(_) => anyhow::bail!("metadata timeout"),
-        },
+    let inputs: Vec<&str> = input.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+    let (handle, winner_input) = if inputs.len() > 1 {
+        let race_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(12);
+        let cands = race_metadata(session, &inputs, opts, race_deadline, &cancel).await?;
+        if cands.len() == 1 {
+            let (input, lo) = cands.into_iter().next().unwrap();
+            let h = add_from_list_only(session, &input, lo, opts, &cancel).await?;
+            log_line(&format!("metadata race winner {input}"));
+            (h, input)
+        } else {
+            race_data(session, cands, opts, &cancel).await?
+        }
+    } else {
+        let add = if input.starts_with("magnet:") || input.starts_with("http") {
+            AddTorrent::from_url(input.to_string())
+        } else {
+            AddTorrent::from_local_filename(input).with_context(|| format!("read torrent file {input}"))?
+        };
+        let mut add_opts = AddTorrentOptions {
+            overwrite: opts.overwrite,
+            ..Default::default()
+        };
+        if let Some(peer) = &opts.initial_peer {
+            let addr: SocketAddr = peer.parse().context("parse initial peer")?;
+            add_opts.initial_peers = Some(vec![addr]);
+        }
+        let resp = tokio::select! {
+            _ = cancel.cancelled() => anyhow::bail!("cancelled"),
+            r = tokio::time::timeout_at(deadline, session.add_torrent(add, Some(add_opts))) => match r {
+                Ok(r) => r.context("add_torrent")?,
+                Err(_) => anyhow::bail!("metadata timeout"),
+            },
+        };
+        let handle = resp
+            .into_handle()
+            .context("torrent already managed without handle / list only")?;
+        (handle, input.to_string())
     };
-    let handle = resp
-        .into_handle()
-        .context("torrent already managed without handle / list only")?;
     log_line("added torrent, waiting initialized (metadata + file check)...");
+    let init_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
     let init = tokio::select! {
         _ = cancel.cancelled() => anyhow::bail!("cancelled"),
-        r = tokio::time::timeout_at(deadline, handle.wait_until_initialized()) => r,
+        r = tokio::time::timeout_at(init_deadline, handle.wait_until_initialized()) => r,
     };
     match init {
         Ok(r) => r.context("wait_until_initialized")?,
@@ -1341,8 +1780,16 @@ async fn start_with_session(
             .map(|f| f.relative_filename.to_string_lossy().to_string())
             .collect();
         let lens: Vec<u64> = infos.iter().map(|f| f.len).collect();
-        let fid = pick_file(&names, &lens, opts.season, opts.episode, opts.file_index)
-            .map_err(|e| anyhow::anyhow!(e))?;
+        let fid = pick_file_titled(
+            &names,
+            &lens,
+            opts.season,
+            opts.episode,
+            opts.file_index,
+            &opts.title,
+            &opts.year,
+        )
+        .map_err(|e| anyhow::anyhow!(e))?;
         let fi = &infos[fid];
         let mut keep_names: std::collections::HashSet<String> = names
             .iter()
@@ -1463,7 +1910,7 @@ async fn start_with_session(
         ext
     );
     log_line(&format!("http ready {url}"));
-    Ok(url)
+    Ok((url, Some(winner_input)))
 }
 
 async fn stop_inner_async() {
@@ -1688,23 +2135,29 @@ mod jni_bridge_pw {
         season: jint,
         episode: jint,
         cancel_gen: jlong,
+        title: JString<'local>,
+        year: JString<'local>,
+        start_ms: jlong,
+        duration_ms: jlong,
     ) -> jstring {
-        let extracted = unowned.with_env(|env| -> Result<(String, String, String, String), jni::errors::Error> {
+        let extracted = unowned.with_env(|env| -> Result<(String, String, String, String, String, String), jni::errors::Error> {
             Ok((
                 magnet.to_string(),
                 cache_dir.to_string(),
                 log_path.to_string(),
                 peer.to_string(),
+                title.to_string(),
+                year.to_string(),
             ))
         });
-        let (magnet_s, cache_s, log_s, peer_s) = match extracted.into_outcome() {
+        let (magnet_s, cache_s, log_s, peer_s, title_s, year_s) = match extracted.into_outcome() {
             Outcome::Ok(v) => v,
             _ => return std::ptr::null_mut(),
         };
         crate::log_line(&format!("jni pw start magnet={magnet_s} cache={cache_s}"));
         let log_p = if log_s.is_empty() { None } else { Some(PathBuf::from(log_s)) };
         let result = std::panic::catch_unwind(|| {
-            crate::start_engine_sync(
+            crate::start_engine_race_sync(
                 &magnet_s,
                 Path::new(&cache_s),
                 log_p,
@@ -1715,13 +2168,20 @@ mod jni_bridge_pw {
                     upload_bps: if upload_bps > 0 { Some(upload_bps as u32) } else { None },
                     season: season.max(0) as u32,
                     episode: episode.max(0) as u32,
+                    title: title_s,
+                    year: year_s,
+                    start_ms: start_ms.max(0) as u64,
+                    duration_ms: duration_ms.max(0) as u64,
                     cancel_gen: Some(cancel_gen.max(0) as u64),
                     ..Default::default()
                 },
             )
         });
         let out = match result {
-            Ok(Ok(url)) => url,
+            Ok(Ok((url, winner))) => match winner {
+                Some(w) => format!("{url}\n{w}"),
+                None => url,
+            },
             Ok(Err(e)) => {
                 crate::log_line(&format!("jni pw start error: {e:#}"));
                 format!("ERROR:{e:#}")
@@ -1839,6 +2299,33 @@ mod cache_tests {
     }
 
     #[test]
+    fn date_and_decimal_numbers_are_not_episodes() {
+        let dated = "(2026-08-01) [926] - Great Laughs, The Obtaining Bag.mkv";
+        assert!(!file_episode_matches(dated, 1, 1));
+        assert!(file_episode_matches(dated, 1, 926));
+        assert_eq!(episode_of_file("Doraemon (1979) - 1396.ass"), Some((None, 1396)));
+        assert!(!file_episode_matches("Show.2026.1080p.AAC5.1.x264.mkv", 1, 1));
+    }
+
+    #[test]
+    fn unnumbered_sub_for_other_episode_is_not_attached() {
+        let names = vec![
+            "Doraemon (1979) - Early English With Doraemon - 1 [a-classic].avi".to_string(),
+            "Doraemon (1979) - 1396.ass".to_string(),
+            "Doraemon (1979) - 1026 - English subtitles [HINDI AUDIO].srt".to_string(),
+            "Doraemon.en.srt".to_string(),
+        ];
+        assert_eq!(sub_file_ids_for(&names, 0), vec![3]);
+        let pack = vec![
+            "Doraemon (1979) - 001.mkv".to_string(),
+            "Doraemon (1979) - 002.mkv".to_string(),
+            "Gian's in love - English subtitles [HINDI AUDIO].srt".to_string(),
+            "Doraemon (1979) - 001.en.srt".to_string(),
+        ];
+        assert_eq!(sub_file_ids_for(&pack, 0), vec![3]);
+    }
+
+    #[test]
     fn pick_file_refuses_wrong_episode_in_pack() {
         let names = vec![
             "Show.S01E01.1080p.mkv".to_string(),
@@ -1869,6 +2356,25 @@ mod cache_tests {
         assert!(pick_file(&filename_season, &lens[..1], 2, 5, None).is_err());
         // explicit index wins for host tests
         assert_eq!(pick_file(&names, &lens, 1, 9, Some(0)), Ok(0));
+    }
+
+    #[test]
+    fn movie_pack_requires_requested_title_and_year() {
+        let names = vec![
+            "Marvel Collection/23 Avengers Endgame 2019 GOPI SAHI.mkv".to_string(),
+            "Phase 3/Avengers Endgame (2019) 1080p BluRay x264.mkv".to_string(),
+            "Phase 3/Avengers Infinity War (2018) 1080p BluRay x264.mkv".to_string(),
+        ];
+        let lens = vec![900, 8018, 6000];
+        assert_eq!(
+            pick_file_titled(&names, &lens, 0, 0, None, "Avengers: Infinity War", "2018"),
+            Ok(2)
+        );
+        assert!(pick_file_titled(&names[..2], &lens[..2], 0, 0, None, "Avengers: Infinity War", "2018").is_err());
+        assert_eq!(
+            pick_file_titled(&names[2..], &lens[2..], 0, 0, None, "Some Other Release", "2020"),
+            Ok(0)
+        );
     }
 
     #[test]

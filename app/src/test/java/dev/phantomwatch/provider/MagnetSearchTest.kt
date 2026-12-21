@@ -31,6 +31,14 @@ class MagnetSearchTest {
     }
 
     @Test
+    fun moviePacksRankBelowSingleMovies() {
+        val pack = cand("Avengers Infinity War 2018 Marvel Cinematic Film Collection 23 Movie Set 1080p", seeds = 500)
+        val single = cand("Avengers Infinity War 2018 1080p", seeds = 20)
+        val ranked = MagnetSearch.rank(listOf(pack, single), "", "", movie = true, title = "Avengers Infinity War")
+        assertEquals(listOf(single, pack), ranked)
+    }
+
+    @Test
     fun episodeMatching() {
         assertTrue(MagnetSearch.episodeMatches("Show S01E02 1080p", 1, 2))
         assertFalse(MagnetSearch.episodeMatches("Show S01E02 1080p", 1, 3))

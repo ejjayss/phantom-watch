@@ -21,6 +21,16 @@ data class TorrentStatus(
     val fileLen: Long = 0,
 )
 
+data class ReleaseMatch(val title: String = "", val year: String = "")
+
+data class TorrentPick(
+    val season: Int = 0,
+    val episode: Int = 0,
+    val match: ReleaseMatch = ReleaseMatch(),
+    val startMs: Long = 0L,
+    val durationMs: Long = 0L,
+)
+
 // ordinals mirror the source mode settings picker order
 enum class StreamSourceMode { AUTOMATIC, TORRENT_FIRST, TORRENT_ONLY, PROVIDERS_ONLY }
 
@@ -77,6 +87,10 @@ object TorrentEngine {
         season: Int,
         episode: Int,
         cancelGen: Long,
+        title: String,
+        year: String,
+        startMs: Long,
+        durationMs: Long,
     ): String
 
     @JvmStatic
@@ -148,7 +162,15 @@ object TorrentEngine {
         return Settings.prefs(ctx).getString("torrent_test_peer", "").orEmpty()
     }
 
-    fun start(ctx: Context, magnet: String, peer: String, season: Int = 0, episode: Int = 0): String {
+    fun start(ctx: Context, magnet: String, peer: String, pick: TorrentPick = TorrentPick()): String =
+        startRace(ctx, listOf(magnet), peer, pick).first
+
+    fun startRace(
+        ctx: Context,
+        magnets: List<String>,
+        peer: String,
+        pick: TorrentPick = TorrentPick(),
+    ): Pair<String, String?> {
         val entryStop = stopSeq.get()
         require(ensureLoaded(ctx)) { "torrent native lib unavailable" }
         val appCtx = ctx.applicationContext
@@ -162,13 +184,29 @@ object TorrentEngine {
             if (stopSeq.get() != entryStop) throw CancellationException("torrent start cancelled")
             nativeSeq.get()
         }
-        val url = lifecycle.submit<String> {
-            nativeStart(magnet, cache.absolutePath, log.absolutePath, peer, 0, 0, season, episode, gen)
+        val raw = lifecycle.submit<String> {
+            nativeStart(
+                magnets.joinToString("\n"),
+                cache.absolutePath,
+                log.absolutePath,
+                peer,
+                0,
+                0,
+                pick.season,
+                pick.episode,
+                gen,
+                pick.match.title,
+                pick.match.year,
+                pick.startMs,
+                pick.durationMs,
+            )
         }.get()
         if (stopSeq.get() != entryStop) throw CancellationException("torrent start cancelled")
+        val parts = raw.split('\n', limit = 2)
+        val url = parts[0]
         require(url.startsWith("http")) { url }
         AppLog.d("torrent started $url status=${runCatching { nativeStatus() }.getOrDefault("")}")
-        return url
+        return url to parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     fun status(): TorrentStatus? {

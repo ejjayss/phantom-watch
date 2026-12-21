@@ -64,5 +64,6 @@ class NextUpTest {
         // no index at all still offers the last three minutes
         assertEquals(2_270_000L..2_450_000L, outroWindow(null, 2_450_000L, true))
         assertNull(outroWindow(null, 2_450_000L, false))
+        assertNull(outroWindow(0L..0L, 0L, true))
     }
 }

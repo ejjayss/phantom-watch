@@ -21,9 +21,11 @@ Vendored patches, relative to the crates.io releases:
   crates. It replaces the `openssl`/`aws-lc` backends, so the engine builds
   with a plain Termux/NDK clang and no C crypto build. `librqbit` compiles
   for `aarch64-linux-android` on device with this shim.
-- `librqbit` / `librqbit-core` are pinned to 9.1.0 via the path patches; no
-  other source changes are intended. `Cargo.toml.orig` next to each vendored
-  copy is the crates.io manifest cargo normalized from.
+- `librqbit` / `librqbit-core` are pinned to 9.1.0 via the path patches.
+  `vendor/librqbit/src/session.rs` is patched so `Session::delete` keeps the
+  fastresume `.bitv`/persistence entries when `delete_files` is false.
+  `Cargo.toml.orig` next to each vendored copy is the crates.io manifest cargo
+  normalized from.
 - `rustls-platform-verifier` is vendored at 0.7.1 so its Android JNI init
   links into the cdylib; HTTPS tracker support depends on it.
 
