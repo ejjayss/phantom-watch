@@ -28,6 +28,7 @@ class TorrentSession(
 ) {
     // magnet that actually played, caller marks it failed on decode error
     var winningInput: String? = null
+    var playFromMs: Long = -1L
 }
 
 object TorrentSource {
@@ -123,8 +124,10 @@ object TorrentSource {
             }
             currentCoroutineContext().ensureActive()
             session.onStage(TorrentStage.PROBING)
-            if (waitForData(url, session.startMs, session.durationMs)) {
+            val startAt = waitForData(url, session.startMs, session.durationMs)
+            if (startAt != null) {
                 session.winningInput = winner.input
+                session.playFromMs = startAt
                 AppLog.d("torrent playing ${winner.name.take(80)} from ${winner.source}")
                 return Resolve.Bundle(
                     listOf(VideoFormat(url, false, "torrent-${winner.height}", winner.height)),
@@ -162,20 +165,33 @@ object TorrentSource {
 
     // piece 0 can take far longer than one probe timeout on slow swarms,
     // only byte-probe once a peer is live or bytes are actually landing
-    private suspend fun waitForData(url: String, startMs: Long, durationMs: Long): Boolean {
+    private suspend fun waitForData(url: String, startMs: Long, durationMs: Long): Long? {
         val startedAt = System.nanoTime()
         val deadline = startedAt + 30_000_000_000L
         var probedAt = 0L
+        var probedOffset = 0L
+        var playFrom = startMs
         while (true) {
             val st = TorrentEngine.status()
-            val offset = if (probedAt == 0L) resumeOffset(st?.fileLen ?: 0, startMs, durationMs) else 0L
-            if (probedAt == 0L && probeReady(st) && probe(url, offset)) probedAt = System.nanoTime()
-            if (probedAt != 0L && dataReady(st, offset, probedAt)) return true
-            if (probedAt == 0L && swarmGone(st, System.nanoTime() - startedAt)) return false
-            if (System.nanoTime() >= deadline) return false
+            val offset = if (probedAt == 0L && probeReady(st)) probeStart(url, st, startMs, durationMs) else null
+            if (offset != null) {
+                probedAt = System.nanoTime()
+                probedOffset = offset
+                playFrom = if (offset > 0) startMs else 0L
+            }
+            if (probedAt != 0L && dataReady(st, probedOffset, probedAt)) return playFrom
+            if (probedAt == 0L && swarmGone(st, System.nanoTime() - startedAt)) return null
+            if (System.nanoTime() >= deadline) return null
             currentCoroutineContext().ensureActive()
             kotlinx.coroutines.delay(500)
         }
+    }
+
+    private fun probeStart(url: String, st: TorrentStatus?, startMs: Long, durationMs: Long): Long? {
+        val offset = resumeOffset(st?.fileLen ?: 0, startMs, durationMs)
+        if (probe(url, offset)) return offset
+        if (offset > 0 && probe(url, 0L)) return 0L
+        return null
     }
 
     private fun resumeOffset(fileLen: Long, startMs: Long, durationMs: Long): Long {
@@ -198,10 +214,9 @@ object TorrentSource {
 
     internal fun swarmGone(st: TorrentStatus?, elapsedNanos: Long): Boolean {
         if (st == null || elapsedNanos < NO_PEER_WAIT_NANOS) return false
-        val have = st.haveBytes
-        if (have > 0) return false
+        if (st.haveBytes > 0 || st.connecting > 0) return false
         // bytes never moved, a flickering peer is not a swarm
-        return have == 0L || !probeReady(st)
+        return st.peers == 0 || st.haveBytes == 0L
     }
 
     private fun probe(url: String, offsetBytes: Long = 0L): Boolean {

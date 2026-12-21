@@ -38,6 +38,13 @@ object MagnetSearch {
         "udp://explodie.org:6969/announce",
         "udp://tracker.qu.ax:6969/announce",
         "udp://tracker.internetwarriors.net:1337/announce",
+        "http://tracker.opentrackr.org:1337/announce",
+        "http://open.stealth.si:80/announce",
+        "http://tracker.openbittorrent.com:80/announce",
+        "http://tracker.gbitt.info:80/announce",
+        "https://tracker.gbitt.info:443/announce",
+        "https://tracker.tamersunion.org:443/announce",
+        "https://tracker.renfei.net:443/announce",
     )
 
     // P2P-only direct config generated on the public Midnight instance, no account or credential

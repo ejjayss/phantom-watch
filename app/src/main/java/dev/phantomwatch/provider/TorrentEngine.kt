@@ -19,6 +19,7 @@ data class TorrentStatus(
     val state: String?,
     val haveBytes: Long = -1,
     val fileLen: Long = 0,
+    val connecting: Int = 0,
 )
 
 data class ReleaseMatch(val title: String = "", val year: String = "")
@@ -237,6 +238,8 @@ object TorrentEngine {
             state = s.optString("state").ifBlank { null },
             haveBytes = have,
             fileLen = fileLen,
+            connecting = s.optJSONObject("live")?.optJSONObject("snapshot")?.optJSONObject("peer_stats")
+                ?.optInt("connecting", 0) ?: 0,
         )
     }
 

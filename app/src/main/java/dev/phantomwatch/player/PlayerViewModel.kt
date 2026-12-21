@@ -110,6 +110,8 @@ internal class PlayerViewModel(
         internal set
     var subCues by mutableStateOf("")
         private set
+    var subBitmap by mutableStateOf(false)
+        private set
     var nowLabel by mutableStateOf<String?>(null)
         internal set
     var positionMs by mutableStateOf(0L)
@@ -148,7 +150,6 @@ internal class PlayerViewModel(
     private var lastSaveAt = 0L
     var controls by mutableStateOf(false)
         internal set
-
     var touched by mutableStateOf(false)
         internal set
     var fullscreen by mutableStateOf(false)
@@ -159,7 +160,6 @@ internal class PlayerViewModel(
         internal set
     var episodesOpen by mutableStateOf(false)
         internal set
-
     var speed by mutableStateOf(1f)
         internal set
     var speedNote by mutableStateOf<String?>(null)
@@ -168,16 +168,12 @@ internal class PlayerViewModel(
         internal set
     var swipeHud by mutableStateOf<SwipeHud?>(null)
         internal set
-
     var swipeActive by mutableStateOf(false)
         internal set
-
     var volFrac by mutableStateOf(-1f)
         internal set
-
     var seekMark by mutableStateOf<SeekMark?>(null)
         internal set
-
     var episodesDetail: TitleDetail? by mutableStateOf(DetailCache.detail(media.kind, media.id))
         internal set
 
@@ -206,6 +202,7 @@ internal class PlayerViewModel(
     private val failedTorrentInputs = mutableSetOf<String>()
     private var lastTorrentInput: String? = null
     private var torrentPlayback = false
+    private var torrentPlayFromMs = -1L
 
     private var engineOwner = 0L
 
@@ -282,11 +279,13 @@ internal class PlayerViewModel(
 
     private suspend fun resolveBundle(seekMs: Long, owner: Long): Resolve.Bundle = withContext(Dispatchers.IO) { // stream source picks the order
         torrentPlayback = false
+        torrentPlayFromMs = -1L
         val torrent: suspend () -> Resolve.Bundle? = {
             val session = torrentSession({ recordTorrentStage(it) }, failedTorrentInputs, media, season, episode, resume, seekMs, owner)
             TorrentSource.bundle(context, media, season, episode, session)?.also {
                 lastTorrentInput = session.winningInput
                 torrentPlayback = true
+                torrentPlayFromMs = session.playFromMs
             }
         }
         val providers: suspend () -> Resolve.Bundle = {
@@ -406,7 +405,7 @@ internal class PlayerViewModel(
         val same = exo.currentMediaItem?.localConfiguration?.uri?.toString() == r.url
         if (same && exo.playbackState != Player.STATE_IDLE) return
         val saved = if (same) Resume.startAt(exo.currentPosition, exo.duration)
-        else resume.position(media.kind, media.id, season, episode)
+        else if (torrentPlayFromMs >= 0L) torrentPlayFromMs else resume.position(media.kind, media.id, season, episode)
         if (saved > 0) AppLog.d("resume at ${saved / 1000}s")
         attach(saved)
     }
@@ -903,8 +902,9 @@ internal class PlayerViewModel(
     fun onCues(cues: List<Cue>) {
         if (!cuesLogged && cues.isNotEmpty()) {
             cuesLogged = true
-            AppLog.d("subs cues ${cues.size}")
+            AppLog.d("subs cues ${cues.size} bitmap=${cues.any { it.bitmap != null }}")
         }
-        subCues = cues.joinToString("\n") { Subtitles.stripTags(it.text?.toString().orEmpty()) }.trim()
+        subBitmap = cues.any { it.bitmap != null }
+        subCues = cues.filter { it.bitmap == null }.joinToString("\n") { Subtitles.stripTags(it.text?.toString().orEmpty()) }.trim()
     }
 }

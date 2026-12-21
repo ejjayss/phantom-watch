@@ -34,6 +34,7 @@ class TorrentSourceTest {
         assertFalse(TorrentSource.swarmGone(TorrentStatus(0f, 0, 1, "live"), 30_000_000_000L))
         assertTrue(TorrentSource.swarmGone(TorrentStatus(0f, 0, 1, "live", 0, 1000), 10_000_000_000L))
         assertFalse(TorrentSource.swarmGone(TorrentStatus(0f, 0, 1, "live", 500, 1000), 10_000_000_000L))
+        assertFalse(TorrentSource.swarmGone(TorrentStatus(0f, 0, 0, "live", 0, 1000, 8), 15_000_000_000L))
     }
 
     @Test

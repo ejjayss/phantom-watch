@@ -640,7 +640,7 @@ internal fun PlayerScreen(title: String,
                 onSwipe = controller::onSwipe,
                 onSwipeEnd = controller::onSwipeEnd,
                 video = { mod ->
-                    CompositionLocalProvider(LocalVideoPreview provides previewSlot) {
+                    CompositionLocalProvider(LocalVideoPreview provides previewSlot, LocalBitmapSubs provides controller.subBitmap) {
                         PlayerVideo(
                             exo = exo, enhSession = enhSession, videoAspect = videoAspect, maxVideoH = maxVideoH,
                             mode = if (zoomable) fillMode else 0,

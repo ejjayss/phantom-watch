@@ -1105,7 +1105,7 @@ fn evict_old_cache_capped(
         total += usage;
         entries.push((e.path(), latest_mtime(&e.path()), usage));
     }
-    if total + incoming_len <= cap {
+    if incoming_len >= cap || total + incoming_len <= cap {
         return removed_names;
     }
     entries.sort_by_key(|(_, t, _)| *t);
@@ -1570,7 +1570,7 @@ struct RaceEntry {
     file_id: usize,
     offset: u64,
     target: u64,
-    output_folder: PathBuf,
+    cleanup_folder: Option<PathBuf>,
 }
 
 const DATA_RACE_BYTES: u64 = 1024 * 1024;
@@ -1601,10 +1601,13 @@ async fn select_only_files(session: &Arc<Session>, handle: &Arc<ManagedTorrent>,
 
 async fn cleanup_entries(session: &Arc<Session>, entries: &mut Vec<RaceEntry>) {
     for e in entries.drain(..) {
+        let delete_files = e.cleanup_folder.is_some();
         let _ = session
-            .delete(TorrentIdOrHash::Id(e.handle.id()), true)
+            .delete(TorrentIdOrHash::Id(e.handle.id()), delete_files)
             .await;
-        let _ = std::fs::remove_dir_all(&e.output_folder);
+        if let Some(folder) = e.cleanup_folder {
+            let _ = std::fs::remove_dir_all(folder);
+        }
     }
 }
 
@@ -1614,6 +1617,7 @@ async fn race_data(
     opts: &StartOpts,
     cancel: &CancellationToken,
     cache_dir: &Path,
+    old_index: &[(String, String)],
 ) -> Result<(Arc<ManagedTorrent>, String)> {
     log_line(&format!("racing data for {} magnets", cands.len()));
     let init_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
@@ -1644,12 +1648,26 @@ async fn race_data(
                 continue;
             }
         };
-        let folder = cache_dir.join(format!("race-{}", lo.info_hash.as_string()));
-        let handle = match add_from_list_only(session, &input, lo, opts, cancel, Some(&folder)).await {
+        let hash = lo.info_hash.as_string();
+        let cached = old_index
+            .iter()
+            .find(|(h, _)| *h == hash)
+            .map(|(_, top)| cache_dir.join(top))
+            .filter(|p| p.exists());
+        let output = match &cached {
+            Some(p) if p.is_dir() => Some(p.clone()),
+            Some(_) => None,
+            None => Some(cache_dir.join(format!("race-{hash}"))),
+        };
+        let cleanup = cached.is_none().then(|| cache_dir.join(format!("race-{hash}")));
+        let delete_files = cleanup.is_some();
+        let handle = match add_from_list_only(session, &input, lo, opts, cancel, output.as_deref()).await {
             Ok(h) => h,
             Err(e) => {
                 log_line(&format!("race data add failed: {e:#}"));
-                let _ = std::fs::remove_dir_all(&folder);
+                if let Some(f) = &cleanup {
+                    let _ = std::fs::remove_dir_all(f);
+                }
                 if cancel.is_cancelled() {
                     cleanup_entries(session, &mut entries).await;
                     anyhow::bail!("cancelled");
@@ -1659,8 +1677,10 @@ async fn race_data(
         };
         let init = tokio::select! {
             _ = cancel.cancelled() => {
-                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), true).await;
-                let _ = std::fs::remove_dir_all(&folder);
+                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), delete_files).await;
+                if let Some(f) = &cleanup {
+                    let _ = std::fs::remove_dir_all(f);
+                }
                 cleanup_entries(session, &mut entries).await;
                 anyhow::bail!("cancelled")
             }
@@ -1684,18 +1704,22 @@ async fn race_data(
                     file_id,
                     offset,
                     target,
-                    output_folder: folder.clone(),
+                    cleanup_folder: cleanup,
                 });
             }
             Ok(Err(e)) => {
                 log_line(&format!("race data init failed: {e:#}"));
-                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), true).await;
-                let _ = std::fs::remove_dir_all(&folder);
+                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), delete_files).await;
+                if let Some(f) = &cleanup {
+                    let _ = std::fs::remove_dir_all(f);
+                }
             }
             Err(_) => {
                 log_line("race data init timeout");
-                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), true).await;
-                let _ = std::fs::remove_dir_all(&folder);
+                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), delete_files).await;
+                if let Some(f) = &cleanup {
+                    let _ = std::fs::remove_dir_all(f);
+                }
             }
         }
     }
@@ -1789,7 +1813,7 @@ async fn start_with_session(
             log_line(&format!("metadata race winner {input}"));
             (h, input)
         } else {
-            race_data(session, cands, opts, &cancel, cache_dir).await?
+            race_data(session, cands, opts, &cancel, cache_dir, old_index).await?
         }
     } else {
         let add = if input.starts_with("magnet:") || input.starts_with("http") {
@@ -2575,6 +2599,9 @@ mod cache_tests {
         let keep: HashSet<String> = HashSet::new();
         let removed = evict_old_cache_capped(&root, &keep, 0, 5000);
         assert!(removed.contains(&"stale".to_string()));
+        assert!(root.join("longwrite/a.bin").exists());
+        let removed = evict_old_cache_capped(&root, &keep, 9000, 5000);
+        assert!(removed.is_empty());
         assert!(root.join("longwrite/a.bin").exists());
         let _ = std::fs::remove_dir_all(&root);
     }

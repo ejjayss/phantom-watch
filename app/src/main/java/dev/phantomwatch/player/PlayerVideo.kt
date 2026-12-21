@@ -69,6 +69,7 @@ import kotlin.coroutines.resume
 // only video knows what pinch zoom and fill mode did to it
 internal val LocalSeekSwipe = compositionLocalOf<Float?> { null }
 internal val LocalVideoPreview = staticCompositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
+internal val LocalBitmapSubs = compositionLocalOf { false }
 
 @Composable
 fun PlayerVideo(
@@ -89,6 +90,7 @@ fun PlayerVideo(
     onEnhSurface: (Surface?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val subBitmap = LocalBitmapSubs.current
     var videoSurface by remember { mutableStateOf<SurfaceView?>(null) }
     // last good frame grabbed while buffering, the surface itself clears on terminal error
     var frozen by remember { mutableStateOf<Bitmap?>(null) }
@@ -225,7 +227,7 @@ fun PlayerVideo(
                         AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                     videoSurface = it.videoSurfaceView as? SurfaceView
-                    it.subtitleView?.visibility = View.GONE
+                    it.subtitleView?.visibility = if (subBitmap) View.VISIBLE else View.GONE
                     if (resumeTick != bound[0]) {
                         bound[0] = resumeTick
                         if (resumeTick > 0) {
@@ -258,8 +260,10 @@ fun PlayerVideo(
                 swipePreview(Modifier.requiredSize(coverW, coverW / videoAspect))
             }
         }
-        val ai = subCues.ifEmpty { LiveSubs.text }
-        SubtitleLayer(ai, subStyle, subTopPx, subBgAlpha)
+        if (!subBitmap) {
+            val ai = subCues.ifEmpty { LiveSubs.text }
+            SubtitleLayer(ai, subStyle, subTopPx, subBgAlpha)
+        }
     }
 }
 
