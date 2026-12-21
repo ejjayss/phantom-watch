@@ -98,7 +98,9 @@ fun PlayerVideo(
         var frameGen = 0
 
         fun capture(sv: SurfaceView, gen: Int) {
-            if (!hadFrame || sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) return
+            if (!hadFrame) return
+            if (sv.width <= 0 || sv.height <= 0) return
+            if (!sv.holder.surface.isValid) return
             val w = 720
             val h = (w.toFloat() * sv.height / sv.width).toInt().coerceIn(1, 1280)
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

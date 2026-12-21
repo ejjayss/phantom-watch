@@ -175,14 +175,8 @@ fun PlayerStage(
     subsOn: Boolean,
     canSubs: Boolean,
     canSettings: Boolean = true,
-    controlsEnabled: Boolean = true,
-    controlsAlpha: Float = 1f,
     muted: Boolean = false,
     showSpinner: Boolean = true,
-    torrentStage: TorrentStage? = null,
-    torrentStarted: Boolean = false,
-    torrentRetrying: Boolean = false,
-    resolvingProviders: Boolean = false,
     onScrub: (Float?) -> Unit = {},
     preview: (@Composable (Modifier) -> Unit)? = null,
     onBack: () -> Unit,
@@ -203,6 +197,9 @@ fun PlayerStage(
     onSwipeEnd: () -> Unit,
     video: @Composable (Modifier) -> Unit,
 ) {
+    val chromeState = LocalPlayerChrome.current
+    val controlsEnabled = chromeState.controlsEnabled
+    val controlsAlpha = chromeState.controlsAlpha
     val zone = rememberUpdatedState(sheetZoneTopPx)
     var headerH by remember { mutableFloatStateOf(0f) }
     var ownSettings by remember { mutableStateOf(false) }
@@ -729,8 +726,6 @@ fun PlayerStage(
                     fullscreen = fullscreen,
                     titleBelow = titleBelow,
                     canSettings = canSettings,
-                    controlsEnabled = controlsEnabled,
-                    controlsAlpha = controlsAlpha,
                     topGap = if (landscapePhone) 2.dp else 8.dp,
                     large = fullscreen && seekBar && !titleBelow && LocalConfiguration.current.smallestScreenWidthDp >= 600,
                     subsOn = subsOn,
@@ -847,14 +842,17 @@ fun PlayerStage(
                 Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (torrentStarted) {
+                if (chromeState.torrentStarted) {
                     if (longStall) {
                         CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
                     }
                 } else {
                     PlayerLoader(
-                        torrentStageMessage(torrentStage, torrentRetrying, resolvingProviders)
-                            ?: stringResource(R.string.player_buffering_stream),
+                        torrentStageMessage(
+                            chromeState.torrentStage,
+                            chromeState.torrentRetrying,
+                            chromeState.resolvingProviders,
+                        ) ?: stringResource(R.string.player_buffering_stream),
                     )
                 }
             }

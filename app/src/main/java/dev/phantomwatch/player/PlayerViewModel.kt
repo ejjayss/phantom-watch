@@ -444,7 +444,6 @@ internal class PlayerViewModel(
     suspend fun poll() {
         val exo = exoOrNull ?: return
         lastSaveAt = SystemClock.elapsedRealtime()
-        var tick = 0
         while (true) {
             positionMs = exo.currentPosition
             durationMs = exo.duration.coerceAtLeast(0)

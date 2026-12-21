@@ -114,8 +114,6 @@ internal fun PlayerTopBar(
     fullscreen: Boolean,
     titleBelow: Boolean,
     canSettings: Boolean,
-    controlsEnabled: Boolean = true,
-    controlsAlpha: Float = 1f,
     topGap: Dp,
     large: Boolean,
     subsOn: Boolean,
@@ -126,8 +124,10 @@ internal fun PlayerTopBar(
     onFullscreen: () -> Unit,
     onToggleSubs: () -> Unit,
 ) {
+    val chrome = LocalPlayerChrome.current
+    val controlsEnabled = chrome.controlsEnabled
     val subsActive = subsOn && canSubs
-    val a = controlsAlpha.coerceIn(0f, 1f)
+    val a = chrome.controlsAlpha.coerceIn(0f, 1f)
     val ccAlpha = if (!canSubs && controlsEnabled) 0.4f else 0.4f + 0.6f * a
     val gearAlpha = if (!canSettings && controlsEnabled) 0.4f else 0.4f + 0.6f * a
     // 48dp boxes: 20dp glyph with padding around it only taps inside glyph itself
