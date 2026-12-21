@@ -23,6 +23,7 @@ import java.security.cert.PKIXRevocationChecker
 import java.security.cert.X509Certificate
 import java.util.Date
 import java.util.EnumSet
+import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import javax.security.auth.x500.X500Principal
@@ -163,7 +164,8 @@ internal object CertificateVerifier {
 
     private val certFactory: CertificateFactory = CertificateFactory.getInstance("X.509")
 
-    private var systemTrustAnchorCache = hashSetOf<Pair<X500Principal, PublicKey>>()
+    private val systemTrustAnchorCache: MutableSet<Pair<X500Principal, PublicKey>> =
+        ConcurrentHashMap.newKeySet()
 
     @get:Synchronized
     private var systemCertificateDirectory: File? = System.getenv("ANDROID_ROOT")?.let { rootPath ->

@@ -90,18 +90,14 @@ internal class PlayerViewModel(
         internal set
     val current: Stream
         get() = live ?: resolved ?: error("player stream before resolve")
-
     val stats = PlayStats()
-
     var latestTracks: Tracks? by mutableStateOf(null)
         internal set
-
     var embedNames by mutableStateOf<List<String>>(emptyList())
         internal set
 
     var embedIdx by mutableStateOf(-1)
         internal set
-
     var embedGroup: TrackGroup? by mutableStateOf(null)
         internal set
     var forcedNames by mutableStateOf<List<String>?>(null)
@@ -150,34 +146,26 @@ internal class PlayerViewModel(
     var stalled by mutableStateOf(true)
         private set
     private var lastSaveAt = 0L
-
     var controls by mutableStateOf(false)
         internal set
 
     var touched by mutableStateOf(false)
         internal set
-
     var fullscreen by mutableStateOf(false)
         internal set
-
     var muted by mutableStateOf(false)
         internal set
-
     var locked by mutableStateOf(false)
         internal set
-
     var episodesOpen by mutableStateOf(false)
         internal set
 
     var speed by mutableStateOf(1f)
         internal set
-
     var speedNote by mutableStateOf<String?>(null)
         internal set
-
     var settingsOpen by mutableStateOf(false)
         internal set
-
     var swipeHud by mutableStateOf<SwipeHud?>(null)
         internal set
 
@@ -227,16 +215,18 @@ internal class PlayerViewModel(
     private val failedTorrentInputs = mutableSetOf<String>()
     private var lastTorrentInput: String? = null
 
+    private var engineOwner = 0L
+
     private fun stopTorrentUnless(url: String) {
         if (url.startsWith("http://127.0.0.1:")) return
-        TorrentEngine.stopAsync()
+        TorrentEngine.stopOwned(engineOwner)
         recordTorrentStage(null)
     }
 
     private fun giveUp() {
         if (gaveUp) return
         gaveUp = true
-        TorrentEngine.stopAsync()
+        TorrentEngine.stopOwned(engineOwner)
         DeadReleases.urls.add(current.url)
     }
 
@@ -300,9 +290,9 @@ internal class PlayerViewModel(
         retryN++
     }
 
-    private suspend fun resolveBundle(seekMs: Long): Resolve.Bundle = withContext(Dispatchers.IO) { // stream source picks the order
+    private suspend fun resolveBundle(seekMs: Long, owner: Long): Resolve.Bundle = withContext(Dispatchers.IO) { // stream source picks the order
         val torrent: suspend () -> Resolve.Bundle? = {
-            val session = torrentSession({ recordTorrentStage(it) }, failedTorrentInputs, media, season, episode, resume, seekMs)
+            val session = torrentSession({ recordTorrentStage(it) }, failedTorrentInputs, media, season, episode, resume, seekMs, owner)
             TorrentSource.bundle(context, media, season, episode, session)?.also { lastTorrentInput = session.winningInput }
         }
         val providers: suspend () -> Resolve.Bundle = {
@@ -328,16 +318,18 @@ internal class PlayerViewModel(
     suspend fun resolve(seekMs: Long = -1L) {
         if (resolved != null && !forceResolve) return
         forceResolve = false
+        val owner = TorrentEngine.beginSession()
+        engineOwner = owner
         val token = resolveGuard.next()
         try {
-            val bundle = resolveBundle(seekMs)
+            val bundle = resolveBundle(seekMs, owner)
             if (resolveGuard.dropIfStale(token, "stale resolve dropped")) return
             // resolve ranks banned host last, filtering it out erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }
             resolvedFormats = liveFormats
             AppLog.d("direct ${liveFormats.size} formats subs=${bundle.subs.size}")
             if (liveFormats.isEmpty()) {
-                TorrentEngine.stopAsync()
+                TorrentEngine.stopOwned(owner)
                 recordTorrentStage(null)
                 resolveErr = context.getString(if (JsProviders.engineDown) R.string.player_engine_down else R.string.player_no_streams)
                 return
@@ -346,7 +338,7 @@ internal class PlayerViewModel(
                 if (liveFormats.first().url.startsWith("http://127.0.0.1:")) {
                     TorrentStage.DOWNLOADING
                 } else {
-                    TorrentEngine.stopAsync()
+                    TorrentEngine.stopOwned(owner)
                     null
                 },
             )
@@ -368,11 +360,11 @@ internal class PlayerViewModel(
             resolveErr = null
             live = resolved
         } catch (e: CancellationException) {
-            if (resolveGuard.isCurrent(token)) TorrentEngine.stopAsync()
+            if (resolveGuard.isCurrent(token)) TorrentEngine.stopOwned(owner)
             throw e
         } catch (e: Exception) {
             if (resolveGuard.dropIfStale(token, "stale resolve error dropped")) return
-            TorrentEngine.stopAsync()
+            TorrentEngine.stopOwned(owner)
             recordTorrentStage(null)
             resolveErr = e.message ?: context.getString(R.string.player_resolve_failed)
         }
@@ -476,7 +468,7 @@ internal class PlayerViewModel(
     }
 
     private fun onScreenDisposed() {
-        TorrentEngine.stopAsync()
+        TorrentEngine.stopOwned(engineOwner)
         val exo = exoOrNull ?: return
         LanShare.stop()
         // disposed while still resolving: current would throw, stop above already ran
@@ -633,33 +625,42 @@ internal class PlayerViewModel(
         }
     }
 
+    // bundle cached 5 min, reuse it instead of hitting every provider
+    private suspend fun providerNext(): Stream? = try {
+        withContext(Dispatchers.IO) {
+            Providers.nextStream(media, season, episode, current.url, if (directErrs > 1) Providers.Fallback.Fresh else Providers.Fallback.Cached)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
     private fun relinkAfterError(errPos: Long) {
         resumeJob?.cancel()
         resumeJob = scope.launch {
             suspend fun torrentNext(): Boolean { // decode errors are file specific, resolve again for next candidate
                 lastTorrentInput?.let { failedTorrentInputs += it }
-                TorrentEngine.stopAsync()
+                TorrentEngine.stopOwned(engineOwner)
+                val prior = resolved
                 resolved = null
                 forceResolve = true
-                resolve(errPos)
-                if (resolved == null) return false
+                try {
+                    resolve(errPos)
+                } finally {
+                    if (resolved == null) resolved = prior
+                }
+                if (resolved === prior) return false
                 AppLog.d("player relink torrent candidate at ${errPos / 1000}s")
                 attach(errPos)
                 return true
             }
-            // bundle cached 5 min, reuse it instead of hitting every provider
-            val fresh = try {
-                withContext(Dispatchers.IO) {
-                    if (TorrentEngine.sourceMode(context) == StreamSourceMode.TORRENT_ONLY) null
-                    else Providers.nextStream(media, season, episode, current.url, if (directErrs > 1) Providers.Fallback.Fresh else Providers.Fallback.Cached)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
+            val mode = TorrentEngine.sourceMode(context)
+            if ((mode == StreamSourceMode.TORRENT_FIRST || mode == StreamSourceMode.TORRENT_ONLY) && torrentNext()) return@launch
+            val fresh = if (mode == StreamSourceMode.TORRENT_ONLY) null else providerNext()
             if (fresh == null) {
-                if (!current.url.startsWith("http://127.0.0.1:") || !torrentNext()) AppLog.d("player relink none")
+                if (mode == StreamSourceMode.AUTOMATIC && torrentNext()) return@launch
+                AppLog.d("player relink none")
                 return@launch
             }
             live = fresh.copy(subs = fresh.subs.cached(context, fresh.url, fresh.headers, fresh.referer), dubs = current.dubs)
@@ -678,10 +679,11 @@ internal class PlayerViewModel(
         val exo = exoOrNull ?: return
         // hang at 14:00 restarted at 0:00, carry position into swap
         val at = exo.currentPosition
-        val s = if (swaps < MAX_SWAPS && TorrentEngine.sourceMode(context) != StreamSourceMode.TORRENT_ONLY)
+        val mode = TorrentEngine.sourceMode(context)
+        val s = if (swaps < MAX_SWAPS && mode != StreamSourceMode.TORRENT_ONLY && mode != StreamSourceMode.TORRENT_FIRST)
             Providers.nextStream(media, season, episode, current.url, Providers.Fallback.Hang) else null
         if (s == null) {
-            if (swaps < MAX_SWAPS && current.url.startsWith("http://127.0.0.1:")) {
+            if (swaps < MAX_SWAPS && mode != StreamSourceMode.PROVIDERS_ONLY) {
                 swaps += 1
                 relinkAfterError(at)
                 return

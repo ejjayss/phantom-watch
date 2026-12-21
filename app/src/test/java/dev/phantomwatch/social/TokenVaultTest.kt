@@ -124,4 +124,32 @@ class TokenVaultTest {
     fun missingKeyStaysNull() {
         assertNull(TokenVault.get(FakePrefs(), "at"))
     }
+
+    @Test
+    fun putFailureRemovesStaleToken() {
+        val p = FakePrefs()
+        p.values["at"] = "v1:old"
+        TokenVault.codec = object : TokenVault.Codec {
+            override fun seal(plain: String): String? = null
+
+            override fun open(sealed: String): String? = null
+        }
+        val edit = p.edit()
+        assertFalse(TokenVault.put(edit, "at", "new-token"))
+        edit.apply()
+        assertFalse(p.contains("at"))
+    }
+
+    @Test
+    fun transientOpenFailureKeepsStoredToken() {
+        val p = FakePrefs()
+        p.values["at"] = "v1:sealed"
+        TokenVault.codec = object : TokenVault.Codec {
+            override fun seal(plain: String): String? = "x"
+
+            override fun open(sealed: String): String? = error("keystore busy")
+        }
+        assertNull(TokenVault.get(p, "at"))
+        assertTrue(p.contains("at"))
+    }
 }

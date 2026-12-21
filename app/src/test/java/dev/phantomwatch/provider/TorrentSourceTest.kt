@@ -51,6 +51,17 @@ class TorrentSourceTest {
     }
 
     @Test
+    fun torrentSubsFollowPreferredLanguageOrder() {
+        val subs = listOf(
+            dev.phantomwatch.data.Sub("English", "http://x/en.srt", "torrent"),
+            dev.phantomwatch.data.Sub("Spanish", "http://x/es.srt", "torrent"),
+            dev.phantomwatch.data.Sub("Japanese", "http://x/ja.srt", "torrent"),
+        )
+        val ranked = TorrentSource.rankTorrentSubs(subs, listOf("es"))
+        assertEquals(listOf("Spanish", "English", "Japanese"), ranked.map { it.label })
+    }
+
+    @Test
     fun titleWordsAreNotLanguages() {
         // "it" and "hi" are title words here, tag trails name
         assertEquals("English", TorrentSource.subLabel("It.2017.en.srt"))

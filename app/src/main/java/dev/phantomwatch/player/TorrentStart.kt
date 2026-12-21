@@ -15,6 +15,7 @@ internal fun torrentSession(
     episode: String,
     resume: ResumeRepository,
     seekMs: Long,
+    owner: Long = 0L,
 ): TorrentSession {
     val startMs = seekMs.takeIf { it >= 0 } ?: resume.position(media.kind, media.id, season, episode)
     val durationMs = if (startMs <= 0) {
@@ -24,5 +25,5 @@ internal fun torrentSession(
             .takeIf { it > 0 }
             ?: (DetailCache.detail(media.kind, media.id)?.runtime?.toLong()?.times(60_000) ?: 0L)
     }
-    return TorrentSession(onStage, failedInputs, startMs, durationMs)
+    return TorrentSession(onStage, failedInputs, startMs, durationMs, owner)
 }

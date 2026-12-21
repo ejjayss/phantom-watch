@@ -68,6 +68,12 @@ class SettingsCatalogTest {
     }
 
     @Test
+    fun webHidesUnsupportedSourceActions() {
+        val items = settingsCatalog(version = "1.0 (1)", sourcePrefs = false).flatMap { it.items }
+        assertTrue(items.none { (it as? SettingItem.Action)?.action == SettingsAction.StreamSource })
+    }
+
+    @Test
     fun versionReachesTheScreen() {
         val values = catalog.flatMap { it.items }.filterIsInstance<SettingItem.Value>()
         assertTrue(values.any { it.value == "1.0 (1)" })

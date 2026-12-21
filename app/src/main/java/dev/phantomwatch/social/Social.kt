@@ -773,8 +773,8 @@ internal class Social(context: Context) : SocialRepository {
         val edit = p.edit()
             .putString("uid", uid)
             .putLong("exp", exp * 1000)
-        TokenVault.put(edit, "at", at)
-        TokenVault.put(edit, "rt", o.optString("refresh_token"))
+        if (!TokenVault.put(edit, "at", at)) return null
+        if (!TokenVault.put(edit, "rt", o.optString("refresh_token"))) return null
         val email = user.optString("email").orEmpty()
         // google full name stays out of prefs; only an explicit rename is a display name
         if (email.isNotEmpty()) {

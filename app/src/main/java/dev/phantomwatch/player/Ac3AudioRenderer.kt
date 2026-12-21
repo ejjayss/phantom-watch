@@ -28,6 +28,7 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
 
     private var handle = nativeOpen(if (format.sampleMimeType == MimeTypes.AUDIO_E_AC3) 1 else 0)
     private val out = ByteArray(OUT_BYTES)
+    private val tmp = ByteArray(OUT_BYTES)
     private val scratch = ByteArray(MAX_INPUT)
 
     init {
@@ -53,9 +54,11 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
         while (pos + 8 <= size) {
             val frame = nativeFrameSize(scratch, pos, size - pos)
             if (frame <= 0 || pos + frame > size) break
-            val n = nativeFeed(handle, scratch, pos, frame, out, out.size - total)
+            val n = nativeFeed(handle, scratch, pos, frame, tmp, out.size - total)
             if (n < 0) return Fail("ac3 feed error $n")
-            total += n
+            val take = n.coerceAtMost(out.size - total)
+            System.arraycopy(tmp, 0, out, total, take)
+            total += take
             pos += frame
         }
         if (pos == 0) {
@@ -74,10 +77,10 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
     }
 
     override fun release() {
+        super.release()
         val h = handle
         handle = 0L
         if (h != 0L) nativeClose(h)
-        super.release()
     }
 
     class Fail(message: String, cause: Throwable? = null) : DecoderException(message, cause)

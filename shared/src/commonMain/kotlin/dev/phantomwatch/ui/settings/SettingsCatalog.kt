@@ -325,15 +325,15 @@ fun settingsCatalog(
         blurb = Res.string.you_section_sources_blurb,
         footer = Res.string.you_sources_footer,
         items = buildList {
-            add(
-                SettingItem.Action(
-                    SettingsAction.StreamSource,
-                    Res.string.you_playback_source,
-                    Res.drawable.ic_stream_source,
-                    Res.string.you_playback_source_note,
-                ),
-            )
             if (sourcePrefs) {
+                add(
+                    SettingItem.Action(
+                        SettingsAction.StreamSource,
+                        Res.string.you_playback_source,
+                        Res.drawable.ic_stream_source,
+                        Res.string.you_playback_source_note,
+                    ),
+                )
                 add(
                     SettingItem.Action(
                         SettingsAction.PreferredLanguage,

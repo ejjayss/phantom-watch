@@ -77,10 +77,17 @@ class DownloadsRepository(context: Context, private val resume: ResumeRepository
         }.getOrNull() ?: return null
         val dir = File(ctx.filesDir, "thumbs").apply { mkdirs() }
         val file = File(dir, "$videoId.jpg")
-        runCatching {
+        val ok = try {
             FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 82, it) }
-        }.onFailure { return null }
-        bitmap.recycle()
+        } catch (_: Exception) {
+            false
+        } finally {
+            bitmap.recycle()
+        }
+        if (!ok) {
+            file.delete()
+            return null
+        }
         return Uri.fromFile(file).toString()
     }
 

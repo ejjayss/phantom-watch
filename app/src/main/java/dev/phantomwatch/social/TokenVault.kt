@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
 import java.util.Base64
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -29,14 +30,21 @@ internal object TokenVault {
             codec.seal(raw)?.let { p.edit().putString(key, PREFIX + it).apply() }
             return raw
         }
-        val plain = codec.open(raw.removePrefix(PREFIX))
+        val opened = runCatching { codec.open(raw.removePrefix(PREFIX)) }
+        if (opened.isFailure) return null
+        val plain = opened.getOrNull()
         if (plain == null) p.edit().remove(key).apply()
         return plain
     }
 
-    fun put(edit: SharedPreferences.Editor, key: String, value: String) {
-        val sealed = codec.seal(value) ?: return
+    fun put(edit: SharedPreferences.Editor, key: String, value: String): Boolean {
+        val sealed = codec.seal(value)
+        if (sealed == null) {
+            edit.remove(key)
+            return false
+        }
         edit.putString(key, PREFIX + sealed)
+        return true
     }
 
     private object KeyStoreCodec : Codec {
@@ -79,13 +87,19 @@ internal object TokenVault {
         }.getOrNull()
 
         override fun open(sealed: String): String? {
-            val all = runCatching { Base64.getDecoder().decode(sealed) }.getOrNull() ?: return null
+            val all = try {
+                Base64.getDecoder().decode(sealed)
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
             if (all.size <= IV_LEN) return null
-            return runCatching {
-                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, all, 0, IV_LEN))
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, all, 0, IV_LEN))
+            return try {
                 String(cipher.doFinal(all, IV_LEN, all.size - IV_LEN), Charsets.UTF_8)
-            }.getOrNull()
+            } catch (_: AEADBadTagException) {
+                null
+            }
         }
     }
 }

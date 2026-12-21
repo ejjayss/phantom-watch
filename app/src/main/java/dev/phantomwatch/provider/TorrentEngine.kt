@@ -54,6 +54,8 @@ object TorrentEngine {
     // only moves with nativeCancel, stops before library load cannot skew it
     private val stopSeq = AtomicLong(0)
     private val nativeSeq = AtomicLong(0)
+    private var sessionSeq = 0L
+    private var currentSession = 0L
     private val cancelLock = Any()
 
     fun init(ctx: Context) {
@@ -256,9 +258,48 @@ object TorrentEngine {
         }.getOrDefault(emptyList())
     }
 
+    fun beginSession(): Long {
+        var signal = false
+        val id = synchronized(cancelLock) {
+            val id = ++sessionSeq
+            if (currentSession != 0L) {
+                stopSeq.incrementAndGet()
+                if (loaded) {
+                    runCatching { nativeCancel() }
+                    nativeSeq.incrementAndGet()
+                    signal = true
+                }
+            }
+            currentSession = id
+            id
+        }
+        if (signal) lifecycle.execute { runCatching { nativeStop() } }
+        return id
+    }
+
+    fun stopSession(id: Long) {
+        var signal = false
+        synchronized(cancelLock) {
+            if (currentSession != id) return
+            currentSession = 0L
+            stopSeq.incrementAndGet()
+            if (loaded) {
+                runCatching { nativeCancel() }
+                nativeSeq.incrementAndGet()
+                signal = true
+            }
+        }
+        if (signal) lifecycle.execute { runCatching { nativeStop() } }
+    }
+
+    fun stopOwned(owner: Long) {
+        if (owner == 0L) stopAsync() else stopSession(owner)
+    }
+
     fun stopAsync() {
         var signal = false
         synchronized(cancelLock) {
+            currentSession = 0L
             stopSeq.incrementAndGet()
             if (loaded) {
                 // signal first, synchronously: start blocked in native code on

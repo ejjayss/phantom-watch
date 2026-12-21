@@ -14,6 +14,7 @@ import dev.phantomwatch.di.PushGateway
 import dev.phantomwatch.social.AccountRepository
 import dev.phantomwatch.social.GoogleAuth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -40,6 +41,11 @@ internal class AccountViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(AccountUiState())
     val state: StateFlow<AccountUiState> = _state
+    private var syncJob: Job? = null
+
+    private fun identity(): Pair<String?, String?> = repo.me() to repo.account()?.email
+
+    private fun same(id: Pair<String?, String?>): Boolean = id == identity()
 
     init {
         refreshLocal()
@@ -81,6 +87,8 @@ internal class AccountViewModel(
     }
 
     fun signOut() {
+        syncJob?.cancel()
+        syncJob = null
         repo.signOut()
         _state.update { it.copy(errorRes = null) }
         refreshLocal()
@@ -97,41 +105,46 @@ internal class AccountViewModel(
     }
 
     fun syncProfile() {
-        viewModelScope.launch {
+        syncJob?.cancel()
+        syncJob = viewModelScope.launch {
+            val id = identity()
             val role = withContext(Dispatchers.IO) { repo.loadRole() }
+            if (!same(id)) return@launch
             if (role != _state.value.isDeveloper) refreshLocal()
             val snapshot = _state.value
             if (snapshot.account == null && !snapshot.signedIn) return@launch
-            syncAvatar()
-            syncName()
-            syncNotify()
-            push.refreshRegistration()
+            syncAvatar(id)
+            syncName(id)
+            syncNotify(id)
+            if (same(id)) push.refreshRegistration()
         }
     }
 
-    private suspend fun syncAvatar() {
+    private suspend fun syncAvatar(id: Pair<String?, String?>) {
         val local = repo.avatarKey()
         val remote = withContext(Dispatchers.IO) { repo.loadAvatarKey() }
-        if (repo.avatarKey() != local) return
+        if (!same(id) || repo.avatarKey() != local) return
         if (local != null && (repo.avatarPending() || remote == null)) {
             val saved = withContext(Dispatchers.IO) { repo.saveAvatarKey(local) }
-            if (saved && repo.avatarKey() == local) repo.setAvatarPending(false)
+            if (saved && same(id) && repo.avatarKey() == local) repo.setAvatarPending(false)
         } else if (remote != null && remote != local) {
             repo.setAvatarKey(remote)
             refreshLocal()
         }
     }
 
-    private suspend fun syncName() {
+    private suspend fun syncName(id: Pair<String?, String?>) {
         val remoteName = withContext(Dispatchers.IO) { repo.loadDisplayName() }
+        if (!same(id)) return
         if (remoteName != null && remoteName != repo.account()?.name) {
             repo.setDisplayName(remoteName)
             refreshLocal()
         }
     }
 
-    private suspend fun syncNotify() {
+    private suspend fun syncNotify(id: Pair<String?, String?>) {
         val notify = withContext(Dispatchers.IO) { repo.loadNotifyPrefs() } ?: return
+        if (!same(id)) return
         settings.setOn(SettingsKeys.NOTIFY_ALL, notify.first)
         settings.setOn(SettingsKeys.NOTIFY_REPLIES, notify.second)
         settings.setOn(SettingsKeys.NOTIFY_MENTIONS, notify.third)

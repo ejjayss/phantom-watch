@@ -125,11 +125,10 @@ internal fun PlayerTopBar(
     onToggleSubs: () -> Unit,
 ) {
     val chrome = LocalPlayerChrome.current
-    val controlsEnabled = chrome.controlsEnabled
     val subsActive = subsOn && canSubs
     val a = chrome.controlsAlpha.coerceIn(0f, 1f)
-    val ccAlpha = if (!canSubs && controlsEnabled) 0.4f else 0.4f + 0.6f * a
-    val gearAlpha = if (!canSettings && controlsEnabled) 0.4f else 0.4f + 0.6f * a
+    val ccAlpha = if (!canSubs) 0.4f else 0.4f + 0.6f * a
+    val gearAlpha = if (!canSettings) 0.4f else 0.4f + 0.6f * a
     // 48dp boxes: 20dp glyph with padding around it only taps inside glyph itself
     val iconBox = Modifier.size(48.dp).clip(CircleShape)
     val cfg = LocalConfiguration.current

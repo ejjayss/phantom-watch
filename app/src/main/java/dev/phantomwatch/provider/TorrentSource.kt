@@ -4,6 +4,7 @@ import android.content.Context
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.data.DetailCache
+import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
@@ -23,6 +24,7 @@ class TorrentSession(
     val failedInputs: MutableSet<String> = mutableSetOf(),
     val startMs: Long = 0L,
     val durationMs: Long = 0L,
+    val owner: Long = 0L,
 ) {
     // magnet that actually played, caller marks it failed on decode error
     var winningInput: String? = null
@@ -47,7 +49,11 @@ object TorrentSource {
                 AppLog.d("torrent test bypass providers url=$url")
                 session.winningInput = magnet
                 success = true
-                return Resolve.Bundle(listOf(VideoFormat(url, false, "torrent", 0)), torrentSubs(url), null)
+                return Resolve.Bundle(
+                    listOf(VideoFormat(url, false, "torrent", 0)),
+                    torrentSubs(url, Settings.subLangCodes(ctx)),
+                    null,
+                )
             }
             if (!TorrentEngine.torrentEnabled(ctx)) return null
             session.onStage(TorrentStage.SEARCHING)
@@ -66,7 +72,7 @@ object TorrentSource {
             if (found != null) success = true
             return found
         } finally {
-            if (!success) TorrentEngine.stopAsync()
+            if (!success) TorrentEngine.stopOwned(session.owner)
         }
     }
 
@@ -108,12 +114,11 @@ object TorrentSource {
                 }
                 winner = batch.firstOrNull { it.input == won } ?: batch[0]
             } catch (ce: CancellationException) {
-                batch.forEach { session.failedInputs += it.input }
                 throw ce
             } catch (e: Exception) {
                 AppLog.d("torrent candidate failed ${batch.first().name.take(60)} ${e.message}")
                 batch.forEach { session.failedInputs += it.input }
-                TorrentEngine.stopAsync()
+                TorrentEngine.stopOwned(session.owner)
                 continue
             }
             currentCoroutineContext().ensureActive()
@@ -123,25 +128,27 @@ object TorrentSource {
                 AppLog.d("torrent playing ${winner.name.take(80)} from ${winner.source}")
                 return Resolve.Bundle(
                     listOf(VideoFormat(url, false, "torrent-${winner.height}", winner.height)),
-                    torrentSubs(url),
+                    torrentSubs(url, Settings.subLangCodes(ctx)),
                     query.imdb?.removePrefix("tt"),
                 )
             }
             AppLog.d("torrent probe failed ${winner.name.take(60)}")
             session.failedInputs += winner.input
-            TorrentEngine.stopAsync()
+            TorrentEngine.stopOwned(session.owner)
             queue.addAll(0, batch.filter { it.input != winner.input })
         }
         return null
     }
 
-    internal fun torrentSubs(url: String): List<Sub> {
-        val all = TorrentEngine.subs(url)
-            .map { (name, subUrl) -> Sub(subLabel(name), subUrl, "torrent") }
-            .distinctBy { it.url }
-        val english = all.filter { it.label == "English" }.distinctBy { it.label }
-        return (english.ifEmpty { all.distinctBy { it.label } }).take(6)
-    }
+    internal fun torrentSubs(url: String, preferredCodes: List<String> = emptyList()): List<Sub> = rankTorrentSubs(
+        TorrentEngine.subs(url).map { (name, subUrl) -> Sub(subLabel(name), subUrl, "torrent") },
+        preferredCodes,
+    )
+
+    internal fun rankTorrentSubs(subs: List<Sub>, preferredCodes: List<String>): List<Sub> =
+        Subtitles.rankCandidates(subs.distinctBy { it.url }, preferredCodes)
+            .distinctBy { it.label }
+            .take(6)
 
     internal fun subLabel(name: String): String {
         val code = Subtitles.langCodeFor(name)

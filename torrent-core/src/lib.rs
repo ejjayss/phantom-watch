@@ -299,6 +299,7 @@ async fn handle_conn(
     served: Arc<AtomicU64>,
     subs: SubFiles,
     token: String,
+    cancel: CancellationToken,
 ) {
     let mut buf: Vec<u8> = Vec::with_capacity(4096);
     let mut chunk = [0u8; 2048];
@@ -309,7 +310,11 @@ async fn handle_conn(
         if buf.len() > 65536 {
             return;
         }
-        match tokio::time::timeout(std::time::Duration::from_secs(30), sock.read(&mut chunk)).await {
+        let read = tokio::select! {
+            _ = cancel.cancelled() => return,
+            r = tokio::time::timeout(std::time::Duration::from_secs(30), sock.read(&mut chunk)) => r,
+        };
+        match read {
             Ok(Ok(0)) => return,
             Ok(Ok(n)) => buf.extend_from_slice(&chunk[..n]),
             _ => return,
@@ -396,15 +401,27 @@ async fn handle_conn(
         if method.eq_ignore_ascii_case("HEAD") || content_len == 0 {
             return;
         }
-        if let Ok(mut stream) = torrent.clone().stream(sub_fid).await {
+        let sub_stream = tokio::select! {
+            _ = cancel.cancelled() => None,
+            r = torrent.clone().stream(sub_fid) => r.ok(),
+        };
+        if let Some(mut stream) = sub_stream {
             let mut remaining = content_len;
             let mut cbuf = [0u8; 16384];
             while remaining > 0 {
                 let to_read = (remaining.min(cbuf.len() as u64)) as usize;
-                match stream.read(&mut cbuf[..to_read]).await {
+                let read = tokio::select! {
+                    _ = cancel.cancelled() => break,
+                    r = stream.read(&mut cbuf[..to_read]) => r,
+                };
+                match read {
                     Ok(0) => break,
                     Ok(n) => {
-                        if sock.write_all(&cbuf[..n]).await.is_err() {
+                        let written = tokio::select! {
+                            _ = cancel.cancelled() => false,
+                            r = sock.write_all(&cbuf[..n]) => r.is_ok(),
+                        };
+                        if !written {
                             break;
                         }
                         remaining -= n as u64;
@@ -459,7 +476,11 @@ async fn handle_conn(
         return;
     }
 
-    let mut stream = match torrent.clone().stream(file_id).await {
+    let stream_result = tokio::select! {
+        _ = cancel.cancelled() => return,
+        r = torrent.clone().stream(file_id) => r,
+    };
+    let mut stream = match stream_result {
         Ok(s) => s,
         Err(e) => {
             log_line(&format!("http stream() error: {e:#}"));
@@ -476,10 +497,18 @@ async fn handle_conn(
     let mut cbuf = [0u8; 65536];
     while remaining > 0 {
         let to_read = (remaining.min(cbuf.len() as u64)) as usize;
-        match stream.read(&mut cbuf[..to_read]).await {
+        let read = tokio::select! {
+            _ = cancel.cancelled() => break,
+            r = stream.read(&mut cbuf[..to_read]) => r,
+        };
+        match read {
             Ok(0) => break,
             Ok(n) => {
-                if sock.write_all(&cbuf[..n]).await.is_err() {
+                let written = tokio::select! {
+                    _ = cancel.cancelled() => false,
+                    r = sock.write_all(&cbuf[..n]) => r.is_ok(),
+                };
+                if !written {
                     break;
                 }
                 served.fetch_add(n as u64, Ordering::Relaxed);
@@ -1497,11 +1526,15 @@ async fn add_from_list_only(
     lo: ListOnlyResponse,
     opts: &StartOpts,
     cancel: &CancellationToken,
+    output_folder: Option<&Path>,
 ) -> Result<Arc<ManagedTorrent>> {
     let mut add_opts = AddTorrentOptions {
         overwrite: opts.overwrite,
         ..Default::default()
     };
+    if let Some(dir) = output_folder {
+        add_opts.output_folder = Some(dir.to_string_lossy().to_string());
+    }
     if let Some(peer) = &opts.initial_peer {
         let addr: SocketAddr = peer.parse().context("parse initial peer")?;
         add_opts.initial_peers = Some(vec![addr]);
@@ -1533,6 +1566,7 @@ struct RaceEntry {
     file_id: usize,
     offset: u64,
     target: u64,
+    output_folder: PathBuf,
 }
 
 const DATA_RACE_BYTES: u64 = 1024 * 1024;
@@ -1566,6 +1600,7 @@ async fn cleanup_entries(session: &Arc<Session>, entries: &mut Vec<RaceEntry>) {
         let _ = session
             .delete(TorrentIdOrHash::Id(e.handle.id()), true)
             .await;
+        let _ = std::fs::remove_dir_all(&e.output_folder);
     }
 }
 
@@ -1574,6 +1609,7 @@ async fn race_data(
     cands: Vec<(String, ListOnlyResponse)>,
     opts: &StartOpts,
     cancel: &CancellationToken,
+    cache_dir: &Path,
 ) -> Result<(Arc<ManagedTorrent>, String)> {
     log_line(&format!("racing data for {} magnets", cands.len()));
     let init_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
@@ -1600,10 +1636,12 @@ async fn race_data(
                 continue;
             }
         };
-        let handle = match add_from_list_only(session, &input, lo, opts, cancel).await {
+        let folder = cache_dir.join(format!("race-{}", lo.info_hash.as_string()));
+        let handle = match add_from_list_only(session, &input, lo, opts, cancel, Some(&folder)).await {
             Ok(h) => h,
             Err(e) => {
                 log_line(&format!("race data add failed: {e:#}"));
+                let _ = std::fs::remove_dir_all(&folder);
                 continue;
             }
         };
@@ -1629,15 +1667,18 @@ async fn race_data(
                     file_id,
                     offset,
                     target,
+                    output_folder: folder.clone(),
                 });
             }
             Ok(Err(e)) => {
                 log_line(&format!("race data init failed: {e:#}"));
                 let _ = session.delete(TorrentIdOrHash::Id(handle.id()), true).await;
+                let _ = std::fs::remove_dir_all(&folder);
             }
             Err(_) => {
                 log_line("race data init timeout");
                 let _ = session.delete(TorrentIdOrHash::Id(handle.id()), true).await;
+                let _ = std::fs::remove_dir_all(&folder);
             }
         }
     }
@@ -1727,11 +1768,11 @@ async fn start_with_session(
         let cands = race_metadata(session, &inputs, opts, race_deadline, &cancel).await?;
         if cands.len() == 1 {
             let (input, lo) = cands.into_iter().next().unwrap();
-            let h = add_from_list_only(session, &input, lo, opts, &cancel).await?;
+            let h = add_from_list_only(session, &input, lo, opts, &cancel, None).await?;
             log_line(&format!("metadata race winner {input}"));
             (h, input)
         } else {
-            race_data(session, cands, opts, &cancel).await?
+            race_data(session, cands, opts, &cancel, cache_dir).await?
         }
     } else {
         let add = if input.starts_with("magnet:") || input.starts_with("http") {
@@ -1773,7 +1814,7 @@ async fn start_with_session(
         anyhow::bail!("cancelled");
     }
 
-    let (file_id, file_len, file_name, nfiles, keep_names, subs_info) = handle.with_metadata(|m| -> Result<(_, _, _, _, _, _)> {
+    let (file_id, file_len, file_name, nfiles, mut keep_names, subs_info) = handle.with_metadata(|m| -> Result<(_, _, _, _, _, _)> {
         let infos = &m.file_infos;
         let names: Vec<String> = infos
             .iter()
@@ -1817,8 +1858,17 @@ async fn start_with_session(
     log_line(&format!(
         "metadata ready: {nfiles} files, picked id={file_id} name={file_name} len={file_len}"
     ));
-    let top = file_name.split('/').next().unwrap_or(&file_name);
-    remember_state_entry(state_dir, &handle.info_hash().as_string(), top);
+    let out_folder = handle.output_folder().to_path_buf();
+    let race_top = if out_folder != cache_dir {
+        out_folder.file_name().map(|n| n.to_string_lossy().to_string())
+    } else {
+        None
+    };
+    if let Some(rt) = &race_top {
+        keep_names.insert(rt.clone());
+    }
+    let top = race_top.unwrap_or_else(|| file_name.split('/').next().unwrap_or(&file_name).to_string());
+    remember_state_entry(state_dir, &handle.info_hash().as_string(), &top);
     let removed = evict_old_cache(cache_dir, &keep_names, file_len);
     prune_state_files(
         state_dir,
@@ -1854,6 +1904,7 @@ async fn start_with_session(
     let subs_arc: SubFiles = Arc::new(subs_info.clone());
     let subs_c = subs_arc.clone();
     let token_c = token.clone();
+    let cancel_http = cancel.clone();
     let http_task = tokio::spawn(async move {
         loop {
             match listener.accept().await {
@@ -1863,8 +1914,9 @@ async fn start_with_session(
                     let fnm = fname_c.clone();
                     let sb = subs_c.clone();
                     let tok = token_c.clone();
+                    let can = cancel_http.clone();
                     tokio::spawn(async move {
-                        handle_conn(sock, t, file_id, file_len, fnm, s, sb, tok).await;
+                        handle_conn(sock, t, file_id, file_len, fnm, s, sb, tok, can).await;
                     });
                 }
                 Err(e) => {
@@ -2043,6 +2095,7 @@ async fn seed_with_session(
     let fname_c = file_name.clone();
     let token = generate_token();
     let token_c = token.clone();
+    let cancel_http = cancel.clone();
     let http_task = tokio::spawn(async move {
         loop {
             match listener.accept().await {
@@ -2051,8 +2104,9 @@ async fn seed_with_session(
                     let s = served2.clone();
                     let fnm = fname_c.clone();
                     let tok = token_c.clone();
+                    let can = cancel_http.clone();
                     tokio::spawn(async move {
-                        handle_conn(sock, t, 0, file_len, fnm, s, Arc::new(Vec::new()), tok).await;
+                        handle_conn(sock, t, 0, file_len, fnm, s, Arc::new(Vec::new()), tok, can).await;
                     });
                 }
                 Err(_) => break,
