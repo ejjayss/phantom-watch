@@ -1,0 +1,3 @@
+{
+  "ignorePatterns": "torrent-core/Cargo.lock\ntorrent-core/vendor/rustls-platform-verifier/**\ntorrent-core/vendor/librqbit/resources/**\napp/src/main/jniLibs/**"
+}
