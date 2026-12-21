@@ -98,6 +98,7 @@ import androidx.compose.ui.zIndex
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Dub
+import dev.phantomwatch.provider.TorrentStage
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
 import dev.phantomwatch.ui.Slate200
@@ -178,6 +179,10 @@ fun PlayerStage(
     controlsAlpha: Float = 1f,
     muted: Boolean = false,
     showSpinner: Boolean = true,
+    torrentStage: TorrentStage? = null,
+    torrentStarted: Boolean = false,
+    torrentRetrying: Boolean = false,
+    resolvingProviders: Boolean = false,
     onScrub: (Float?) -> Unit = {},
     preview: (@Composable (Modifier) -> Unit)? = null,
     onBack: () -> Unit,
@@ -268,7 +273,7 @@ fun PlayerStage(
         onScrub(null)
         if (f != null) {
             seekHold = f
-            onSeek(f)
+            seekBarTo(f)
         }
     }
     // second finger makes pinch, first finger drag would seek under it or change brightness
@@ -508,6 +513,15 @@ fun PlayerStage(
                 )
             }
         }
+        var longStall by remember { mutableStateOf(false) }
+        LaunchedEffect(stalled) {
+            if (stalled) {
+                delay(3000)
+                longStall = true
+            } else {
+                longStall = false
+            }
+        }
         val chrome = controlsVisible && !locked && swipeHud == null && seekSwipe == null
         val controlAlpha = 0.4f + 0.6f * controlsAlpha.coerceIn(0f, 1f)
         val controlTint = Color.White.copy(alpha = controlAlpha)
@@ -741,8 +755,8 @@ fun PlayerStage(
                 slim = !controlsVisible,
                 locked = locked,
                 thumb = false,
-                onSeek = onSeek,
-                onInteract = onInteract,
+                onSeek = ::seekBarTo,
+                onInteract = { if (controlsVisible) onInteract() },
                 onScrub = onScrub,
                 preview = preview,
                 modifier = Modifier.align(Alignment.BottomStart)
@@ -833,7 +847,16 @@ fun PlayerStage(
                 Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) },
                 contentAlignment = Alignment.Center,
             ) {
-                CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
+                if (torrentStarted) {
+                    if (longStall) {
+                        CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
+                    }
+                } else {
+                    PlayerLoader(
+                        torrentStageMessage(torrentStage, torrentRetrying, resolvingProviders)
+                            ?: stringResource(R.string.player_buffering_stream),
+                    )
+                }
             }
         }
         if (settings && !hostedSettings) {

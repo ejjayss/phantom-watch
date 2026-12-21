@@ -280,13 +280,11 @@ internal fun PlayerSeekBar(
                                 dragging = false
                                 onScrub(null)
                                 scrub?.let { onSeek(it) }
-                                onInteract()
                             },
                             onDragCancel = {
                                 dragging = false
                                 onScrub(null)
                                 scrub?.let { onSeek(it) }
-                                onInteract()
                             },
                             onHorizontalDrag = { change, _ -> onScrub(seekAt(change.position.x, false)) },
                         )

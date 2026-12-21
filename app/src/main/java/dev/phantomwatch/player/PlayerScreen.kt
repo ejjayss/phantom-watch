@@ -215,12 +215,15 @@ internal fun PlayerScreen(title: String,
             overview = overview,
             fullscreen = startFullscreen,
             controlsAlpha = controlsOn,
+            torrentStage = controller.torrentStage,
+            torrentStarted = false,
+            torrentRetrying = controller.torrentRetrying,
+            resolvingProviders = controller.resolvingProviders,
             onBack = onBack,
             onRetry = { controller.retry() },
             onEpisode = onEpisode,
             onOpenTitle = onOpenTitle,
         )
-        TorrentStageChip(controller.torrentStage, controller.torrentFrac, controller.torrentSpeedBps)
         return
     }
     if (controller.gaveUp) {
@@ -404,6 +407,7 @@ internal fun PlayerScreen(title: String,
     }
     LaunchedEffect(controller.resolved?.url) {
         controller.locked = false
+        controller.playbackStarted = false
         if (!controller.fullscreen) controller.poke()
         controller.poll()
     }
@@ -585,6 +589,10 @@ internal fun PlayerScreen(title: String,
             subsOn = !controller.subs.subsOff,
             canSubs = canSubs,
             controlsAlpha = controlsOn,
+            torrentStage = controller.torrentStage,
+            torrentStarted = controller.playbackStarted,
+            torrentRetrying = controller.torrentRetrying,
+            resolvingProviders = controller.resolvingProviders,
             muted = controller.muted,
             onScrub = ::scrubTo,
             preview = { mod -> previewSlot(mod.aspectRatio(videoAspect.coerceIn(1.1f, 2.4f))) },
@@ -906,9 +914,6 @@ internal fun PlayerScreen(title: String,
                     }
                 }
             }
-        }
-        if (!Pip.inPip && controller.torrentBuffering) {
-            TorrentStageChip(controller.torrentStage, controller.torrentFrac, controller.torrentSpeedBps)
         }
         if (!Pip.inPip) PlayerFailedOverlay(controller.showFailed, controller.offline, { controller.netResume("tap") }, onBack)
     }

@@ -104,53 +104,49 @@ internal class PlayerViewModel(
 
     var embedGroup: TrackGroup? by mutableStateOf(null)
         internal set
-
     var forcedNames by mutableStateOf<List<String>?>(null)
         internal set
-
     var langDone by mutableStateOf(false)
         internal set
     var netErr by mutableStateOf(false)
         internal set
-
     var offline by mutableStateOf(false)
         internal set
     var subCues by mutableStateOf("")
         private set
-
     var nowLabel by mutableStateOf<String?>(null)
         internal set
     var positionMs by mutableStateOf(0L)
         private set
-
     var durationMs by mutableStateOf(0L)
         private set
     var bufferedMs by mutableStateOf(0L)
         private set
-
     var torrentStage by mutableStateOf<TorrentStage?>(null)
         private set
-
-    var torrentFrac by mutableStateOf<Float?>(null)
+    var playbackStarted by mutableStateOf(false)
+        internal set
+    var torrentRetrying by mutableStateOf(false)
         private set
-
-    var torrentSpeedBps by mutableStateOf(0L)
+    var resolvingProviders by mutableStateOf(false)
         private set
+    private var sawTorrentStage = false
 
-    var torrentPeers by mutableStateOf(0)
-        private set
-
-    val torrentBuffering: Boolean
-        get() = torrentStage == TorrentStage.DOWNLOADING && stalled && (torrentFrac ?: 0f) < 1f
+    private fun recordTorrentStage(stage: TorrentStage?) {
+        if (!playbackStarted && stage != null) {
+            if (stage == TorrentStage.SEARCHING || stage == TorrentStage.METADATA) {
+                if (sawTorrentStage) torrentRetrying = true
+            } else sawTorrentStage = true
+        }
+        torrentStage = stage
+    }
 
     var videoW by mutableStateOf(0)
         private set
-
     var videoH by mutableStateOf(0)
         private set
     var playing by mutableStateOf(false)
         private set
-
     var stalled by mutableStateOf(true)
         private set
     private var lastSaveAt = 0L
@@ -234,7 +230,7 @@ internal class PlayerViewModel(
     private fun stopTorrentUnless(url: String) {
         if (url.startsWith("http://127.0.0.1:")) return
         TorrentEngine.stopAsync()
-        torrentStage = null
+        recordTorrentStage(null)
     }
 
     private fun giveUp() {
@@ -289,8 +285,11 @@ internal class PlayerViewModel(
 
     fun retry() {
         resolveErr = null
-        torrentStage = null
-        torrentFrac = null
+        recordTorrentStage(null)
+        torrentRetrying = false
+        resolvingProviders = false
+        sawTorrentStage = false
+        playbackStarted = false
         if (gaveUp) {
             gaveUp = false
             forceResolve = true
@@ -303,12 +302,21 @@ internal class PlayerViewModel(
 
     private suspend fun resolveBundle(seekMs: Long): Resolve.Bundle = withContext(Dispatchers.IO) { // stream source picks the order
         val torrent: suspend () -> Resolve.Bundle? = {
-            val session = torrentSession({ torrentStage = it }, failedTorrentInputs, media, season, episode, resume, seekMs)
+            val session = torrentSession({ recordTorrentStage(it) }, failedTorrentInputs, media, season, episode, resume, seekMs)
             TorrentFallback.bundle(context, media, season, episode, session)?.also { lastTorrentInput = session.winningInput }
         }
-        val providers: suspend () -> Resolve.Bundle = { runCatching { Resolve.streams(media, season, episode, fresh = retryN > 0) }.onFailure {
-            if (it is CancellationException) throw it else AppLog.d("providers resolve failed ${it.message}")
-        }.getOrDefault(Resolve.Bundle(emptyList(), emptyList(), null)) }
+        val providers: suspend () -> Resolve.Bundle = {
+            resolvingProviders = true
+            torrentRetrying = false
+            sawTorrentStage = false
+            try {
+                runCatching { Resolve.streams(media, season, episode, fresh = retryN > 0) }.onFailure {
+                    if (it is CancellationException) throw it else AppLog.d("providers resolve failed ${it.message}")
+                }.getOrDefault(Resolve.Bundle(emptyList(), emptyList(), null))
+            } finally {
+                resolvingProviders = false
+            }
+        }
         when (TorrentEngine.sourceMode(context)) {
             StreamSourceMode.PROVIDERS_ONLY -> providers()
             StreamSourceMode.TORRENT_ONLY -> torrent() ?: Resolve.Bundle(emptyList(), emptyList(), null)
@@ -330,16 +338,18 @@ internal class PlayerViewModel(
             AppLog.d("direct ${liveFormats.size} formats subs=${bundle.subs.size}")
             if (liveFormats.isEmpty()) {
                 TorrentEngine.stopAsync()
-                torrentStage = null
+                recordTorrentStage(null)
                 resolveErr = context.getString(if (JsProviders.engineDown) R.string.player_engine_down else R.string.player_no_streams)
                 return
             }
-            torrentStage = if (liveFormats.first().url.startsWith("http://127.0.0.1:")) {
-                TorrentStage.DOWNLOADING
-            } else {
-                TorrentEngine.stopAsync()
-                null
-            }
+            recordTorrentStage(
+                if (liveFormats.first().url.startsWith("http://127.0.0.1:")) {
+                    TorrentStage.DOWNLOADING
+                } else {
+                    TorrentEngine.stopAsync()
+                    null
+                },
+            )
             val best = liveFormats.first()
             val streamSubs = Providers.subsFor(best, bundle.subs).cached(context, best.url, best.headers, best.referer)
             AppLog.d(
@@ -363,7 +373,7 @@ internal class PlayerViewModel(
         } catch (e: Exception) {
             if (resolveGuard.dropIfStale(token, "stale resolve error dropped")) return
             TorrentEngine.stopAsync()
-            torrentStage = null
+            recordTorrentStage(null)
             resolveErr = e.message ?: context.getString(R.string.player_resolve_failed)
         }
     }
@@ -439,7 +449,6 @@ internal class PlayerViewModel(
             positionMs = exo.currentPosition
             durationMs = exo.duration.coerceAtLeast(0)
             bufferedMs = exo.bufferedPosition
-            if (tick++ % 4 == 0) torrentStats()
             videoW = exo.videoSize.width
             videoH = exo.videoSize.height
             playing = exo.isPlaying
@@ -450,20 +459,6 @@ internal class PlayerViewModel(
                 saveProgress(positionMs, durationMs)
             }
             delay(250)
-        }
-    }
-
-    // status takes engine lock in jni, stays off ui thread
-    private suspend fun torrentStats() {
-        if (resolved?.url?.startsWith("http://127.0.0.1:") == true) {
-            val st = withContext(Dispatchers.IO) { TorrentEngine.status() }
-            torrentFrac = st?.frac
-            torrentSpeedBps = st?.downloadBps ?: 0
-            torrentPeers = st?.peers ?: 0
-        } else {
-            torrentFrac = null
-            torrentSpeedBps = 0
-            torrentPeers = 0
         }
     }
 
@@ -559,6 +554,9 @@ internal class PlayerViewModel(
                 swaps = 0 }
             val now = SystemClock.elapsedRealtime()
             if (state == Player.STATE_READY) {
+                if (!playbackStarted) { playbackStarted = true
+                    torrentRetrying = false
+                    sawTorrentStage = false }
                 if (stats.startup == 0L && stats.attachAt > 0) stats.startup = now - stats.attachAt
                 if (stats.bufAt > 0) {
                     if (now - stats.lastSeekAt > 5000) {
@@ -718,8 +716,8 @@ internal class PlayerViewModel(
         val exo = exoOrNull ?: return
         val d = exo.duration
         if (d > 0) exo.seekTo((f * d).toLong())
-        // bar seek only restarts timer, waking player over picked frame ruins swipe seek
-        if (controls) poke()
+        hideJob?.cancel()
+        controls = false
     }
 
     fun skipIntro() {

@@ -95,30 +95,33 @@ fun PlayerVideo(
     var hadFrame by remember { mutableStateOf(false) }
     DisposableEffect(exo) {
         val live = Handler(Looper.getMainLooper())
+        var frameGen = 0
+
+        fun capture(sv: SurfaceView, gen: Int) {
+            if (!hadFrame || sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) return
+            val w = 720
+            val h = (w.toFloat() * sv.height / sv.width).toInt().coerceIn(1, 1280)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(sv, bmp, { r ->
+                if (r == PixelCopy.SUCCESS && hadFrame && gen == frameGen) frozen = bmp
+            }, live)
+        }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> {
                         hadFrame = true
                         frozen = null
+                        frameGen++
                     }
-                    Player.STATE_BUFFERING -> {
-                        val sv = videoSurface ?: return
-                        if (!hadFrame || sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) return
-                        val w = 720
-                        val h = (w.toFloat() * sv.height / sv.width).toInt().coerceIn(1, 1280)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        PixelCopy.request(sv, bmp, { r ->
-                            if (r == PixelCopy.SUCCESS && hadFrame && exo.playbackState == Player.STATE_BUFFERING) frozen = bmp
-                        }, live)
-                    }
+                    Player.STATE_BUFFERING -> videoSurface?.let { capture(it, frameGen) }
                 }
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && hadFrame) {
                     frozen = null
-                    hadFrame = false
+                    videoSurface?.let { capture(it, frameGen) }
                 }
             }
         }
