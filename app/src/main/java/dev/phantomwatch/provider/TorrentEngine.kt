@@ -281,7 +281,6 @@ object TorrentEngine {
         var signal = false
         synchronized(cancelLock) {
             if (currentSession != id) return
-            currentSession = 0L
             stopSeq.incrementAndGet()
             if (loaded) {
                 runCatching { nativeCancel() }

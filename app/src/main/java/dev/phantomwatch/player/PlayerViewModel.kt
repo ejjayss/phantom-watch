@@ -640,7 +640,7 @@ internal class PlayerViewModel(
         resumeJob?.cancel()
         resumeJob = scope.launch {
             suspend fun torrentNext(): Boolean { // decode errors are file specific, resolve again for next candidate
-                lastTorrentInput?.let { failedTorrentInputs += it }
+                if (current.url.startsWith("http://127.0.0.1:")) lastTorrentInput?.let { failedTorrentInputs += it }
                 TorrentEngine.stopOwned(engineOwner)
                 val prior = resolved
                 resolved = null

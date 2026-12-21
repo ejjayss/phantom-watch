@@ -1615,6 +1615,10 @@ async fn race_data(
     let init_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
     let mut entries: Vec<RaceEntry> = Vec::new();
     for (input, lo) in cands {
+        if cancel.is_cancelled() {
+            cleanup_entries(session, &mut entries).await;
+            anyhow::bail!("cancelled");
+        }
         let names: Vec<String> = lo
             .info
             .iter_file_details()
@@ -1642,11 +1646,20 @@ async fn race_data(
             Err(e) => {
                 log_line(&format!("race data add failed: {e:#}"));
                 let _ = std::fs::remove_dir_all(&folder);
+                if cancel.is_cancelled() {
+                    cleanup_entries(session, &mut entries).await;
+                    anyhow::bail!("cancelled");
+                }
                 continue;
             }
         };
         let init = tokio::select! {
-            _ = cancel.cancelled() => anyhow::bail!("cancelled"),
+            _ = cancel.cancelled() => {
+                let _ = session.delete(TorrentIdOrHash::Id(handle.id()), true).await;
+                let _ = std::fs::remove_dir_all(&folder);
+                cleanup_entries(session, &mut entries).await;
+                anyhow::bail!("cancelled")
+            }
             r = tokio::time::timeout_at(init_deadline, handle.wait_until_initialized()) => r,
         };
         match init {
