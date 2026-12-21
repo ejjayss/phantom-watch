@@ -636,14 +636,15 @@ internal class PlayerViewModel(
 
     private suspend fun nextTorrent(errPos: Long): Boolean { // decode errors are file specific, resolve again for next candidate
         if (torrentPlayback) lastTorrentInput?.let { failedTorrentInputs += it }
-        TorrentEngine.stopOwned(engineOwner)
         val prior = resolved
+        val wasTorrent = torrentPlayback
         resolved = null
         forceResolve = true
         try {
             resolve(errPos)
         } finally {
             if (resolved == null) resolved = prior
+            if (resolved === prior) torrentPlayback = wasTorrent
         }
         if (resolved === prior) return false
         AppLog.d("player relink torrent candidate at ${errPos / 1000}s")
@@ -657,11 +658,10 @@ internal class PlayerViewModel(
             val mode = TorrentEngine.sourceMode(context)
             val onlyTorrent = mode == StreamSourceMode.TORRENT_ONLY || (torrentFirst && mode == StreamSourceMode.AUTOMATIC)
             if ((onlyTorrent || mode == StreamSourceMode.TORRENT_FIRST) && nextTorrent(errPos)) return@launch
-            if (onlyTorrent) return@launch
-            val fresh = providerNext()
+            val fresh = if (onlyTorrent) null else providerNext()
             if (fresh == null) {
-                if (mode == StreamSourceMode.AUTOMATIC && nextTorrent(errPos)) return@launch
-                AppLog.d("player relink none")
+                if (mode == StreamSourceMode.AUTOMATIC && !onlyTorrent && nextTorrent(errPos)) return@launch
+                giveUp()
                 return@launch
             }
             live = fresh.copy(subs = fresh.subs.cached(context, fresh.url, fresh.headers, fresh.referer), dubs = current.dubs)
@@ -779,7 +779,7 @@ internal class PlayerViewModel(
         }
     }
 
-    private fun singleTap() = if (controls) controls = false else poke()
+    private fun singleTap() { if (controls) controls = false else poke() }
 
     fun handleZone(side: ZoneTap) {
         touched = true
