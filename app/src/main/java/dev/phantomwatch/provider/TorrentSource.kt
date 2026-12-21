@@ -28,7 +28,7 @@ class TorrentSession(
     var winningInput: String? = null
 }
 
-object TorrentFallback {
+object TorrentSource {
     suspend fun bundle(
         ctx: Context,
         media: Title,
@@ -49,7 +49,7 @@ object TorrentFallback {
                 success = true
                 return Resolve.Bundle(listOf(VideoFormat(url, false, "torrent", 0)), torrentSubs(url), null)
             }
-            if (!TorrentEngine.torrentFallbackEnabled(ctx)) return null
+            if (!TorrentEngine.torrentEnabled(ctx)) return null
             session.onStage(TorrentStage.SEARCHING)
             val anime = runCatching { DetailCache.detail(media.kind, media.id)?.language }.getOrNull() == "ja"
             val imdb = runCatching { Tmdb.imdbOf(media.id, media.kind, RemoteConfig.tmdbKey()) }.getOrNull()

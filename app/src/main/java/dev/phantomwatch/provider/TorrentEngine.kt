@@ -139,7 +139,7 @@ object TorrentEngine {
     }
 
     // providers resolve first, the torrent fallback may run when they come up empty
-    fun torrentFallbackEnabled(ctx: Context): Boolean {
+    fun torrentEnabled(ctx: Context): Boolean {
         if (BuildConfig.DEBUG) {
             val intent = (ctx as? Activity)?.intent
             intent?.getStringExtra("torrent_fallback")?.let { v ->

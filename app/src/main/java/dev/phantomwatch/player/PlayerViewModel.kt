@@ -44,8 +44,8 @@ import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
 import dev.phantomwatch.provider.StreamSourceMode
 import dev.phantomwatch.provider.TorrentEngine
-import dev.phantomwatch.provider.TorrentFallback
 import dev.phantomwatch.provider.TorrentSession
+import dev.phantomwatch.provider.TorrentSource
 import dev.phantomwatch.provider.TorrentStage
 import dev.phantomwatch.subs.Subtitles
 import kotlinx.coroutines.CancellationException
@@ -303,7 +303,7 @@ internal class PlayerViewModel(
     private suspend fun resolveBundle(seekMs: Long): Resolve.Bundle = withContext(Dispatchers.IO) { // stream source picks the order
         val torrent: suspend () -> Resolve.Bundle? = {
             val session = torrentSession({ recordTorrentStage(it) }, failedTorrentInputs, media, season, episode, resume, seekMs)
-            TorrentFallback.bundle(context, media, season, episode, session)?.also { lastTorrentInput = session.winningInput }
+            TorrentSource.bundle(context, media, season, episode, session)?.also { lastTorrentInput = session.winningInput }
         }
         val providers: suspend () -> Resolve.Bundle = {
             resolvingProviders = true
