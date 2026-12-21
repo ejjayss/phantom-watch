@@ -138,16 +138,16 @@ object TorrentEngine {
         return Settings.prefs(ctx).getString("torrent_test_magnet", null)?.takeIf { it.isNotBlank() }
     }
 
-    // providers resolve first, the torrent fallback may run when they come up empty
+    // debug override lets tests force the torrent source off regardless of mode
     fun torrentEnabled(ctx: Context): Boolean {
         if (BuildConfig.DEBUG) {
             val intent = (ctx as? Activity)?.intent
-            intent?.getStringExtra("torrent_fallback")?.let { v ->
-                intent.removeExtra("torrent_fallback")
+            intent?.getStringExtra("torrent_enabled")?.let { v ->
+                intent.removeExtra("torrent_enabled")
                 return v != "0" && !v.equals("false", true)
             }
         }
-        return Settings.prefs(ctx).getBoolean("torrent_fallback", true)
+        return Settings.prefs(ctx).getBoolean("torrent_enabled", true)
     }
 
     fun testPeer(ctx: Context): String {
