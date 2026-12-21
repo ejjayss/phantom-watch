@@ -1,16 +1,10 @@
 package dev.phantomwatch.ui.settings
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -108,77 +102,62 @@ internal fun SettingsRoot(
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = SettingsContentMax).fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AnimatedContent(
-                    targetState = searchOpen,
-                    transitionSpec = {
-                        (fadeIn(tween(200)) + expandHorizontally(tween(240), Alignment.End)) togetherWith
-                            (fadeOut(tween(120)) + shrinkHorizontally(tween(180), Alignment.End)) using
-                            SizeTransform(clip = false)
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = "settings-search",
-                ) { open ->
-                    if (open) {
-                        SettingsSearchField(query) { query = it }
-                    } else {
-                        Text(
-                            stringResource(Res.string.you_title_settings),
-                            color = SettingsText,
-                            fontSize = 28.sp,
-                            fontFamily = Lilita,
-                            fontWeight = FontWeight.Normal,
-                        )
+                Box(Modifier.weight(1f).height(34.dp), contentAlignment = Alignment.CenterStart) {
+                    Crossfade(targetState = searchOpen, animationSpec = tween(180), label = "settings-search") { open ->
+                        if (open) {
+                            SettingsSearchField(query) { query = it }
+                        } else {
+                            Text(
+                                stringResource(Res.string.you_title_settings),
+                                color = SettingsText,
+                                fontSize = 28.sp,
+                                fontFamily = Lilita,
+                                fontWeight = FontWeight.Normal,
+                            )
+                        }
                     }
                 }
-                AnimatedVisibility(
-                    visible = !searchOpen,
-                    enter = fadeIn(tween(200)) + expandHorizontally(tween(240), Alignment.End),
-                    exit = fadeOut(tween(120)) + shrinkHorizontally(tween(180), Alignment.End),
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (searchOpen) closeSearch() else searchOpen = true
+                    },
+                    contentAlignment = Alignment.Center,
                 ) {
+                    Icon(
+                        painter = painterResource(if (searchOpen) Res.drawable.ic_close else Res.drawable.ic_search),
+                        contentDescription = stringResource(
+                            if (searchOpen) Res.string.common_close else Res.string.you_search_settings,
+                        ),
+                        tint = Slate200,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
+                if (!searchOpen) {
                     data.onOpenNotifications?.let { openNotifications ->
+                        Spacer(Modifier.width(4.dp))
                         Box(
-                            Modifier.size(38.dp).clip(CircleShape).clickable { openNotifications() },
+                            Modifier.size(34.dp).clip(CircleShape).clickable { openNotifications() },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_cat_notifications),
                                 contentDescription = stringResource(Res.string.you_section_notifications),
-                                tint = SettingsText,
+                                tint = Slate200,
                                 modifier = Modifier.size(24.dp),
                             )
                             if (data.unreadNotifications > 0) {
                                 Box(
-                                    Modifier.align(Alignment.TopEnd).padding(top = 7.dp, end = 8.dp)
+                                    Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 5.dp)
                                         .size(8.dp).background(Badge, CircleShape),
                                 )
                             }
                         }
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    Modifier.size(34.dp).clip(CircleShape).clickable {
-                        if (searchOpen) closeSearch() else searchOpen = true
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (searchOpen) {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_close),
-                            contentDescription = stringResource(Res.string.common_close),
-                            tint = Slate200,
-                            modifier = Modifier.size(21.dp),
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(Res.drawable.ic_search),
-                            contentDescription = stringResource(Res.string.you_search_settings),
-                            tint = Slate200,
-                            modifier = Modifier.size(21.dp),
-                        )
                     }
                 }
             }
@@ -310,7 +289,7 @@ private fun SettingsSearchField(query: String, onQuery: (String) -> Unit) {
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
     val textStyle = MaterialTheme.typography.bodyLarge.copy(color = SettingsText)
     Row(
-        Modifier.fillMaxWidth().height(42.dp).clip(CircleShape).background(SurfaceColor)
+        Modifier.fillMaxWidth().height(34.dp).clip(CircleShape).background(SurfaceColor)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
