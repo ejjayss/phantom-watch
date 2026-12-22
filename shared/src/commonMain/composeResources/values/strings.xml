@@ -122,7 +122,6 @@
 <string name="you_section_sources">Sources</string>
 <string name="you_section_sources_blurb">Source, language, quality</string>
 <string name="you_sources_footer">Preferences only change what is tried first. If it is not available, the next best is used.</string>
-<string name="you_source_mode_note">“Only” uses just that source. “First” falls back to the other.</string>
 <string name="you_player_seek">Double-tap seek</string>
 <string name="you_player_seek_note">Jump length per double tap</string>
 <string name="you_player_seek_5">5s</string>
@@ -173,6 +172,19 @@
 <string name="you_source_torrent_providers">Torrents first</string>
 <string name="you_source_providers_only">Providers only</string>
 <string name="you_source_torrent_only">Torrents only</string>
+<string name="you_about_sources">About sources</string>
+<string name="you_source_what_title">What are they?</string>
+<string name="you_source_what_providers">&quot;Providers&quot; are external streaming sites Phantom Watch manually checks for playable links.</string>
+<string name="you_source_what_torrents">&quot;Torrents&quot; are copies of file shared piece by piece from other viewers' devices globally, called (peer-to-peer)</string>
+<string name="you_source_when_title">When each is better?</string>
+<string name="you_source_when_providers">Providers starts to play almost immediately, but they often breaks so the app needs constant updates for them to work again.</string>
+<string name="you_source_when_torrents">Torrents takes a moment to connect to sharers. Popular titles can last for years across many devices, while unshared files won't play and slow sharers can cause buffering.</string>
+<string name="you_source_why_title">Why both?</string>
+<string name="you_source_why_text">They break in different ways, so each backs up the other. Providers give you a fast start, while torrents keep working when providers go down.</string>
+<string name="you_source_pick_title">Which should I pick?</string>
+<string name="you_source_pick_first">Providers first (recommended) — Fastest start. Automatically switches to torrents if providers have nothing working.</string>
+<string name="you_source_pick_torrent_first">Torrents first — Best if providers keep failing for you and you don't mind a slightly slower start.</string>
+<string name="you_source_pick_only">Only — No backup. If that source doesn't have a title, it won't play.</string>
 <string name="you_sources_language">Preferred language</string>
 <string name="you_sources_language_note">Subtitles and audio</string>
 <string name="you_sources_language_subtitle">Subtitle</string>
