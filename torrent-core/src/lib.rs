@@ -1345,7 +1345,7 @@ async fn start_inner(
                     enable_tcp: true,
                     proxy_url: None,
                     peer_opts: Some(PeerConnectionOptions {
-                        connect_timeout: Some(Duration::from_secs(5)),
+                        connect_timeout: Some(Duration::from_secs(15)),
                         ..Default::default()
                     }),
                 }),
@@ -1364,6 +1364,7 @@ async fn start_inner(
                         } else {
                             ListenerMode::TcpAndUtp
                         },
+                        enable_upnp_port_forwarding: true,
                         ..Default::default()
                     })
                 },
