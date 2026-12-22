@@ -103,6 +103,13 @@ object RemoteConfig {
 
     fun oracleCatalog(): String? = svc("oracle", "catalog")
 
+    fun oracleIds(): Set<String>? {
+        val arr = root.optJSONObject("services")?.optJSONObject("oracle")?.optJSONArray("ids") ?: return null
+        return buildSet {
+            for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let(::add)
+        }
+    }
+
     fun script(): String? = script
 
     fun trailer(): JSONObject? = root.optJSONObject("trailer")

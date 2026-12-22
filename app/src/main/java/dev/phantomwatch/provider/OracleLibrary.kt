@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit
 
 internal object OracleLibrary {
     const val DEFAULT_CATALOG = "https://158-178-228-161.sslip.io/media/oracle.json"
+    private val DEFAULT_IDS = setOf("1003596")
     private const val TTL_OK = 5 * 60_000L
     private const val TTL_MISS = 30_000L
     private val lock = Any()
@@ -23,6 +24,7 @@ internal object OracleLibrary {
     private var cache: JSONObject? = null
 
     suspend fun bundle(media: Title, season: String, episode: String): Resolve.Bundle? = withContext(Dispatchers.IO) {
+        if (media.id !in (RemoteConfig.oracleIds() ?: DEFAULT_IDS)) return@withContext null
         val catalog = load() ?: return@withContext null
         val entry = find(catalog, media, season, episode) ?: return@withContext null
         val formatsJson = entry.optJSONArray("formats") ?: return@withContext null
