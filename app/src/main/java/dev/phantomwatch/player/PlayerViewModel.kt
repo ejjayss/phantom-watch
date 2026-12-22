@@ -40,6 +40,7 @@ import dev.phantomwatch.lan.LanShare
 import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.provider.GenerationGuard
 import dev.phantomwatch.provider.JsProviders
+import dev.phantomwatch.provider.OracleLibrary
 import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
 import dev.phantomwatch.provider.StreamSourceMode
@@ -79,7 +80,6 @@ internal class PlayerViewModel(
     // all resolved qualities, kept for phantom download handoff, picker can offer every format not just playing one
     var resolvedFormats by mutableStateOf<List<dev.phantomwatch.provider.VideoFormat>>(emptyList())
         private set
-
     var resolveErr by mutableStateOf<String?>(null)
         private set
     var gaveUp by mutableStateOf(false)
@@ -315,7 +315,7 @@ internal class PlayerViewModel(
         engineOwner = owner
         val token = resolveGuard.next()
         try {
-            val bundle = resolveBundle(seekMs, owner)
+            val bundle = OracleLibrary.bundle(media, season, episode) ?: resolveBundle(seekMs, owner)
             if (resolveGuard.dropIfStale(token, "stale resolve dropped")) return
             // resolve ranks banned host last, filtering it out erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }

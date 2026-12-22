@@ -101,6 +101,8 @@ object RemoteConfig {
 
     fun tmdbImage(): String = (svc("tmdb", "image") ?: "https://image.tmdb.org/t/p/").trimEnd('/') + "/"
 
+    fun oracleCatalog(): String? = svc("oracle", "catalog")
+
     fun script(): String? = script
 
     fun trailer(): JSONObject? = root.optJSONObject("trailer")

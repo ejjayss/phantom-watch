@@ -377,6 +377,7 @@ object Providers {
         "hianime-" to "HiAnime",
         "allanime-" to "AllAnime",
         "pinoy-" to "Pinoy",
+        "oracle-" to "Oracle",
     )
 
     fun providerName(f: VideoFormat): String {
