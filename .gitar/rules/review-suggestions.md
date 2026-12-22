@@ -8,7 +8,7 @@ actions: "Post findings as suggestions in one consolidated comment; do not auto-
 
 # Review suggestions only
 
-- Code review findings are suggestions. Do not push fixes for review findings unless the owner explicitly asks for a fix in a PR comment.
-- One consolidated summary per review. Inline comments only for issues that need a line anchor, never repeat the same finding per file.
-- Do not comment on generated output: web/web/**, build outputs, lockfiles, or the generated providers.js bundle (comment on providers-src/ parts instead).
-- CI failure fixes follow the CI fix loop rule, not this one.
+- code review findings are suggestions. do not push fixes for them unless there is a clear ask for a fix in a PR comment
+- one summary comment per review. inline comments only when issue needs a line anchor, do not repeat same finding on every file
+- do not comment on generated stuff: web/web/**, build output, lockfiles, generated providers.js bundle. comment on providers-src/ parts instead
+- fixes for failing CI follow CI fix loop rule, not this one

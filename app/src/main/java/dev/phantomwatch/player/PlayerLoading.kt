@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
 import dev.phantomwatch.data.Title
+import dev.phantomwatch.provider.TorrentStage
 import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.WorkSans
 import kotlinx.coroutines.delay
@@ -83,7 +84,7 @@ internal fun PlayerResolving(
 ) {
     BackHandler(onBack = onBack)
     val cfg = LocalConfiguration.current
-    // same shell the player uses once the stream lands, so resolving never flips the layout
+    // same shell player uses once stream lands, resolving never flips layout
     val tablet = cfg.screenWidthDp >= 840
     val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val stageH = (minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() * 9 / 16).dp
@@ -131,5 +132,18 @@ internal fun PlayerResolving(
                 icon = painterResource(R.drawable.ic_no_stream),
             )
         }
+    }
+}
+
+@Composable
+internal fun torrentStageMessage(stage: TorrentStage?, retrying: Boolean, providers: Boolean): String? {
+    if (providers) return stringResource(R.string.player_searching_providers)
+    if (retrying) return stringResource(R.string.player_torrent_retrying)
+    return when (stage) {
+        null -> null
+        TorrentStage.SEARCHING -> stringResource(R.string.player_torrent_searching)
+        TorrentStage.METADATA -> stringResource(R.string.player_torrent_metadata)
+        TorrentStage.PROBING -> stringResource(R.string.player_torrent_probing)
+        TorrentStage.DOWNLOADING -> stringResource(R.string.player_torrent_buffering)
     }
 }

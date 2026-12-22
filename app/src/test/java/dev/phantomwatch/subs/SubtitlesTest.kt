@@ -56,6 +56,54 @@ class SubtitlesTest {
     }
 
     @Test
+    fun preferredLanguageOutranksEnglish() {
+        val subs = listOf(Sub("Spanish", "a"), Sub("English SDH", "b"), Sub("French", "c"))
+        assertEquals(listOf("a", "b", "c"), Subtitles.rankCandidates(subs, listOf("es")).map { it.url })
+    }
+
+    @Test
+    fun fullOrderRanksByPosition() {
+        val subs = listOf(Sub("Spanish", "a"), Sub("French", "b"), Sub("English", "c"), Sub("German", "d"))
+        assertEquals(listOf("b", "a", "c", "d"), Subtitles.rankCandidates(subs, listOf("fr", "es", "en")).map { it.url })
+        assertEquals(listOf("a", "b", "c", "d"), Subtitles.rankCandidates(subs, listOf("es", "fr", "en")).map { it.url })
+    }
+
+    @Test
+    fun nativeScriptLabelsResolve() {
+        assertEquals("ar", Subtitles.langCodeFor("اَلْعَرَبِيَّةُ"))
+        assertEquals("bn", Subtitles.langCodeFor("বাংলা"))
+        assertEquals("tl", Subtitles.langCodeFor("Filipino"))
+        assertEquals("ms", Subtitles.langCodeFor("Malay"))
+        assertEquals("ur", Subtitles.langCodeFor("اُردُو"))
+        assertEquals("pa", Subtitles.langCodeFor("ਪੰਜਾਬੀ"))
+        assertEquals("vi", Subtitles.langCodeFor("tiếng Việt"))
+        assertEquals("ru", Subtitles.langCodeFor("Русский"))
+        assertEquals("th", Subtitles.langCodeFor("ภาษาไทย"))
+        assertEquals("hi", Subtitles.langCodeFor("हिन्दी"))
+        assertEquals("en", Subtitles.langCodeFor("SDH"))
+        assertEquals("es", Subtitles.langCodeFor("Spanish SDH"))
+        assertEquals(null, Subtitles.langCodeFor("Malayalam"))
+    }
+
+    @Test
+    fun englishIsFallbackWhenPreferredMissing() {
+        val subs = listOf(Sub("French", "c"), Sub("English SDH", "b"), Sub("German", "d"))
+        assertEquals(listOf("b", "c", "d"), Subtitles.rankCandidates(subs, listOf("es")).map { it.url })
+    }
+
+    @Test
+    fun savedLabelOutranksPreferredLanguage() {
+        val subs = listOf(Sub("Spanish", "a"), Sub("English SDH", "b"), Sub("French", "c"))
+        assertEquals(listOf("c", "a", "b"), Subtitles.rankCandidates(subs, listOf("es"), savedLabel = "French").map { it.url })
+    }
+
+    @Test
+    fun otherLanguagesKeepOriginalOrder() {
+        val subs = listOf(Sub("French", "c"), Sub("German", "d"), Sub("Spanish", "a"))
+        assertEquals(listOf("c", "d", "a"), Subtitles.rankCandidates(subs, listOf("ko")).map { it.url })
+    }
+
+    @Test
     fun shiftSubFileMovesCues() {
         val dir = java.nio.file.Files.createTempDirectory("phantom-subs").toFile()
         val f = Subtitles.shiftSubFile("1\n00:00:01,000 --> 00:00:02,000\nHi\n", 1000, dir)

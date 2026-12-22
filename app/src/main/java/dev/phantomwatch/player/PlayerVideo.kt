@@ -69,6 +69,7 @@ import kotlin.coroutines.resume
 // only video knows what pinch zoom and fill mode did to it
 internal val LocalSeekSwipe = compositionLocalOf<Float?> { null }
 internal val LocalVideoPreview = staticCompositionLocalOf<(@Composable (Modifier) -> Unit)?> { null }
+internal val LocalBitmapSubs = compositionLocalOf { false }
 
 @Composable
 fun PlayerVideo(
@@ -89,36 +90,42 @@ fun PlayerVideo(
     onEnhSurface: (Surface?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val subBitmap = LocalBitmapSubs.current
     var videoSurface by remember { mutableStateOf<SurfaceView?>(null) }
     // last good frame grabbed while buffering, the surface itself clears on terminal error
     var frozen by remember { mutableStateOf<Bitmap?>(null) }
     var hadFrame by remember { mutableStateOf(false) }
     DisposableEffect(exo) {
         val live = Handler(Looper.getMainLooper())
+        var frameGen = 0
+
+        fun capture(sv: SurfaceView, gen: Int) {
+            if (!hadFrame) return
+            if (sv.width <= 0 || sv.height <= 0) return
+            if (!sv.holder.surface.isValid) return
+            val w = 720
+            val h = (w.toFloat() * sv.height / sv.width).toInt().coerceIn(1, 1280)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(sv, bmp, { r ->
+                if (r == PixelCopy.SUCCESS && hadFrame && gen == frameGen) frozen = bmp
+            }, live)
+        }
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 when (state) {
                     Player.STATE_READY -> {
                         hadFrame = true
                         frozen = null
+                        frameGen++
                     }
-                    Player.STATE_BUFFERING -> {
-                        val sv = videoSurface ?: return
-                        if (!hadFrame || sv.width <= 0 || sv.height <= 0 || !sv.holder.surface.isValid) return
-                        val w = 720
-                        val h = (w.toFloat() * sv.height / sv.width).toInt().coerceIn(1, 1280)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        PixelCopy.request(sv, bmp, { r ->
-                            if (r == PixelCopy.SUCCESS && hadFrame && exo.playbackState == Player.STATE_BUFFERING) frozen = bmp
-                        }, live)
-                    }
+                    Player.STATE_BUFFERING -> videoSurface?.let { capture(it, frameGen) }
                 }
             }
 
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && hadFrame) {
                     frozen = null
-                    hadFrame = false
+                    videoSurface?.let { capture(it, frameGen) }
                 }
             }
         }
@@ -220,7 +227,7 @@ fun PlayerVideo(
                         AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                     videoSurface = it.videoSurfaceView as? SurfaceView
-                    it.subtitleView?.visibility = View.GONE
+                    it.subtitleView?.visibility = if (subBitmap) View.VISIBLE else View.GONE
                     if (resumeTick != bound[0]) {
                         bound[0] = resumeTick
                         if (resumeTick > 0) {
@@ -253,8 +260,10 @@ fun PlayerVideo(
                 swipePreview(Modifier.requiredSize(coverW, coverW / videoAspect))
             }
         }
-        val ai = subCues.ifEmpty { LiveSubs.text }
-        SubtitleLayer(ai, subStyle, subTopPx, subBgAlpha)
+        if (!subBitmap) {
+            val ai = subCues.ifEmpty { LiveSubs.text }
+            SubtitleLayer(ai, subStyle, subTopPx, subBgAlpha)
+        }
     }
 }
 
@@ -263,7 +272,7 @@ private fun SubtitleLayer(cues: String, style: Pair<Float, Float>?, topPx: Float
     if (cues.isEmpty()) return
     val d = LocalDensity.current
     val ctx = LocalContext.current
-    val outlined = Settings.choice(ctx, SettingsKeys.SUBS_STYLE, Settings.STYLE_OUTLINED) == Settings.STYLE_OUTLINED
+    val outlined = dev.phantomwatch.di.LocalAppContainer.current.settings.choice(SettingsKeys.SUBS_STYLE, Settings.STYLE_OUTLINED) == Settings.STYLE_OUTLINED
     val top = topPx?.let { with(d) { it.toDp() } }
     BoxWithConstraints(
         Modifier.fillMaxSize().then(if (top != null) Modifier.padding(top = top) else Modifier),

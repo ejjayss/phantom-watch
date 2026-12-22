@@ -17,15 +17,30 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 // provider vtt sits behind same referer as stream, player fetches sideloaded
-// sub without it so the file 403s and no track appears, download it and hand a local
+// sub without it file 403s and no track appears, download it and hand local
 // file, same path opensubtitles captions already use
 internal object SubCache {
     private val done = ConcurrentHashMap<String, File>()
 
-    suspend fun local(ctx: Context, sub: Sub, headers: Map<String, String>): Sub {
+    suspend fun local(ctx: Context, sub: Sub, headers: Map<String, String>): Sub? {
         if (!sub.url.startsWith("http")) return sub
         val f = withContext(Dispatchers.IO) { store(ctx.cacheDir, sub.url, headers) } ?: return sub
+        if (!isUsable(f, sub.label)) {
+            AppLog.d("sub unusable ${sub.label} ${f.length()}b")
+            discard(sub.url, f)
+            return null
+        }
         return sub.copy(url = Uri.fromFile(f).toString())
+    }
+
+    internal fun isUsable(f: File, label: String): Boolean = runCatching {
+        if (label.contains("forced", true)) return true
+        Subtitles.parseCues(f.readText()).size > 1
+    }.getOrDefault(false)
+
+    private fun discard(url: String, f: File) {
+        if (done[url] == f) done.remove(url)
+        f.delete()
     }
 
     internal fun cacheName(url: String): String = "sub-" + url.hashCode().toString() + ".vtt"
@@ -35,7 +50,7 @@ internal object SubCache {
         done[url]?.let { return it }
         val f = File(dir, cacheName(url))
         if (f.length() > 0) {
-            // earlier build wrote provider srt bytes under this .vtt name and the
+            // earlier build wrote provider srt bytes under this .vtt name and
             // player parsed them as webvtt, track selected no cues nothing in log
             if (isVtt(f)) return f.also { done[url] = it }
             f.delete()
@@ -48,11 +63,16 @@ internal object SubCache {
         return f
     }
 
+    // loopback torrent subs are fetched from peers on demand, 3s is not
+    // enough for pieces to arrive, provider subs keep tight bound
+    internal fun deadlineSeconds(url: String): Long =
+        if (url.startsWith("http://127.0.0.1:") || url.startsWith("http://localhost:")) 30 else 3
+
     private fun download(url: String, headers: Map<String, String>): ByteArray? = try {
         val b = Request.Builder().url(url)
         headers.forEach { (k, v) -> b.header(k, v) }
         val call = Http.client.newCall(b.build())
-        call.timeout().deadline(3, TimeUnit.SECONDS)
+        call.timeout().deadline(deadlineSeconds(url), TimeUnit.SECONDS)
         call.execute().use { r ->
             val body = if (r.isSuccessful) r.body?.bytes() else null
             if (body == null || body.isEmpty() || body.size > 4_000_000) {
@@ -81,7 +101,7 @@ internal object SubCache {
 
     private fun decode(b: ByteArray): String? = runCatching {
         val s = String(b, Charsets.UTF_8)
-        // srt in the wild is often latin1, timings survive either way dialogue does not
+        // srt in wild is often latin1, timings survive either way dialogue does not
         if (s.contains('\uFFFD')) String(b, Charsets.ISO_8859_1) else s
     }.getOrNull()
 }
@@ -94,5 +114,5 @@ internal suspend fun List<Sub>.cached(
 ): List<Sub> {
     if (isEmpty()) return this
     val h = mediaHeaders(url, headers, referer)
-    return coroutineScope { map { sub -> async(Dispatchers.IO) { SubCache.local(ctx, sub, h) } }.awaitAll() }
+    return coroutineScope { map { sub -> async(Dispatchers.IO) { SubCache.local(ctx, sub, h) } }.awaitAll().filterNotNull() }
 }

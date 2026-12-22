@@ -8,8 +8,8 @@
         <img src="assets/hero-title.svg#gh-dark-mode-only" alt="Phantom Watch — Stop Paying. Start Watching" width="400" />
     </p>
     <p>
-        <a href="https://github.com/ejjays/phantom-watch/actions/workflows/build.yml">
-            <img src="https://github.com/ejjays/phantom-watch/actions/workflows/build.yml/badge.svg" alt="build status" />
+        <a href="https://github.com/ejjayss/phantom-watch/actions/workflows/build.yml">
+            <img src="https://github.com/ejjayss/phantom-watch/actions/workflows/build.yml/badge.svg" alt="build status" />
         </a>
         <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPLv3-blue?style=flat" alt="License: AGPL-3.0" /></a>
     </p>
@@ -24,7 +24,7 @@ just want to watch. No subscription, no ads, nothing to set up.
 
 ### Get it
 
-Grab the APK from [GitHub releases](https://github.com/ejjays/phantom-watch/releases)
+Grab the APK from [GitHub releases](https://github.com/ejjayss/phantom-watch/releases)
 or from [w-phantom.pages.dev](https://w-phantom.pages.dev).
 
 ### Building

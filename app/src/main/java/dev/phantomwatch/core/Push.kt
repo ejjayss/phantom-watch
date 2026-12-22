@@ -23,6 +23,7 @@ import dev.phantomwatch.MainActivity
 import dev.phantomwatch.R
 import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.SettingsKeys
+import dev.phantomwatch.di.appContainer
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.social.registerPushToken
 import dev.phantomwatch.ui.Cyan
@@ -44,7 +45,10 @@ object Push {
     private const val TAG_ANNOUNCE = "announce"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    // the comments sheet currently on screen; pushes for it are redundant
+    @Volatile
+    private var appContext: Context? = null
+
+    // comments sheet currently on screen, pushes for it are redundant
     // because realtime already paints the new row
     @Volatile
     private var viewingKind: String? = null
@@ -68,6 +72,7 @@ object Push {
         viewingKind == kind && viewingId == id
 
     fun init(context: Context) {
+        appContext = context.applicationContext
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
             NotificationChannel(
@@ -127,7 +132,8 @@ object Push {
 
     fun syncToken(token: String) {
         scope.launch {
-            runCatching { Social.registerPushToken(token) }
+            val social = appContext?.appContainer()?.social ?: return@launch
+            runCatching { social.registerPushToken(token) }
                 .onFailure { AppLog.d("push register ${it.message.orEmpty()}") }
         }
     }
@@ -184,7 +190,7 @@ object Push {
             val avatar = runCatching { PushArt.avatarFor(ctx, data["avatar"].orEmpty()) }.getOrNull()
             val imagePath = data["image_path"].orEmpty()
             val photo = if (imagePath.isNotEmpty()) {
-                runCatching { PushArt.remoteBitmap(Social.imageUrl(imagePath), 1024) }.getOrNull()
+                runCatching { PushArt.remoteBitmap(ctx.appContainer().social.imageUrl(imagePath), 1024) }.getOrNull()
             } else {
                 null
             }

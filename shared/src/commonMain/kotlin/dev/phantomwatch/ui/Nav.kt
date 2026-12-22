@@ -46,10 +46,6 @@ sealed interface Route {
         override val path get() = "/player/${media.kind}/${media.id}/$season/$episode"
     }
 
-    data class Sources(val title: Title, val season: String, val episode: String) : Route {
-        override val path get() = "/sources/${title.kind}/${title.id}/$season/$episode"
-    }
-
     companion object {
         // only routes whose data is already on hand survive cold start: rail or title needs
         // fetch first, so those land back on home

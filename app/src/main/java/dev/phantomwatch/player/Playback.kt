@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -14,16 +15,33 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import dev.phantomwatch.MainActivity
+import dev.phantomwatch.data.Settings
 import dev.phantomwatch.ui.Route
 
 internal object Playback {
     @Volatile
     var player: ExoPlayer? = null
 
+    fun applyLangPrefs(context: Context) {
+        val p = player ?: return
+        val sel = p.trackSelector as? DefaultTrackSelector ?: return
+        sel.parameters = sel.buildUponParameters().withLangPrefs(context).build()
+    }
+
+    @Suppress("SpreadOperator")
+    private fun <T : TrackSelectionParameters.Builder> T.withLangPrefs(context: Context): T {
+        setPreferredAudioLanguages(*Settings.audioLangCodes(context).toTypedArray())
+        setPreferredTextLanguages(*Settings.subLangCodes(context).toTypedArray())
+        return this
+    }
+
     var lastScreen: Route.Player? = null
 
     fun ensure(context: Context): ExoPlayer {
-        player?.let { return it }
+        player?.let {
+            applyLangPrefs(context)
+            return it
+        }
         synchronized(this) {
             player?.let { return it }
             val p = build(context.applicationContext)
@@ -37,10 +55,7 @@ internal object Playback {
     private fun build(context: Context): ExoPlayer {
         // one shared player cant shrink LoadControl for file:// streams, restore torrent readahead if they come back
         val selector = DefaultTrackSelector(context).apply {
-            parameters = buildUponParameters()
-                .setPreferredAudioLanguage("en")
-                .setPreferredTextLanguage("en")
-                .build()
+            parameters = buildUponParameters().withLangPrefs(context).build()
         }
         val load = loadControl()
         // start abr at 1080p rates so it opens on top rung and drops only when cdn cant feed it

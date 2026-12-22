@@ -1,0 +1,42 @@
+[package]
+name = "torrent-spike"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "torrent_spike"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "spike-host"
+path = "src/main.rs"
+
+[patch.crates-io]
+librqbit-sha1-wrapper = { path = "vendor/librqbit-sha1-wrapper" }
+rustls-platform-verifier = { path = "vendor/rustls-platform-verifier" }
+librqbit = { path = "vendor/librqbit" }
+librqbit-core = { path = "vendor/librqbit-core" }
+
+[dependencies]
+# HTTPS trackers via reqwest `rustls-no-provider` + ring provider installed
+# at startup (avoids librqbit `rust-tls` feature, pulls `aws-lc-sys` C build)
+librqbit = { version = "=9.1.0", default-features = false, features = [] }
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "json", "socks", "stream"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+librqbit-core = { version = "=9.1.0", default-features = false, features = ["sha1-crypto-hash"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "signal", "fs"] }
+# pinned to version already resolved for librqbit in Cargo.lock
+tokio-util = { version = "=0.7.20", default-features = false, features = ["rt"] }
+anyhow = "=1.0.105"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tracing = "=0.1.44"
+tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["fmt", "ansi", "registry"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "=0.22.4"
+rustls-platform-verifier = "=0.7.1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

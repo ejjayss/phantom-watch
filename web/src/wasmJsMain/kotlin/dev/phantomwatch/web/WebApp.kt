@@ -147,6 +147,7 @@ fun WebApp() {
                                 SettingsData(
                                     version = "1.0 (web)",
                                     settings = WebSettings.values,
+                                    sourcePrefs = false,
                                     onValue = { key, value -> WebSettings.set(key, value) },
                                     onAction = { action ->
                                         when (action) {
@@ -161,6 +162,9 @@ fun WebApp() {
                                             SettingsAction.ReportProblem -> window.open("$REPO/issues/new", "_blank")
                                             SettingsAction.GetPhantom -> window.open("$PHANTOM/releases/latest", "_blank")
                                             SettingsAction.Announcements -> {}
+                                            SettingsAction.PreferredLanguage -> {}
+                                            SettingsAction.PreferredQuality -> {}
+                                            SettingsAction.StreamSource -> {}
                                         }
                                     },
                                 ),

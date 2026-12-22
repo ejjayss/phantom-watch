@@ -40,8 +40,12 @@ data class VideoFormat(
     val recap: LongRange? = null,
 )
 
-// every leg runs in providers.js, this object only talks to that engine
 object Providers {
+    @Volatile
+    internal var bridgeOverride: ProviderBridge? = null
+
+    internal val bridge: ProviderBridge get() = bridgeOverride ?: JsProviders
+
     internal val UA get() = RemoteConfig.valueOr("ua", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Safari/537.36")
 
     private data class LegResult(
@@ -84,7 +88,7 @@ object Providers {
     private fun legBudget(name: String): Long = when (name) {
         "paradise" -> 28L
         "hianime" -> 27L
-        // first call reads the crypto chunk before it can resolve anything
+        // first call reads crypto chunk before it can resolve anything
         "allanime" -> 30L
         "pinoy" -> 22L
         "videasy", "net79" -> 25L
@@ -96,12 +100,12 @@ object Providers {
         var hasTopTier = false
         var topTierAt = 0L
         for (i in names.indices) {
-            // anime legs carry the subs and dubs and both land late, neither is
-            // cut off by an earlier top tier
+            // anime legs carry subs and dubs and both land late, neither is
+            // cut off by earlier top tier
             val animePending = names.any { (it == "hianime" || it == "allanime") && completed.none { c -> c.name == it } }
             val timeoutMs = if (hasTopTier) {
                 if (animePending) {
-                    // hianime dub scrape lands late, give it the longer budget
+                    // hianime dub scrape lands late, give it longer budget
                     val remaining = (topTierAt + 6_500L) - System.currentTimeMillis()
                     remaining.coerceAtLeast(0L)
                 } else {
@@ -126,6 +130,7 @@ object Providers {
 
     suspend fun directAll(tmdbId: String, kind: String, season: String, episode: String, title: String): Triple<List<VideoFormat>, List<Sub>, String?> =
         withContext(Dispatchers.IO) {
+            if (TorrentEngine.providersOff()) return@withContext Triple(emptyList(), emptyList(), null)
             AppLog.d("direct $kind/$tmdbId s=$season e=$episode \"$title\"")
             withTimeoutOrNull(40000) {
                 coroutineScope {
@@ -144,13 +149,13 @@ object Providers {
                             }
                             val imdbArg = if (name in imdbLegs) imdb.await() else null
                             val args = jsArgs(name, tmdbId, kind, season, episode, title, imdbArg)
-                            val js = JsProviders.resolve(name, args, legBudget(name))
+                            val js = bridge.resolve(name, args, legBudget(name))
                             if (js == null) AppLog.d("leg $name no js result")
-                            // dead bridge is not a provider outage, kind keeps it out of leg stats
+                            // dead bridge is not provider outage, kind keeps it out of leg stats
                             val formats = formatsOf(js)
                             val kind = legKind(js, formats)
                             val skipped = kind == "dead" || kind == "skipped"
-                            // head of order carries 1080p subs dubs, its hosts survive a hang
+                            // head of order carries 1080p subs dubs, its hosts survive hang
                             if (name == order.first()) formats.forEach { DeadHosts.keepHost(it.url) }
                             ch.send(
                                 LegResult(
@@ -172,20 +177,12 @@ object Providers {
                     val byName = results.associateBy { it.name }
                     val all = names.flatMap { byName[it]?.formats.orEmpty() }
                     val subs = names.flatMap { byName[it]?.subs.orEmpty() }
-                    // bans outlive 403/429, one 1 byte probe readmits a host that recovered
+                    // bans outlive 403/429, one 1 byte probe readmits host that recovered
                     val blocked = all.filter { DeadHosts.blocked(it.url) }
                         .distinctBy { DeadHosts.hostOf(it.url) }
-                    if (blocked.isNotEmpty()) {
-                        AppLog.d("direct dead hosts " + blocked.joinToString(" ") { DeadHosts.hostOf(it.url) })
-                        withTimeoutOrNull(6000) {
-                            coroutineScope {
-                                blocked.map { f -> async { if (alive(f.url, f.headers, f.referer)) DeadHosts.forgive(f.url) } }
-                                    .awaitAll()
-                            }
-                        }
-                    }
+                    forgiveBlocked(blocked)
                     val live = all.filter { it.url !in DeadReleases.urls }.distinctBy { it.url }
-                    val ordered = rankLast(JsProviders.sortOrder(live) ?: FormatOrder.sort(live)) {
+                    val ordered = rankLast(bridge.sortOrder(live) ?: FormatOrder.sort(live)) {
                         DeadHosts.blocked(it)
                     }
                     Triple(ordered, subs.distinctBy { it.url }, imdb.await())
@@ -193,6 +190,17 @@ object Providers {
                 }
             } ?: Triple(emptyList(), emptyList(), null)
         }
+
+    private suspend fun forgiveBlocked(blocked: List<VideoFormat>) {
+        if (blocked.isEmpty()) return
+        AppLog.d("direct dead hosts " + blocked.joinToString(" ") { DeadHosts.hostOf(it.url) })
+        withTimeoutOrNull(6000) {
+            coroutineScope {
+                blocked.map { f -> async { if (alive(f.url, f.headers, f.referer)) DeadHosts.forgive(f.url) } }
+                    .awaitAll()
+            }
+        }
+    }
 
     internal fun alive(url: String, headers: Map<String, String>, referer: String): Boolean {
         return try {
@@ -202,8 +210,8 @@ object Providers {
             } else if (referer.isNotEmpty()) {
                 b.header("Referer", referer)
             }
-            // host that hangs manifest still answers 1 byte range so read a real prefix
-            // readmit probe must not bring back a stream that never delivers
+            // host that hangs manifest still answers 1 byte range, read real prefix
+            // readmit probe must not bring back stream that never delivers
             val call = Http.client.newCall(b.header("Range", "bytes=0-4095").build())
             call.timeout().deadline(6, java.util.concurrent.TimeUnit.SECONDS)
             call.execute().use { r ->
@@ -310,8 +318,8 @@ object Providers {
         }
     }
 
-    // dub keeps the captions its cut declares, hianime hands both cuts same vtt because
-    // they share a timeline (solo leveling s1e1, 1420.0s each) so filtering shared files hid real subs
+    // dub keeps captions its cut declares, hianime hands both cuts same vtt because
+    // they share timeline (solo leveling s1e1, 1420.0s each), filtering shared files hid real subs
     fun savedDub(dubs: List<Dub>, saved: String?): Dub? {
         if (saved == null) return null
         val pick = dubs.firstOrNull { !it.base && it.label == saved }
@@ -341,8 +349,8 @@ object Providers {
     fun dubsOf(formats: List<VideoFormat>, base: VideoFormat, baseSubs: List<Sub>, baseName: String = "Sub"): List<Dub> {
         val dubs = formats.mapNotNull { f -> f.dub?.let { "$it · ${providerName(f)}" to f } }
             .sortedByDescending { if (it.second.label.endsWith("-auto")) 1 else 0 }
-            // one row per language: the menu shows only the language, so
-            // per-provider copies would render as identical duplicates
+            // one row per language: menu shows only language,
+            // per provider copies would render as identical duplicates
             .distinctBy { it.second.dub }
             .map { (label, f) -> Dub(label, f.url, f.isHls, f.referer, f.headers, f.subs, f.enSubs) }
         if (dubs.isEmpty()) return emptyList()
@@ -352,34 +360,42 @@ object Providers {
         return listOf(back) + dubs.filterNot { it.label.substringBefore(" ·") == baseName }
     }
 
-    // sub belongs to the leg that served it, another leg's file is timed to another cut
+    // sub belongs to leg that served it, file from another leg is timed to another cut
     fun subsFor(f: VideoFormat, subs: List<Sub>): List<Sub> {
         if (f.label.startsWith("rock-")) return emptyList()
         return subs.filter { it.src.isEmpty() || f.label.startsWith(it.src) }
     }
 
-    fun providerName(f: VideoFormat): String = when {
-        f.label.startsWith("love-") -> "VidLove"
-        f.label.startsWith("rock-") -> "VidRock"
-        f.label.startsWith("vix-") -> "VixSrc"
-        f.label.startsWith("zee-") -> "VidZee"
-        f.label.startsWith("paradise-") -> "AnimeParadise"
-        f.label.startsWith("vap-") -> "VAPlayer"
-        f.label.startsWith("vidlink-") -> "VidLink"
-        f.label.startsWith("hianime-") -> "HiAnime"
-        f.label.startsWith("allanime-") -> "AllAnime"
-        f.label.startsWith("pinoy-") -> "Pinoy"
-        else -> f.label
+    private val providerNames = listOf(
+        "love-" to "VidLove",
+        "rock-" to "VidRock",
+        "vix-" to "VixSrc",
+        "zee-" to "VidZee",
+        "paradise-" to "AnimeParadise",
+        "vap-" to "VAPlayer",
+        "vidlink-" to "VidLink",
+        "hianime-" to "HiAnime",
+        "allanime-" to "AllAnime",
+        "pinoy-" to "Pinoy",
+        "oracle-" to "Oracle",
+    )
+
+    fun providerName(f: VideoFormat): String {
+        if (f.label == "torrent") return "Torrent"
+        if (f.label.startsWith("torrent-")) {
+            return if (f.height > 0) "Torrent ${f.height}p" else "Torrent"
+        }
+        return providerNames.firstOrNull { f.label.startsWith(it.first) }?.second ?: f.label
     }
 
-    // wrong ban costs rank not access, banned host sinks so title still plays
+    // wrong ban costs rank not access, banned host sinks, title still plays
     internal fun rankLast(formats: List<VideoFormat>, blocked: (String) -> Boolean): List<VideoFormat> {
         val (ok, banned) = formats.partition { !blocked(it.url) }
         return ok + banned
     }
 
-    // a hung fixed rung is usually the variant url, not the master: the auto reparses
-    // the master and finds a working rung
+    // hung fixed rung is usually variant url, not master: auto reparses
+    // master and finds working rung
     private fun autoFor(formats: List<VideoFormat>, failed: VideoFormat, blocked: (String) -> Boolean): VideoFormat? {
         val autos = formats.filter {
             it.label.endsWith("-auto") && it.height >= failed.height &&
@@ -388,7 +404,7 @@ object Providers {
         return autos.firstOrNull { it.enSubs == failed.enSubs } ?: autos.firstOrNull()
     }
 
-    // best format the last resolve holds, a dead edge costs one switch
+    // best format last resolve holds, dead edge costs one switch
     internal fun nextFormat(
         formats: List<VideoFormat>,
         failedUrl: String,
@@ -400,14 +416,14 @@ object Providers {
         val failed = if (hang) formats.firstOrNull { it.url == failedUrl } else null
         if (failed != null) {
             autoFor(rest, failed, blocked)?.let { return it }
-            // the failed auto has no sibling auto, its own cut's rungs come before
+            // failed auto has no sibling auto, rungs from own cut come before
             // crossing to another audio
             rest.firstOrNull { it.dub == failed.dub && !it.label.endsWith("-auto") && !blocked(it.url) }
                 ?.let { return it }
         }
         val open = rest.filterNot { blocked(it.url) }.ifEmpty { rest }
         val first = open.firstOrNull() ?: return null
-        // auto rung advertises a height it may not serve, prefer a real rung when subs stay
+        // auto rung advertises height it may not serve, prefer real rung when subs stay
         if (!first.label.endsWith("-auto")) return first
         val real = open.filter { !it.label.endsWith("-auto") && it.enSubs == first.enSubs }
         return real.firstOrNull { it.height >= 720 } ?: real.firstOrNull() ?: first
@@ -422,7 +438,7 @@ object Providers {
         failedUrl: String,
         mode: Fallback = Fallback.Cached,
     ): Stream? {
-        // later failure may mean signed urls expired so that one gets a fresh resolve
+        // later failure may mean signed urls expired, that one gets fresh resolve
         val b = withTimeoutOrNull(20_000) { Resolve.streams(media, season, episode, mode == Fallback.Fresh) } ?: return null
         val f = nextFormat(b.formats, failedUrl, DeadReleases.urls, mode == Fallback.Hang, DeadHosts::blocked)
             ?: return null

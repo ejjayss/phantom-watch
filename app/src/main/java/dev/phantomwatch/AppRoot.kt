@@ -58,6 +58,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieAnimatable
@@ -72,30 +76,22 @@ import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.core.Telemetry
 import dev.phantomwatch.core.UpdateChecker
 import dev.phantomwatch.data.Aliases
-import dev.phantomwatch.data.Downloads
-import dev.phantomwatch.data.Resume
 import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.WhatsNewEntry
 import dev.phantomwatch.data.WhatsNews
+import dev.phantomwatch.di.LocalAppContainer
 import dev.phantomwatch.player.PhantomDownload
 import dev.phantomwatch.player.Pip
 import dev.phantomwatch.player.Playback
 import dev.phantomwatch.player.PlayerScreen
 import dev.phantomwatch.player.PlayerUi
-import dev.phantomwatch.player.SourcesScreen
 import dev.phantomwatch.provider.DeadHosts
 import dev.phantomwatch.provider.DeadReleases
-import dev.phantomwatch.social.GoogleAuth
-import dev.phantomwatch.social.Social
-import dev.phantomwatch.social.cachedDeveloper
-import dev.phantomwatch.social.loadNotifyPrefs
-import dev.phantomwatch.social.loadRole
-import dev.phantomwatch.social.saveNotifyPref
-import dev.phantomwatch.social.sendAnnouncement
-import dev.phantomwatch.social.unreadNotificationCount
+import dev.phantomwatch.ui.ANONYMOUS_AVATAR
+import dev.phantomwatch.ui.AccountViewModel
 import dev.phantomwatch.ui.AvatarPickerScreen
 import dev.phantomwatch.ui.BrowseState
 import dev.phantomwatch.ui.ClipsScreen
@@ -103,15 +99,16 @@ import dev.phantomwatch.ui.DetailPane
 import dev.phantomwatch.ui.Geo
 import dev.phantomwatch.ui.HomeLiquidTabs
 import dev.phantomwatch.ui.HomeScreen
+import dev.phantomwatch.ui.HomeViewModel
 import dev.phantomwatch.ui.InboxScreen
 import dev.phantomwatch.ui.PhantomInstallDialog
 import dev.phantomwatch.ui.Route
+import dev.phantomwatch.ui.SettingsViewModel
 import dev.phantomwatch.ui.WhatsNewDialog
 import dev.phantomwatch.ui.WhatsNewScreen
 import dev.phantomwatch.ui.WorkSans
 import dev.phantomwatch.ui.avatarBitmap
 import dev.phantomwatch.ui.countryChoiceCode
-import dev.phantomwatch.ui.currentAvatarKey
 import dev.phantomwatch.ui.navLabel
 import dev.phantomwatch.ui.preloadClips
 import dev.phantomwatch.ui.settings.AnnouncementScreen
@@ -145,8 +142,27 @@ internal fun AppRoot() {
     }
     var forward by remember { mutableStateOf(true) }
     var instant by remember { mutableStateOf(false) }
-    var autoRelease by remember { mutableStateOf(true) }
     val context = LocalContext.current
+    val container = LocalAppContainer.current
+    val accountVm: AccountViewModel = viewModel(
+        factory = remember(container) {
+            viewModelFactory { initializer { AccountViewModel(container.account, container.settings, container.push) } }
+        },
+    )
+    val settingsVm: SettingsViewModel = viewModel(
+        factory = remember(container) {
+            viewModelFactory { initializer { SettingsViewModel(container.settings, container.account, container.push) } }
+        },
+    )
+    val homeVm: HomeViewModel = viewModel(
+        factory = remember(container) {
+            viewModelFactory { initializer { HomeViewModel(container.resume, container.downloads) } }
+        },
+    )
+    val accountState by accountVm.state.collectAsStateWithLifecycle()
+    val settingsState by settingsVm.values.collectAsStateWithLifecycle()
+    val recentRev by homeVm.recentVersion.collectAsStateWithLifecycle()
+    val downloadRev by homeVm.downloadsVersion.collectAsStateWithLifecycle()
     var phantomInstalled by remember { mutableStateOf(PhantomDownload.isInstalled(context)) }
     DisposableEffect(context) {
         val lc = (context as? ComponentActivity)?.lifecycle ?: return@DisposableEffect onDispose { }
@@ -157,38 +173,9 @@ internal fun AppRoot() {
         onDispose { lc.removeObserver(obs) }
     }
     val feedFile = remember { java.io.File(context.cacheDir, "home-feed.json") }
-    var youRev by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
-    var accountBusy by remember { mutableStateOf(false) }
-    var accountError by remember { mutableStateOf<String?>(null) }
-    val signIn = {
-        if (!accountBusy) {
-            accountBusy = true
-            accountError = null
-            scope.launch {
-                try {
-                    when (val r = GoogleAuth.signIn(context, BuildConfig.GOOGLE_WEB_CLIENT_ID)) {
-                        is GoogleAuth.Result.Token -> {
-                            val ok = withContext(Dispatchers.IO) { Social.signInWithGoogle(r.idToken) }
-                            if (ok) youRev++ else accountError = context.getString(R.string.you_sign_in_failed)
-                        }
-                        is GoogleAuth.Result.Cancelled -> Unit
-                        is GoogleAuth.Result.Failed -> {
-                            AppLog.d("google sign-in failed: ${r.reason}")
-                            accountError = context.getString(R.string.you_sign_in_failed)
-                        }
-                    }
-                } finally {
-                    accountBusy = false
-                }
-            }
-        }
-    }
-    val signOut: () -> Unit = {
-        Social.signOut()
-        accountError = null
-        youRev++
-    }
+    val signIn: () -> Unit = { accountVm.signIn(context) }
+    val signOut: () -> Unit = { accountVm.signOut() }
     var crash by remember { mutableStateOf(CrashReport.pending(context)) }
     var update by remember { mutableStateOf(UpdateChecker.available(context)) }
     var updateStage by remember { mutableStateOf(0) }
@@ -199,71 +186,28 @@ internal fun AppRoot() {
     var whatsNewList by remember { mutableStateOf(false) }
     var showInbox by remember { mutableStateOf(false) }
     var showAnnounce by remember { mutableStateOf(false) }
-    var isDev by remember { mutableStateOf(Social.cachedDeveloper()) }
-    var devImageUrl by remember { mutableStateOf("") }
     val pickDevImage = dev.phantomwatch.ui.rememberGalleryPick { bytes ->
-        scope.launch(Dispatchers.IO) {
-            val path = Social.uploadImage(bytes)
-            if (path != null) devImageUrl = Social.imageUrl(path)
-        }
+        accountVm.uploadDeveloperImage(bytes)
     }
-    var unreadCount by remember { mutableStateOf(0) }
     var showAvatarPicker by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
-    val account = remember(youRev) { Social.account() }
-    val meUid = remember(youRev) { Social.me() }
-    val signedIn = meUid != null
-    val avatarKey = remember(youRev) { currentAvatarKey() }
+    val account = accountState.account
+    val avatarKey = accountState.avatarKey ?: ANONYMOUS_AVATAR
     val avatar = remember(avatarKey) { avatarBitmap(context, avatarKey) }
     val saveName: (String, (Boolean) -> Unit) -> Unit = { value, done ->
-        if (!accountBusy && value != account?.name) {
-            accountBusy = true
-            accountError = null
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { Social.updateName(value) }
-                if (ok) {
-                    youRev++
-                    toast(context, R.string.you_name_saved)
-                } else {
-                    accountError = context.getString(R.string.you_name_failed)
-                }
-                accountBusy = false
+        if (accountState.busy || value == account?.name) {
+            done(true)
+        } else {
+            accountVm.saveName(value) { ok ->
+                if (ok) toast(context, R.string.you_name_saved)
                 done(ok)
             }
-        } else done(true)
+        }
     }
     // key on the account identity: a boolean stays true across an anonymous
     // to google switch, so the load below would never run for the new account
-    LaunchedEffect(account?.email ?: meUid) {
-        val role = withContext(Dispatchers.IO) { Social.loadRole() }
-        if (role != isDev) {
-            isDev = role
-            youRev++
-        }
-        if (account == null && !signedIn) return@LaunchedEffect
-        val local = Social.avatarKey()
-        val remote = withContext(Dispatchers.IO) { Social.loadAvatarKey() }
-        if (Social.avatarKey() != local) return@LaunchedEffect
-        if (local != null && (Social.avatarPending() || remote == null)) {
-            val saved = withContext(Dispatchers.IO) { Social.saveAvatarKey(local) }
-            if (saved && Social.avatarKey() == local) Social.setAvatarPending(false)
-        } else if (remote != null && remote != local) {
-            Social.setAvatarKey(remote)
-            youRev++
-        }
-        val remoteName = withContext(Dispatchers.IO) { Social.loadDisplayName() }
-        if (remoteName != null && remoteName != Social.account()?.name) {
-            Social.setDisplayName(remoteName)
-            youRev++
-        }
-        val notify = withContext(Dispatchers.IO) { Social.loadNotifyPrefs() }
-        if (notify != null) {
-            applySetting(context, SettingsKeys.NOTIFY_ALL, if (notify.first) 1 else 0)
-            applySetting(context, SettingsKeys.NOTIFY_REPLIES, if (notify.second) 1 else 0)
-            applySetting(context, SettingsKeys.NOTIFY_MENTIONS, if (notify.third) 1 else 0)
-            youRev++
-        }
-        dev.phantomwatch.core.Push.refreshRegistration()
+    LaunchedEffect(account?.email ?: accountState.uid) {
+        accountVm.syncProfile()
     }
     LaunchedEffect(Unit) {
         val entries = withContext(Dispatchers.IO) { WhatsNews.load(context) }
@@ -279,7 +223,7 @@ internal fun AppRoot() {
     }
     // user browses while clip keys and first stream warm in the background
     LaunchedEffect(browse.trending) {
-        preloadClips(browse.trending, scope)
+        preloadClips(browse.trending, scope, container.social)
     }
     LaunchedEffect(PushOpen.about) {
         if (!PushOpen.about) return@LaunchedEffect
@@ -296,9 +240,7 @@ internal fun AppRoot() {
         }
     }
     LaunchedEffect(browse.tab, showInbox) {
-        if (!showInbox) {
-            unreadCount = withContext(Dispatchers.IO) { Social.unreadNotificationCount() }
-        }
+        if (!showInbox) accountVm.refreshUnread()
     }
     LaunchedEffect(screen, Pip.playing) {
         (context as? MainActivity)?.armPip(screen is Route.Player, Pip.playing)
@@ -320,7 +262,6 @@ internal fun AppRoot() {
         val t = Title(ask.id, ask.kind, ask.title, null)
         forward = true
         instant = true
-        autoRelease = true
         browse.backToEpisodes = ask.kind == "tv"
         if (ask.kind != "tv") browse.openTitle = null
         screen = Route.Player(t.title, null, t, ask.season, ask.episode, Route.Home)
@@ -366,37 +307,30 @@ internal fun AppRoot() {
                     when (s) {
                         is Route.Home -> HomeScreen(
                             browse = browse,
-                            unreadCount = unreadCount,
+                            unreadCount = accountState.unread,
                             onOpenNotifications = { showInbox = true },
                             onWatch = { t, seas, ep ->
                                 val m = Aliases.resolve(t)
                                 forward = true
                                 instant = true
-                                autoRelease = true
                                 browse.backToEpisodes = m.kind == "tv"
                                 if (m.kind != "tv") browse.openTitle = null
                                 screen = Route.Player(m.title, null, m, seas, ep, Route.Home)
                             },
-                            loadRecent = { Resume.recent(context) },
-                            continueWatching = remember(youRev) {
-                                Settings.on(context, Settings.CONTINUE_WATCHING, true)
-                            },
-                            recentRev = Resume.rev,
-                            onRemoveRecent = { Resume.remove(context, it.kind, it.id, it.season, it.episode) },
-                            onRestoreRecent = { Resume.restore(context, it) },
-                            loadDownloads = {
-                                Downloads.importPhantomDownloads(context)
-                                Downloads.all(context)
-                            },
-                            // Resume rev matters too, old downloads borrow progress from matching local playback entry in Downloads.all()
-                            downloadsRev = Downloads.rev + Resume.rev,
-                            onRemoveDownload = { Downloads.remove(context, it.id) },
-                            onRestoreDownload = { r, at -> Downloads.restoreAt(context, r, at) },
+                            loadRecent = { homeVm.recent() },
+                            continueWatching = (settingsState[Settings.CONTINUE_WATCHING] ?: 1) != 0,
+                            recentRev = recentRev,
+                            onRemoveRecent = { homeVm.removeRecent(it) },
+                            onRestoreRecent = { homeVm.restoreRecent(it) },
+                            loadDownloads = { homeVm.downloads() },
+                            // resume rev matters too, old downloads borrow progress from matching local playback entry in Downloads.all()
+                            downloadsRev = downloadRev + recentRev,
+                            onRemoveDownload = { homeVm.removeDownload(it.id) },
+                            onRestoreDownload = { r, at -> homeVm.restoreDownload(r, at) },
                             onPlayDownloaded = { r ->
                                 val uri = r.localUri ?: return@HomeScreen
                                 forward = true
                                 instant = true
-                                autoRelease = false
                                 val media = Title(id = r.id, kind = r.kind, title = r.title, poster = r.poster)
                                 // local URI is already initial Stream: PlayerScreen skips provider resolution
                                 val local = Stream(
@@ -443,7 +377,7 @@ internal fun AppRoot() {
                             readFeed = { feedFile.takeIf { it.exists() }?.readText() },
                             writeFeed = { feedFile.writeText(it) },
                             youScreen = {
-                                val settings = remember(youRev) { liveSettings(context) }
+                                val settings = settingsState
                                 Geo.overrideCode = countryChoiceCode(settings[SettingsKeys.COUNTRY] ?: 0)
                                 val clipboard = LocalClipboardManager.current
                                 SettingsScreen(
@@ -452,43 +386,28 @@ internal fun AppRoot() {
                                         settings = settings,
                                         updateVersion = update?.tag,
                                         account = account,
-                                        handle = Social.handle(),
+                                        handle = accountState.handle,
                                         avatar = avatar,
-                                        accountBusy = accountBusy,
-                                        accountError = accountError,
+                                        accountBusy = accountState.busy,
+                                        accountError = accountState.errorRes?.let { stringResource(it) },
                                         googleReady = BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
                                         badgeAbout = update != null && updateStage == 1,
                                         badgeUpdate = update != null && updateStage == 2,
                                         openCategory = settingsCategory,
                                         phantomInstalled = phantomInstalled,
-                                        unreadNotifications = unreadCount,
+                                        unreadNotifications = accountState.unread,
                                         onOpenNotifications = { showInbox = true },
-                                        developerTools = BuildConfig.DEBUG && isDev,
+                                        developerTools = BuildConfig.DEBUG && accountState.isDeveloper,
                                         onOpenCategory = { id ->
                                             settingsCategory = null
                                             if (id == "about") updateStage = 2
                                         },
-                                        onValue = { key, value ->
-                                            applySetting(context, key, value)
-                                            youRev++
-                                            when (key) {
-                                                SettingsKeys.NOTIFY_ALL -> scope.launch(Dispatchers.IO) {
-                                                    Social.saveNotifyPref(all = value != 0)
-                                                }
-                                                SettingsKeys.NOTIFY_REPLIES -> scope.launch(Dispatchers.IO) {
-                                                    Social.saveNotifyPref(replies = value != 0)
-                                                }
-                                                SettingsKeys.NOTIFY_MENTIONS -> scope.launch(Dispatchers.IO) {
-                                                    Social.saveNotifyPref(mentions = value != 0)
-                                                }
-                                                SettingsKeys.NOTIFY_RELEASES -> dev.phantomwatch.core.Push.setReleasesTopic(value != 0)
-                                            }
-                                        },
+                                        onValue = { key, value -> settingsVm.setValue(key, value) },
                                         onAction = { action ->
                                             when (action) {
                                                 SettingsAction.Announcements -> showAnnounce = true
                                                 SettingsAction.ClearHistory -> {
-                                                    Resume.clear(context)
+                                                    homeVm.clearHistory()
                                                     browse.recent = emptyList()
                                                     toast(context, R.string.you_history_cleared)
                                                 }
@@ -510,6 +429,10 @@ internal fun AppRoot() {
                                                 SettingsAction.GetPhantom ->
                                                     if (PhantomDownload.isInstalled(context)) PhantomDownload.open(context)
                                                     else showInstallDialog = true
+                                                // handled inside SettingsScreen own sub screen
+                                                SettingsAction.PreferredLanguage -> Unit
+                                                SettingsAction.PreferredQuality -> Unit
+                                                SettingsAction.StreamSource -> Unit
                                             }
                                         },
                                         onEditAvatar = { showProfile = true },
@@ -532,16 +455,9 @@ internal fun AppRoot() {
                                     forward = false
                                     screen = s.back
                                 },
-                                onGiveUp = { deadUrl ->
-                                    deadUrl?.let { DeadReleases.urls.add(it) }
-                                    forward = false
-                                    autoRelease = false
-                                    screen = Route.Sources(s.media, s.season, s.episode)
-                                },
                                 onEpisode = { seas, ep ->
                                     forward = true
                                     instant = true
-                                    autoRelease = true
                                     browse.backToEpisodes = s.media.kind == "tv"
                                     PlayerUi.token++
                                     screen = Route.Player(s.media.title, null, s.media, seas, ep, s.back, fullscreen = PlayerUi.fullscreen)
@@ -554,24 +470,6 @@ internal fun AppRoot() {
                                 },
                             )
                         }
-                        is Route.Sources -> SourcesScreen(
-                            title = s.title,
-                            season = s.season,
-                            episode = s.episode,
-                            autoplay = autoRelease,
-                            onStreamReady = { stream ->
-                                forward = true
-                                instant = true
-                                screen = Route.Player(
-                                    s.title.title, stream, s.title, s.season, s.episode,
-                                    Route.Sources(s.title, s.season, s.episode),
-                                )
-                            },
-                            onBack = {
-                                forward = false
-                                screen = Route.Home
-                            },
-                        )
                         else -> Box(Modifier.fillMaxSize())
                     }
                 }
@@ -624,18 +522,15 @@ internal fun AppRoot() {
                     AnnouncementScreen(
                         onBack = { showAnnounce = false },
                         onSend = { title, body, image ->
-                            scope.launch(Dispatchers.IO) {
-                                val ok = Social.sendAnnouncement(title, body, image)
-                                withContext(Dispatchers.Main) {
-                                    toast(
-                                        context,
-                                        if (ok) R.string.dev_toast_sent else R.string.dev_toast_failed,
-                                    )
-                                }
+                            accountVm.sendAnnouncement(title, body, image) { ok ->
+                                toast(
+                                    context,
+                                    if (ok) R.string.dev_toast_sent else R.string.dev_toast_failed,
+                                )
                             }
                         },
-                        imageUrl = devImageUrl,
-                        onImageUrlChange = { devImageUrl = it },
+                        imageUrl = accountState.devImageUrl,
+                        onImageUrlChange = accountVm::setDevImageUrl,
                         onPickImage = { pickDevImage() },
                     )
                 }
@@ -646,13 +541,13 @@ internal fun AppRoot() {
                 ) {
                     ProfileScreen(
                         name = account?.name?.takeIf { it.isNotBlank() }
-                            ?: Social.handle()
+                            ?: accountState.handle
                             ?: stringResource(R.string.you_profile_anonymous),
                         subtitle = account?.email ?: stringResource(R.string.you_profile_note),
                         avatar = avatar,
                         anonymous = account == null,
-                        busy = accountBusy,
-                        error = accountError,
+                        busy = accountState.busy,
+                        error = accountState.errorRes?.let { stringResource(it) },
                         onSaveName = saveName,
                         onClose = { showProfile = false },
                         onPickAvatar = { showAvatarPicker = true },
@@ -668,14 +563,8 @@ internal fun AppRoot() {
                     AvatarPickerScreen(
                         onClose = { showAvatarPicker = false },
                         onPick = { key ->
-                            Social.setAvatarKey(key, pending = true)
-                            youRev++
+                            accountVm.pickAvatar(key)
                             showAvatarPicker = false
-                            scope.launch {
-                                if (withContext(Dispatchers.IO) { Social.saveAvatarKey(key) } && Social.avatarKey() == key) {
-                                    Social.setAvatarPending(false)
-                                }
-                            }
                         },
                     )
                 }
@@ -783,35 +672,6 @@ private fun LogFab() {
 
 // private const val RELEASE_URL = "https://github.com/ejjays/phantom-watch"
 private const val RELEASE_URL = "https://github.com/ejjayss/phantom-watch"
-
-private fun liveSettings(ctx: android.content.Context): Map<String, Int> = mapOf(
-    Settings.SUBS_ON to if (Settings.on(ctx, Settings.SUBS_ON, true)) 1 else 0,
-    Settings.SUBS_SIZE to Settings.choice(ctx, Settings.SUBS_SIZE, Settings.SIZE_MEDIUM),
-    Settings.SEEK_STEP to Settings.choice(ctx, Settings.SEEK_STEP, 1),
-    Settings.NEXT_COUNT to Settings.choice(ctx, Settings.NEXT_COUNT, 1),
-    Settings.SUBS_BG to Settings.choice(ctx, Settings.SUBS_BG, Settings.BG_DIM),
-    Settings.SUBS_STYLE to Settings.choice(ctx, Settings.SUBS_STYLE, Settings.STYLE_OUTLINED),
-    Settings.SAVE_HISTORY to if (Settings.on(ctx, Settings.SAVE_HISTORY, true)) 1 else 0,
-    Settings.CONTINUE_WATCHING to if (Settings.on(ctx, Settings.CONTINUE_WATCHING, true)) 1 else 0,
-    Settings.AUTOPLAY to if (Settings.on(ctx, Settings.AUTOPLAY, true)) 1 else 0,
-    Settings.SKIP_INTRO to if (Settings.on(ctx, Settings.SKIP_INTRO, true)) 1 else 0,
-    Settings.SHARE_USAGE to if (Telemetry.enabled(ctx)) 1 else 0,
-    SettingsKeys.COUNTRY to Settings.choice(ctx, SettingsKeys.COUNTRY, 0),
-    SettingsKeys.NOTIFY_REPLIES to if (Settings.on(ctx, SettingsKeys.NOTIFY_REPLIES, true)) 1 else 0,
-    SettingsKeys.NOTIFY_MENTIONS to if (Settings.on(ctx, SettingsKeys.NOTIFY_MENTIONS, true)) 1 else 0,
-    SettingsKeys.NOTIFY_ALL to if (Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) 1 else 0,
-    SettingsKeys.NOTIFY_RELEASES to if (Settings.on(ctx, SettingsKeys.NOTIFY_RELEASES, true)) 1 else 0,
-)
-
-private fun applySetting(ctx: android.content.Context, key: String, value: Int) {
-    when (key) {
-        Settings.SUBS_SIZE, Settings.SUBS_BG, Settings.SUBS_STYLE, Settings.SEEK_STEP,
-        Settings.NEXT_COUNT, SettingsKeys.COUNTRY,
-        -> Settings.setChoice(ctx, key, value)
-        Settings.SHARE_USAGE -> Telemetry.setEnabled(ctx, value != 0)
-        else -> Settings.setOn(ctx, key, value != 0)
-    }
-}
 
 private fun toast(ctx: android.content.Context, res: Int) {
     android.widget.Toast.makeText(ctx, ctx.getString(res), android.widget.Toast.LENGTH_SHORT).show()

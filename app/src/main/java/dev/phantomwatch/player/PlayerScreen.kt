@@ -14,7 +14,9 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -80,6 +82,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -116,7 +120,9 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.provider.Resolve
+import dev.phantomwatch.ui.ConfirmDialog
 import dev.phantomwatch.ui.PhantomInstallDialog
+import dev.phantomwatch.ui.screenViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -124,10 +130,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-// 30s lead so instant tap on pill still hits warm cache
+// 30s lead, instant tap on pill still hits warm cache
 private const val PREFETCH_LEAD_MS = 30_000L
 
 @OptIn(UnstableApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 internal fun PlayerScreen(title: String,
     media: Title,
@@ -135,11 +142,12 @@ internal fun PlayerScreen(title: String,
     season: String,
     episode: String,
     onBack: () -> Unit,
-    onGiveUp: (String?) -> Unit,
     onEpisode: (String, String) -> Unit = { _, _ -> },
     onOpenTitle: (Title) -> Unit = {},
     startFullscreen: Boolean = false,) {
     val context = LocalContext.current
+    val container = dev.phantomwatch.di.LocalAppContainer.current
+    val settings = container.settings
     val activity = context as? android.app.Activity
     val token = remember { PlayerUi.token }
     LaunchedEffect(Unit) { PlayerUi.brightness?.let { PlayerUi.applyBrightness(activity, it) } }
@@ -173,11 +181,11 @@ internal fun PlayerScreen(title: String,
     LaunchedEffect(player, buildError) {
         if (buildError != null) AppLog.d("build crash $buildError") else AppLog.d("built")
     }
-    val controller = remember(media.id, season, episode) {
-        PlayerController(context, media, season, episode, meta, resumeScope).also {
+    val controller: PlayerViewModel = screenViewModel("${media.kind}:${media.id}:$season:$episode") {
+        val deps = PlayerDeps(context, container.settings, container.resume, container.downloads)
+        PlayerViewModel(deps, media, season, episode, meta).also {
             it.exoOrNull = player
             it.onBack = onBack
-            it.onGiveUp = onGiveUp
             it.fullscreen = startFullscreen
             it.controls = !startFullscreen
             if (initial != null) it.seed(initial)
@@ -188,25 +196,54 @@ internal fun PlayerScreen(title: String,
     }
     val rs = controller.resolved
     val q = remember(controller.latestTracks) { qualityOf(controller.latestTracks) }
+    val controlsOn by animateFloatAsState(
+        if (rs != null && player != null) 1f else 0f,
+        tween(260, easing = FastOutSlowInEasing),
+        label = "controlsOn",
+    )
     if (rs == null || player == null) {
         if (player == null && buildError != null) {
             PlayerBuildFailed(buildError, onBack)
             return
         }
-        PlayerResolving(
-            title = title,
-            season = season,
-            episode = episode,
-            resolveErr = controller.resolveErr,
-            media = media,
-            overview = overview,
-            fullscreen = startFullscreen,
-            onBack = onBack,
-            onRetry = { controller.retry() },
-            onEpisode = onEpisode,
-            onOpenTitle = onOpenTitle,
-        )
+        CompositionLocalProvider(
+            LocalPlayerChrome provides PlayerChrome(
+                controlsEnabled = false,
+                controlsAlpha = controlsOn,
+                torrentStage = controller.torrentStage,
+                torrentRetrying = controller.torrentRetrying,
+                resolvingProviders = controller.resolvingProviders,
+            ),
+        ) {
+            PlayerResolving(
+                title = title,
+                season = season,
+                episode = episode,
+                resolveErr = controller.resolveErr,
+                media = media,
+                overview = overview,
+                fullscreen = startFullscreen,
+                onBack = onBack,
+                onRetry = { controller.retry() },
+                onEpisode = onEpisode,
+                onOpenTitle = onOpenTitle,
+            )
+        }
         return
+    }
+    if (controller.gaveUp) {
+        ConfirmDialog(
+            title = stringResource(R.string.player_no_stream_title),
+            body = stringResource(R.string.player_no_stream_body),
+            cancel = stringResource(R.string.player_no_stream_back),
+            confirm = stringResource(R.string.common_retry),
+            onCancel = {
+                controller.gaveUp = false
+                onBack()
+            },
+            onConfirm = { controller.retry() },
+            icon = painterResource(R.drawable.ic_no_stream),
+        )
     }
     val stream = rs
     val exo = player
@@ -228,7 +265,10 @@ internal fun PlayerScreen(title: String,
     DisposableEffect(exo) {
         Pip.active = true
         Pip.player = exo
-        onDispose { controller.onScreenDisposed() }
+        onDispose {
+            if (Pip.player === exo) Pip.player = null
+            Pip.active = false
+        }
     }
     LaunchedEffect(controller.latestTracks) { controller.syncEmbedTracks() }
     LaunchedEffect(controller.resolved) { controller.attachResolved() }
@@ -275,8 +315,8 @@ internal fun PlayerScreen(title: String,
     LaunchedEffect(controller.current.url) { controller.subs.runOsSubs() }
     LaunchedEffect(controller.current.url) { controller.subs.sync() }
     LaunchedEffect(controller.current.url) { controller.subs.watchSelection() }
-    val subSize = remember { Settings.sizeScale(Settings.choice(context, Settings.SUBS_SIZE, Settings.SIZE_MEDIUM)) }
-    val subBg = remember { Settings.bgAlpha(Settings.choice(context, Settings.SUBS_BG, Settings.BG_DIM)) }
+    val subSize = remember { Settings.sizeScale(settings.choice(Settings.SUBS_SIZE, Settings.SIZE_MEDIUM)) }
+    val subBg = remember { Settings.bgAlpha(settings.choice(Settings.SUBS_BG, Settings.BG_DIM)) }
     LaunchedEffect(controller.embedNames) { controller.detectEmbedLang() }
 
     DisposableEffect(exo) {
@@ -289,7 +329,7 @@ internal fun PlayerScreen(title: String,
     }
     var episodeSwitch by remember { mutableStateOf(false) }
     LaunchedEffect(controller.episodesOpen) { controller.loadEpisodesDetail() }
-    val skipOn = remember { Settings.on(context, Settings.SKIP_INTRO, true) }
+    val skipOn = remember { settings.on(Settings.SKIP_INTRO, true) }
     LaunchedEffect(controller.current.url, controller.durationMs > 0) {
         controller.setLiveSkipFill(controller.durationMs, skipOn)
     }
@@ -335,7 +375,7 @@ internal fun PlayerScreen(title: String,
                     else -> -1
                 }
                 if (zone == -1 || zone == lastZone) return
-                // enable() reports angle at once so acting on it flips fullscreen on open
+                // enable() reports angle at once, acting on it flips fullscreen on open
                 val first = lastZone == -1
                 lastZone = zone
                 if (first) return
@@ -372,6 +412,7 @@ internal fun PlayerScreen(title: String,
     }
     LaunchedEffect(controller.resolved?.url) {
         controller.locked = false
+        controller.playbackStarted = false
         if (!controller.fullscreen) controller.poke()
         controller.poll()
     }
@@ -507,7 +548,7 @@ internal fun PlayerScreen(title: String,
     ) {
         val canSubs = LiveSubs.enabled || controller.current.subs.isNotEmpty() || controller.subs.osTrack != null ||
             controller.subs.aiSubUrl != null || controller.embedNames.any { it != "und" }
-        // one texture view source, the seek card sizes it by aspect and the swipe hands it an exact rect
+        // one texture view source, seek card sizes it by aspect and swipe hands it exact rect
         val previewSlot: @Composable (Modifier) -> Unit = { mod ->
             AndroidView(
                 factory = { ctx -> TextureView(ctx).also { previewPlayer?.setVideoTextureView(it) } },
@@ -515,106 +556,116 @@ internal fun PlayerScreen(title: String,
                 modifier = mod,
             )
         }
-        PlayerStage(
-            title = if (season.isNotEmpty() && episode.isNotEmpty()) "$title · S$season E$episode" else title,
-            fullscreen = fsUi, seekBar = seekBar,
-            isPlaying = controller.playing,
-            stalled = controller.stalled,
-            positionMs = controller.positionMs,
-            durationMs = controller.durationMs,
-            intro = controller.current.intro, recap = controller.current.recap, dubs = controller.current.dubs,
-            outro = outro,
-            onNextEpisode = next?.let { up -> { onEpisode(up.season, up.episode) } },
-            currentDub = controller.current.dub, onPickDub = controller::playDub,
-            qualities = q.rungs, quality = q.current, qualityNow = controller.nowLabel, onPickQuality = { pickQuality(exo, q.group, it) },
-            mode = if (zoomable) fillMode else 0,
-            safe = if (zoomable) hasSafe else false,
-            onMode = { fillMode = it },
-            speed = controller.speed, onPickSpeed = controller::setSpeed,
-            bufferedMs = controller.bufferedMs, paneH = maxVideoH, settingsBottom = settingsBottom,
-            settingsOpen = if (hostedSettings) controller.settingsOpen else null,
-            onSettingsOpenChange = { controller.settingsOpen = it },
-            controlsVisible = controller.controls && !Pip.inPip,
-            flash = controller.speedNote,
-            swipeHud = controller.swipeHud,
-            seekMark = controller.seekMark,
-            seekInset = seekInset,
-            topPad = topPad,
-            shiftPx = shiftPx,
-            videoShiftPx = videoShiftPx,
-            sheetZoneTopPx = sheetZoneTopPx,
-            onSheetDrag = onSheetDrag,
-            onSheetDragEnd = onSheetDragEnd,
-            titleBelow = titleBelow,
-            lockButton = lockButton,
-            sidebarOpen = controller.episodesOpen,
-            rotateButton = rotateButton, onRotate = onRotate,
-            locked = controller.locked,
-            subsOn = !controller.subs.subsOff,
-            canSubs = canSubs,
-            muted = controller.muted,
-            onScrub = ::scrubTo,
-            preview = { mod -> previewSlot(mod.aspectRatio(videoAspect.coerceIn(1.1f, 2.4f))) },
-            onBack = onBack,
-            onToggleMute = {
-                controller.muted = !controller.muted
-                exo.volume = if (controller.muted) 0f else 1f
-                controller.poke()
-            },
-            onVolumeKey = controller::onVolumeKey,
-            onEpisodes = controller::toggleEpisodes,
-            canEpisodes = media.kind != "movie",
-            onFullscreen = onFullscreen,
-            onTogglePlay = controller::togglePlay,
-            onToggleLock = {
-                controller.locked = !controller.locked
-                if (controller.locked) controller.controls = false
-                else {
-                    if (controller.fullscreen && orientListener.lastZone == 0) controller.toggleFullscreen()
-                    else if (!controller.fullscreen) activity?.requestedOrientation = baseOrientation
+        CompositionLocalProvider(
+            LocalPlayerChrome provides PlayerChrome(
+                controlsAlpha = controlsOn,
+                torrentStage = controller.torrentStage,
+                torrentStarted = controller.playbackStarted,
+                torrentRetrying = controller.torrentRetrying,
+                resolvingProviders = controller.resolvingProviders,
+            ),
+        ) {
+            PlayerStage(
+                title = if (season.isNotEmpty() && episode.isNotEmpty()) "$title · S$season E$episode" else title,
+                fullscreen = fsUi, seekBar = seekBar,
+                isPlaying = controller.playing,
+                stalled = controller.stalled,
+                positionMs = controller.positionMs,
+                durationMs = controller.durationMs,
+                intro = controller.current.intro, recap = controller.current.recap, dubs = controller.current.dubs,
+                outro = outro,
+                onNextEpisode = next?.let { up -> { onEpisode(up.season, up.episode) } },
+                currentDub = controller.current.dub, onPickDub = controller::playDub,
+                qualities = q.rungs, quality = q.current, qualityNow = controller.nowLabel, onPickQuality = { pickQuality(exo, q.group, it) },
+                mode = if (zoomable) fillMode else 0,
+                safe = if (zoomable) hasSafe else false,
+                onMode = { fillMode = it },
+                speed = controller.speed, onPickSpeed = controller::setSpeed,
+                bufferedMs = controller.bufferedMs, paneH = maxVideoH, settingsBottom = settingsBottom,
+                settingsOpen = if (hostedSettings) controller.settingsOpen else null,
+                onSettingsOpenChange = { controller.settingsOpen = it },
+                controlsVisible = controller.controls && !Pip.inPip,
+                flash = controller.speedNote,
+                swipeHud = controller.swipeHud,
+                seekMark = controller.seekMark,
+                seekInset = seekInset,
+                topPad = topPad,
+                shiftPx = shiftPx,
+                videoShiftPx = videoShiftPx,
+                sheetZoneTopPx = sheetZoneTopPx,
+                onSheetDrag = onSheetDrag,
+                onSheetDragEnd = onSheetDragEnd,
+                titleBelow = titleBelow,
+                lockButton = lockButton,
+                sidebarOpen = controller.episodesOpen,
+                rotateButton = rotateButton, onRotate = onRotate,
+                locked = controller.locked,
+                subsOn = !controller.subs.subsOff,
+                canSubs = canSubs,
+                muted = controller.muted,
+                onScrub = ::scrubTo,
+                preview = { mod -> previewSlot(mod.aspectRatio(videoAspect.coerceIn(1.1f, 2.4f))) },
+                onBack = onBack,
+                onToggleMute = {
+                    controller.muted = !controller.muted
+                    exo.volume = if (controller.muted) 0f else 1f
                     controller.poke()
-                }
-            },
-            onSeek = controller::seekTo, onKeySeek = controller::accSeek,
-            onSkipIntro = controller::skipIntro,
-            onInteract = controller::poke,
-            onZoneTap = controller::handleZone,
-            onToggleSubs = {
-                if (canSubs) {
-                    controller.subs.toggle()
-                } else {
-                    Toast.makeText(context, R.string.player_no_subs, Toast.LENGTH_SHORT).show()
-                }
-                controller.poke()
-            },
-            onSwipe = controller::onSwipe,
-            onSwipeEnd = controller::onSwipeEnd,
-            video = { mod ->
-                CompositionLocalProvider(LocalVideoPreview provides previewSlot) {
-                    PlayerVideo(
-                        exo = exo, enhSession = enhSession, videoAspect = videoAspect, maxVideoH = maxVideoH,
-                        mode = if (zoomable) fillMode else 0,
-                        cutL = cutL, cutR = cutR,
-                        onSafe = { hasSafe = it },
-                        onNear = { nearFill = it },
-                        subCues = controller.subCues,
-                        subStyle = subStyle,
-                        subTopPx = subTopPx,
-                        subBgAlpha = subBg,
-                        glow = !controller.episodesOpen,
-                        onEnhSurface = { enhOut = it
-                            if (it == null) enhBound = null },
-                        modifier = mod,
-                    )
-                }
-            },
-        )
+                },
+                onVolumeKey = controller::onVolumeKey,
+                onEpisodes = controller::toggleEpisodes,
+                canEpisodes = media.kind != "movie",
+                onFullscreen = onFullscreen,
+                onTogglePlay = controller::togglePlay,
+                onToggleLock = {
+                    controller.locked = !controller.locked
+                    if (controller.locked) controller.controls = false
+                    else {
+                        if (controller.fullscreen && orientListener.lastZone == 0) controller.toggleFullscreen()
+                        else if (!controller.fullscreen) activity?.requestedOrientation = baseOrientation
+                        controller.poke()
+                    }
+                },
+                onSeek = controller::seekTo, onKeySeek = controller::accSeek,
+                onSkipIntro = controller::skipIntro,
+                onInteract = controller::poke,
+                onZoneTap = controller::handleZone,
+                onToggleSubs = {
+                    if (canSubs) {
+                        controller.subs.toggle()
+                    } else {
+                        Toast.makeText(context, R.string.player_no_subs, Toast.LENGTH_SHORT).show()
+                    }
+                    controller.poke()
+                },
+                onSwipe = controller::onSwipe,
+                onSwipeEnd = controller::onSwipeEnd,
+                video = { mod ->
+                    CompositionLocalProvider(LocalVideoPreview provides previewSlot, LocalBitmapSubs provides controller.subBitmap) {
+                        PlayerVideo(
+                            exo = exo, enhSession = enhSession, videoAspect = videoAspect, maxVideoH = maxVideoH,
+                            mode = if (zoomable) fillMode else 0,
+                            cutL = cutL, cutR = cutR,
+                            onSafe = { hasSafe = it },
+                            onNear = { nearFill = it },
+                            subCues = controller.subCues,
+                            subStyle = subStyle,
+                            subTopPx = subTopPx,
+                            subBgAlpha = subBg,
+                            glow = !controller.episodesOpen,
+                            onEnhSurface = { enhOut = it
+                                if (it == null) enhBound = null },
+                            modifier = mod,
+                        )
+                    }
+                },
+            )
+        }
     }
     val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val tablet = cfg.screenWidthDp >= 840
     Box(Modifier.fillMaxSize()) {
-        if (Settings.on(context, Settings.AUTOPLAY, true)) {
-            NextUpHost(exo, media, season, episode, onEpisode, Settings.nextSeconds(Settings.choice(context, Settings.NEXT_COUNT, 1)))
+        if (settings.on(Settings.AUTOPLAY, true)) {
+            NextUpHost(exo, media, season, episode, onEpisode, Settings.nextSeconds(settings.choice(Settings.NEXT_COUNT, 1)))
         }
         if (Pip.inPip) {
             stage(0.dp, false)

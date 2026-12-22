@@ -1,4 +1,4 @@
-// contract: __pwRun(id, leg, argsJson); window.pw = { http, done, fail, log }
+// contract: __pwRun(id, leg, argsJson), window.pw = { http, done, fail, log }
 // resolve(ctx) -> { formats: [{url,isHls,label,height,english,referer,headers?,enSubs}], subs: [{label,url,src}] }
 // a leg that cannot serve the title returns { formats: [], subs: [], skipped: true }
 // OTA script swaps in on resume, the host rebuilds this realm when it changes
@@ -12,18 +12,29 @@
     return { formats: [], subs: [], skipped: true };
   }
 
-  // pick order: real height, sub over dub, known height, 1080p or higher with en subs,
+  // pick order: real height, sub over dub, known height, preferred rung, 1080p or higher with en subs,
   // fixed rung over auto, en subs, subs with verified english audio, english, height
   // auto height is ladder ceiling not what it serves, 0 height once won and sat dead
   // 268p auto while its own 1080p rung served 804
-  /** @param {Format} f @returns {number[]} */
-  function rankOf(f) {
+  // dub pref flips dub tier, quality pref matches height ahead of 1080p subs rule
+  /** @param {Format} f @param {{prefAudio?: number, prefQuality?: number, prefQualities?: number[], prefAudioLangs?: string[]}} [prefs] @returns {number[]} */
+  function rankOf(f, prefs) {
     var h = typeof f.height === 'number' ? f.height : 0;
     var auto = /-auto$/.test(f.label || '');
+    var p = prefs || {};
+    var dub = f.dub ? 1 : 0;
+    var qh = [0, 720, 1080, 1440, 2160][p.prefQuality || 0] || 0;
+    var qord = Array.isArray(p.prefQualities) && p.prefQualities.length ? p.prefQualities : (qh > 0 ? [qh] : []);
+    var rungs = [720, 1080, 1440, 2160], hr = 0; if (h >= 720) for (var ri = 0; ri < rungs.length; ri++) { if (!hr || Math.abs(rungs[ri] - h) < Math.abs(hr - h)) hr = rungs[ri]; } var qpos = hr > 0 ? qord.indexOf(hr) : -1; if (qpos < 0) qpos = qord.indexOf(0);
+    var qscore = qord.length ? qord.length - (qpos < 0 ? qord.length : qpos) : 0, alangs = Array.isArray(p.prefAudioLangs) ? p.prefAudioLangs : [], ascore = 0;
+    var dl = f.dub ? String(f.dub).toLowerCase() : '';
+    if (dl) for (var ai = 0; ai < alangs.length; ai++) { var want = String(alangs[ai] || '').toLowerCase(); if (want && (dl === want || dl.indexOf(want) === 0)) { ascore = alangs.length - ai; break; } }
     return [
       h < 0 ? 0 : 1,
-      f.dub ? 0 : 1,
+      p.prefAudio === 2 ? dub : (dub ? 0 : 1),
+      ascore,
       h > 0 ? 1 : 0,
+      qscore,
       (f.enSubs && h >= 1080) ? 1 : 0,
       auto ? 0 : 1,
       f.enSubs ? 1 : 0,
@@ -33,11 +44,11 @@
     ];
   }
 
-  /** @param {Format[]} formats @returns {Format[]} */
-  function pwRank(formats) {
+  /** @param {Format[]} formats @param {{prefAudio?: number, prefQuality?: number}} [prefs] @returns {Format[]} */
+  function pwRank(formats, prefs) {
     return (formats || []).slice().sort(function (a, b) {
-      var x = rankOf(a);
-      var y = rankOf(b);
+      var x = rankOf(a, prefs);
+      var y = rankOf(b, prefs);
       for (var i = 0; i < x.length; i++) {
         if (x[i] !== y[i]) return y[i] - x[i];
       }

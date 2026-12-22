@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.SettingsRepository
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.subs.MkvSubs
@@ -29,19 +30,29 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal class SubsDeps(
+    val context: Context,
+    val settings: SettingsRepository,
+    val exo: ExoPlayer,
+    val streamProvider: () -> Stream,
+    val season: String,
+    val episode: String,
+)
+
 internal class SubsController(
-    private val context: Context,
-    private val exo: ExoPlayer,
-    private val streamProvider: () -> Stream,
-    private val season: String,
-    private val episode: String,
+    private val deps: SubsDeps,
     private val scope: CoroutineScope,
     private val tracks: () -> Tracks?,
     private val attach: (List<Sub>, Uri?, Long, Boolean) -> Unit,
 ) {
-    private val stream: Stream get() = streamProvider()
+    private val context: Context get() = deps.context
+    private val settings: SettingsRepository get() = deps.settings
+    private val exo: ExoPlayer get() = deps.exo
+    private val stream: Stream get() = deps.streamProvider()
+    private val season: String get() = deps.season
+    private val episode: String get() = deps.episode
 
-    var subsOff by mutableStateOf(!Settings.on(context, Settings.SUBS_ON, true))
+    var subsOff by mutableStateOf(!settings.on(Settings.SUBS_ON, true))
         private set
     var aiSubUrl by mutableStateOf<String?>(null)
         private set

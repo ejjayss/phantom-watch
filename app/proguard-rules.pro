@@ -8,6 +8,10 @@
     @android.webkit.JavascriptInterface <methods>;
 }
 
+# rustls verifier is called through JNI by class, method and field name
+-keep class org.rustls.platformverifier.CertificateVerifier { *; }
+-keep class org.rustls.platformverifier.VerificationResult { *; }
+
 # okhttp probes for optional TLS providers that are not in the APK
 -dontwarn org.bouncycastle.**
 -dontwarn org.conscrypt.**

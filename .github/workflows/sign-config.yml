@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install --only-binary :all: cryptography==51.0.1
+      - run: "pip install --only-binary :all: cryptography==51.0.1"
       - name: sign
         env:
           OTA_KEY: ${{ secrets.OTA_KEY }}

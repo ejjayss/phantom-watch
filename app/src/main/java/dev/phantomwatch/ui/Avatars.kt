@@ -22,13 +22,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.phantomwatch.di.LocalAppContainer
 import dev.phantomwatch.social.Social
 import java.util.concurrent.ConcurrentHashMap
 
 internal const val ANONYMOUS_AVATAR = "anonymous"
 
 // one identity everywhere: the picked key, else the anonymous face
-internal fun currentAvatarKey(): String = Social.avatarKey() ?: ANONYMOUS_AVATAR
+internal fun currentAvatarKey(social: Social): String = social.avatarKey() ?: ANONYMOUS_AVATAR
 
 // saved once per key, comment sheet decodes every row otherwise
 private val avatarCache = ConcurrentHashMap<String, ImageBitmap>()
@@ -45,11 +46,12 @@ internal fun avatarBitmap(context: Context, name: String): ImageBitmap? {
 @Composable
 internal fun AvatarImage(key: String?, name: String, size: Dp) {
     val ctx = LocalContext.current
+    val social = LocalAppContainer.current.social
     val bmp = remember(key) { key?.let { avatarBitmap(ctx, it) } }
     when {
         bmp != null -> Image(bmp, null, Modifier.size(size))
         key != null && key.contains('/') -> AsyncImage(
-            model = Social.imageUrl(key),
+            model = social.imageUrl(key),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(size).clip(CircleShape),

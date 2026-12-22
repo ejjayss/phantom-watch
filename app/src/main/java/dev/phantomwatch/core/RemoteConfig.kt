@@ -3,6 +3,7 @@ package dev.phantomwatch.core
 import android.content.Context
 import android.util.Base64
 import dev.phantomwatch.BuildConfig
+import dev.phantomwatch.data.StoreMigrations
 import okhttp3.Request
 import org.json.JSONObject
 import java.security.KeyFactory
@@ -32,6 +33,7 @@ object RemoteConfig {
     fun load(ctx: Context) {
         val app = ctx.applicationContext
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs?.let { StoreMigrations.stamp(it, "cfg") }
         pub = pubKey(app)
         val asset = try {
             app.assets.open("providers.json").bufferedReader().use { it.readText() }
@@ -98,6 +100,15 @@ object RemoteConfig {
     fun tmdbBase(): String = (svc("tmdb", "base") ?: "https://api.themoviedb.org/3").trimEnd('/')
 
     fun tmdbImage(): String = (svc("tmdb", "image") ?: "https://image.tmdb.org/t/p/").trimEnd('/') + "/"
+
+    fun oracleCatalog(): String? = svc("oracle", "catalog")
+
+    fun oracleIds(): Set<String>? {
+        val arr = root.optJSONObject("services")?.optJSONObject("oracle")?.optJSONArray("ids") ?: return null
+        return buildSet {
+            for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotEmpty() }?.let(::add)
+        }
+    }
 
     fun script(): String? = script
 

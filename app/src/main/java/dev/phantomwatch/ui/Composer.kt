@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
+import dev.phantomwatch.di.LocalAppContainer
 
 internal data class ComposerField(
     val text: TextFieldValue,
@@ -90,7 +91,8 @@ internal data class ComposerUi(
 @Composable
 internal fun Composer(field: ComposerField, ui: ComposerUi) {
     val ctx = LocalContext.current
-    val mine = remember { avatarBitmap(ctx, currentAvatarKey()) }
+    val social = LocalAppContainer.current.social
+    val mine = remember { avatarBitmap(ctx, currentAvatarKey(social)) }
     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(DividerInk))
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 8.dp, bottom = 8.dp)) {

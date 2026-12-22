@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import androidx.compose.ui.graphics.asAndroidBitmap
 import dev.phantomwatch.R
+import dev.phantomwatch.di.appContainer
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.ui.ANONYMOUS_AVATAR
 import dev.phantomwatch.ui.avatarBitmap
@@ -79,10 +80,10 @@ object PushArt {
         if (key.isNullOrBlank()) return null
         avatarBitmap(context, key)?.let { return it.asAndroidBitmap() }
         if (key == ANONYMOUS_AVATAR) return null
-        return remoteBitmap(Social.imageUrl(key), 256)
+        return remoteBitmap(context.appContainer().social.imageUrl(key), 256)
     }
 
-    // cap longest side and total pixels, not just both-sides-large: a thin
+    // cap longest side and total pixels, not just both sides large: a thin
     // 60000x1000 image would otherwise decode at full size (~240 MB)
     private fun sampleSize(outWidth: Int, outHeight: Int, maxDim: Int): Int {
         var sample = 1

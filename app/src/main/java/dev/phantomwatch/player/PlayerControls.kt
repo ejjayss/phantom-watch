@@ -124,7 +124,11 @@ internal fun PlayerTopBar(
     onFullscreen: () -> Unit,
     onToggleSubs: () -> Unit,
 ) {
+    val chrome = LocalPlayerChrome.current
     val subsActive = subsOn && canSubs
+    val a = chrome.controlsAlpha.coerceIn(0f, 1f)
+    val ccAlpha = if (!canSubs) 0.4f else 0.4f + 0.6f * a
+    val gearAlpha = if (!canSettings) 0.4f else 0.4f + 0.6f * a
     // 48dp boxes: 20dp glyph with padding around it only taps inside glyph itself
     val iconBox = Modifier.size(48.dp).clip(CircleShape)
     val cfg = LocalConfiguration.current
@@ -171,7 +175,7 @@ internal fun PlayerTopBar(
                 Icon(
                     painterResource(if (subsActive) R.drawable.ic_cc_on else R.drawable.ic_cc_off),
                     contentDescription = if (subsActive) stringResource(R.string.player_subs_off) else stringResource(R.string.player_subs_on),
-                    tint = Color.White.copy(alpha = if (canSubs) 1f else 0.4f),
+                    tint = Color.White.copy(alpha = ccAlpha),
                     modifier = Modifier.size(glyphSize),
                 )
             }
@@ -186,7 +190,7 @@ internal fun PlayerTopBar(
                 Icon(
                     painterResource(R.drawable.ic_settings),
                     contentDescription = stringResource(R.string.player_settings),
-                    tint = if (settingsOn) Cyan else Color.White.copy(alpha = if (canSettings) 1f else 0.4f),
+                    tint = if (settingsOn) Cyan else Color.White.copy(alpha = gearAlpha),
                     modifier = Modifier.size(glyphSize),
                 )
             }
@@ -275,13 +279,11 @@ internal fun PlayerSeekBar(
                                 dragging = false
                                 onScrub(null)
                                 scrub?.let { onSeek(it) }
-                                onInteract()
                             },
                             onDragCancel = {
                                 dragging = false
                                 onScrub(null)
                                 scrub?.let { onSeek(it) }
-                                onInteract()
                             },
                             onHorizontalDrag = { change, _ -> onScrub(seekAt(change.position.x, false)) },
                         )

@@ -1,4 +1,5 @@
-import { rewrite } from './playlist.js';
+// oracle tree owns only copy, wrangler bundles it into worker
+import { rewrite } from '../server/pw/playlist.js';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

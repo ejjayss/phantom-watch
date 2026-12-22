@@ -24,11 +24,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,34 +43,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.R
+import dev.phantomwatch.di.LocalAppContainer
 import dev.phantomwatch.social.InboxItem
-import dev.phantomwatch.social.Social
-import dev.phantomwatch.social.fetchNotifications
-import dev.phantomwatch.social.markAllNotificationsRead
-import dev.phantomwatch.social.markNotificationRead
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @Composable
 internal fun InboxScreen(onClose: () -> Unit, onOpen: (InboxItem) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<InboxItem>?>(null) }
-    val list = items
+    val container = LocalAppContainer.current
+    val vm: InboxViewModel = screenViewModel(Unit) { InboxViewModel(container.social) }
+    val list = vm.items
     val hasUnread = list?.any { !it.read } == true
 
     BackHandler { onClose() }
-    LaunchedEffect(Unit) {
-        items = withContext(Dispatchers.IO) { Social.fetchNotifications() }
-    }
 
     Column(
         Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        InboxHeader(hasUnread, onClose) {
-            scope.launch(Dispatchers.IO) { Social.markAllNotificationsRead() }
-            items = items?.map { it.copy(read = true) }
-        }
+        InboxHeader(hasUnread, onClose) { vm.markAllRead() }
         when {
             list == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Cyan, modifier = Modifier.size(32.dp))
@@ -98,8 +84,8 @@ internal fun InboxScreen(onClose: () -> Unit, onOpen: (InboxItem) -> Unit) {
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.id }) { item ->
-                    InboxRow(item) {
-                        scope.launch(Dispatchers.IO) { Social.markNotificationRead(item.id) }
+                    InboxRow(vm, item) {
+                        vm.markRead(item.id)
                         onOpen(item)
                     }
                 }
@@ -143,12 +129,12 @@ private fun InboxHeader(hasUnread: Boolean, onClose: () -> Unit, onMarkAll: () -
 }
 
 @Composable
-private fun InboxRow(item: InboxItem, onOpen: () -> Unit) {
+private fun InboxRow(vm: InboxViewModel, item: InboxItem, onOpen: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable { onOpen() }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        InboxAvatar(item.avatarKey, item.title)
+        InboxAvatar(vm, item.avatarKey, item.title)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -159,7 +145,7 @@ private fun InboxRow(item: InboxItem, onOpen: () -> Unit) {
                 item.body, color = NameInk, fontSize = 13.sp, fontFamily = WorkSans,
                 maxLines = 2,
             )
-            val ago = Social.ago(item.at)
+            val ago = vm.ago(item.at)
             val kindLabel = stringResource(
                 if (item.kind == "mention") R.string.inbox_kind_mention else R.string.inbox_kind_reply,
             )
@@ -178,13 +164,13 @@ private fun InboxRow(item: InboxItem, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun InboxAvatar(key: String?, name: String) {
+private fun InboxAvatar(vm: InboxViewModel, key: String?, name: String) {
     val ctx = LocalContext.current
     val bmp = remember(key) { key?.let { avatarBitmap(ctx, it) } }
     when {
         bmp != null -> Image(bmp, null, Modifier.size(40.dp))
         key != null && key.contains('/') -> AsyncImage(
-            model = Social.imageUrl(key),
+            model = vm.imageUrl(key),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.size(40.dp).clip(CircleShape),

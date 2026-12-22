@@ -27,9 +27,9 @@ internal fun PlayerWide(
     onOpenTitle: (Title) -> Unit,
     stage: @Composable (Dp, Pair<Float, Float>?) -> Unit,
 ) {
-    val ctx = LocalContext.current
+    val settings = dev.phantomwatch.di.LocalAppContainer.current.settings
     val subScale = remember {
-        Settings.sizeScale(Settings.choice(ctx, Settings.SUBS_SIZE, Settings.SIZE_MEDIUM))
+        Settings.sizeScale(settings.choice(Settings.SUBS_SIZE, Settings.SIZE_MEDIUM))
     }
     if (tablet) {
         val subPx = with(LocalDensity.current) {

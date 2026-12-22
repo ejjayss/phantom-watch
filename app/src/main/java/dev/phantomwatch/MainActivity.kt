@@ -1,7 +1,6 @@
 package dev.phantomwatch
 
 import android.os.Bundle
-import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -11,13 +10,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.Modifier
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import dev.phantomwatch.agent.PlayRequest
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Push
 import dev.phantomwatch.core.PushOpen
 import dev.phantomwatch.core.RemoteConfig
-import dev.phantomwatch.core.SplashGate
 import dev.phantomwatch.core.UpdateNotice
 import dev.phantomwatch.player.PhantomDownload
 import dev.phantomwatch.player.Pip
@@ -33,11 +30,6 @@ class MainActivity : ComponentActivity() {
         ) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val splash = installSplashScreen()
-        val bornAt = SystemClock.uptimeMillis()
-        splash.setKeepOnScreenCondition {
-            !SplashGate.ready && SystemClock.uptimeMillis() - bornAt < 2500
-        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -79,9 +71,12 @@ class MainActivity : ComponentActivity() {
             },
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
         )
+        val container = (application as PhantomApp).container
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(), typography = PhantomTypography()) {
-                Surface(modifier = Modifier.fillMaxSize()) { AppRoot() }
+            androidx.compose.runtime.CompositionLocalProvider(dev.phantomwatch.di.LocalAppContainer provides container) {
+                MaterialTheme(colorScheme = darkColorScheme(), typography = PhantomTypography()) {
+                    Surface(modifier = Modifier.fillMaxSize()) { AppRoot() }
+                }
             }
         }
         UpdateNotice.show(this)

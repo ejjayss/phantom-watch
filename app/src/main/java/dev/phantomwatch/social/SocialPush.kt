@@ -27,7 +27,7 @@ internal suspend fun Social.registerPushToken(token: String) {
     var r = postToken()
     if (r.code !in 200..299) {
         // stranded by an earlier account switch: the row is owned by the old
-        // uid, or prefs were cleared so we no longer know it; claim server
+        // uid, or prefs were cleared so we no longer know it, claim server
         // side (caller names the token) and retry the upsert once
         call(
             "/rest/v1/rpc/claim_push_token", "POST", at,
@@ -73,7 +73,7 @@ internal suspend fun Social.syncHandle() {
     )
     val r = postHandle(h)
     // display name already taken as another user handle: keep the unique
-    // pseudonym instead of silently staying mention-less
+    // pseudonym instead of silently staying mention less
     if (r.code !in 200..299 && h != fallback) postHandle(fallback)
 }
 
@@ -123,7 +123,7 @@ data class InboxItem(
     val read: Boolean,
 )
 
-internal suspend fun Social.fetchNotifications(limit: Int = 60): List<InboxItem> {
+internal suspend fun Social.fetchNotificationsRemote(limit: Int = 60): List<InboxItem> {
     val (at, _) = session() ?: return emptyList()
     val r = call(
         "/rest/v1/notifications?select=id,kind,title,body,actor_avatar,media_kind,tmdb_id,comment_id" +
@@ -151,7 +151,7 @@ internal suspend fun Social.fetchNotifications(limit: Int = 60): List<InboxItem>
     }
 }
 
-internal suspend fun Social.markNotificationRead(id: Long) {
+internal suspend fun Social.markNotificationReadRemote(id: Long) {
     val (at, _) = session() ?: return
     call(
         "/rest/v1/notifications?id=eq.$id", "PATCH", at,
@@ -190,7 +190,7 @@ internal suspend fun Social.markNotificationReadForComment(commentId: Long) {
     )
 }
 
-internal suspend fun Social.markAllNotificationsRead() {
+internal suspend fun Social.markAllNotificationsReadRemote() {
     val (at, uid) = session() ?: return
     call(
         "/rest/v1/notifications?user_id=eq.$uid&read_at=is.null", "PATCH", at,

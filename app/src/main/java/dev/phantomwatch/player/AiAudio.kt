@@ -1,18 +1,23 @@
 package dev.phantomwatch.player
 
 import android.content.Context
+import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import dev.phantomwatch.core.AppLog
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.floor
 
-// taps decoded PCM as 16 kHz mono; playback is untouched
+// taps decoded PCM as 16 kHz mono, playback is untouched
 internal object AiAudio : BaseAudioProcessor() {
     @Volatile
     var sink: ((ShortArray) -> Unit)? = null
@@ -66,6 +71,28 @@ internal object AiAudio : BaseAudioProcessor() {
             .setEnableFloatOutput(enableFloatOutput)
             .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
             .build()
+
+        override fun buildAudioRenderers(
+            context: Context,
+            extensionRendererMode: Int,
+            mediaCodecSelector: MediaCodecSelector,
+            enableDecoderFallback: Boolean,
+            audioSink: AudioSink,
+            eventHandler: Handler,
+            eventListener: AudioRendererEventListener,
+            out: ArrayList<Renderer>,
+        ) {
+            if (Ac3AudioDecoder.load()) {
+                out.add(Ac3AudioRenderer(eventHandler, eventListener, audioSink))
+                AppLog.d("ac3 renderer on")
+            } else {
+                AppLog.d("ac3 renderer off load failed")
+            }
+            super.buildAudioRenderers(
+                context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback,
+                audioSink, eventHandler, eventListener, out,
+            )
+        }
     }
 
     private fun convert(bytes: ByteArray, size: Int) {

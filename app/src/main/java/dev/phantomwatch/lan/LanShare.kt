@@ -35,7 +35,7 @@ internal object LanShare {
     private var session: Session? = null
     private var server: LanServer? = null
 
-    // called from sourceFor on every attach, so it must stay allocation-light and non-blocking
+    // called from sourceFor on every attach, must stay allocation light and non blocking
     fun onStream(stream: Stream, subs: List<Sub>) {
         session = if (stream.url.startsWith("http")) {
             Session(stream, subs.filter { it.url.startsWith("http") })
@@ -82,7 +82,7 @@ internal object LanShare {
         }
     }
 
-    // Wi-Fi first, then any other live IPv4 interface: a hotspot is not modelled as a network
+    // wifi first, then any other live IPv4 interface: a hotspot is not modelled as a network
     private fun addresses(context: Context): List<String> {
         val out = LinkedHashSet<String>()
         wifiAddress(context)?.let(out::add)
@@ -109,6 +109,6 @@ internal object LanShare {
             .toList()
     }.getOrDefault(emptyList())
 
-    private const val TOKEN_LEN = 8
+    private const val TOKEN_LEN = 16
     private val SKIP = listOf("rmnet", "tun", "ppp", "dummy")
 }

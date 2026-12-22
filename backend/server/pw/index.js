@@ -23,6 +23,7 @@ const ban = (f) => { const h = hostOf(f.url); if (h) DEAD.set(h, Date.now() + BA
 const forgive = (f) => { DEAD.delete(hostOf(f.url)); };
 
 if (!SECRET) { console.error('PW_SECRET missing'); process.exit(1); }
+if (!KEY) { console.error('PW_KEY missing'); process.exit(1); }
 
 const DIR = process.env.PW_ASSETS || path.join(__dirname, 'assets');
 const cfg = JSON.parse(fs.readFileSync(path.join(DIR, 'providers.json'), 'utf8'));
@@ -379,7 +380,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === '/resolve') {
       if (req.method !== 'POST') return text(res, 405, 'POST');
-      if (KEY && req.headers['x-pw-key'] !== KEY) return text(res, 401, 'key');
+      if (req.headers['x-pw-key'] !== KEY) return text(res, 401, 'key');
       return await handleResolve(req, res, baseOf(req));
     }
     if (u.pathname === '/p') return await handleProxy(req, res, u.searchParams);

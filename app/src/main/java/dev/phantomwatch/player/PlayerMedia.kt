@@ -28,6 +28,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
+import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.lan.LanShare
@@ -55,20 +56,30 @@ internal fun pickEmbedOverride(exo: ExoPlayer, group: TrackGroup?, idx: Int, why
     }
 }
 
-internal fun configsFor(subs: List<Sub>, firstUri: Uri? = null): List<MediaItem.SubtitleConfiguration> =
-    Subtitles.englishFirst(subs).mapIndexed { i, sub ->
+internal fun subLangCode(label: String): String = Subtitles.langCodeFor(label) ?: "en"
+
+internal fun configsFor(
+    subs: List<Sub>,
+    firstUri: Uri? = null,
+    preferredCodes: List<String> = listOf("en"),
+): List<MediaItem.SubtitleConfiguration> {
+    val ranked = Subtitles.rankCandidates(subs, preferredCodes)
+    val codes = ranked.map { Subtitles.langCodeFor(it.label) ?: if (it.label.contains("english", true)) "en" else null }
+    val defaultIdx = codes.indexOfFirst { it != null && it in preferredCodes }.takeIf { it >= 0 }
+        ?: codes.indexOfFirst { it == "en" }.takeIf { it >= 0 }
+        ?: 0
+    return ranked.mapIndexed { i, sub ->
         val uri = if (i == 0 && firstUri != null) firstUri else Uri.parse(sub.url)
         MediaItem.SubtitleConfiguration.Builder(uri)
             .setMimeType(Subtitles.mimeOf(uri.toString()))
-            .setLanguage("en")
+            .setLanguage(subLangCode(sub.label))
             .setLabel(sub.label)
             .apply {
-                if (sub.label.contains("english", true)) {
-                    setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                }
+                if (i == defaultIdx) setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
             }
             .build()
     }
+}
 
 @OptIn(UnstableApi::class)
 internal fun itemFor(
@@ -100,7 +111,7 @@ internal fun hasEnglishSubs(subs: List<Sub>): Boolean = subs.any { looksEnglish(
 internal fun hasReliableEnSubs(subs: List<Sub>): Boolean =
     subs.any { looksEnglish(it.label) && it.src != "love" }
 
-// the format en subs flag is the leg manifest call, labels alone miss sdh style names
+// format en subs flag is leg manifest call, labels alone miss sdh style names
 internal fun reliableSubs(enSubs: Boolean, subs: List<Sub>): Boolean =
     (enSubs && subs.isNotEmpty()) || hasReliableEnSubs(subs)
 
@@ -191,14 +202,14 @@ internal fun mediaHeaders(
         ref + (auth?.let { mapOf("Authorization" to it) } ?: emptyMap())
 }
 
-// 429 is a rate limit and 403 an expired token or geo block, retrying holds the
-// player on a spinner for the same response so surface it and let player switch legs
+// 429 is rate limit and 403 expired token or geo block, retrying holds player
+// on spinner for same response, surface it and let player switch legs
 @UnstableApi
 private class FailFastLoadPolicy : DefaultLoadErrorHandlingPolicy(6) {
     override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
         val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
         if (code == 403 || code == 429) return C.TIME_UNSET
-        // dead dns will not heal inside the retry window, surface it so fallback switches leg
+        // dead dns will not heal inside retry window, surface it, fallback switches leg
         val deadDns = generateSequence<Throwable>(loadErrorInfo.exception) { it.cause }
             .any { it is java.net.UnknownHostException }
         if (deadDns) return C.TIME_UNSET
@@ -206,8 +217,8 @@ private class FailFastLoadPolicy : DefaultLoadErrorHandlingPolicy(6) {
     }
 }
 
-// 403 or 429 is this url's token or rate window not the host so banning host is
-// how one expired segment hid a healthy cdn, only expired dns is worth a ban
+// 403 or 429 is url token or rate window not host, banning host is
+// how one expired segment hid healthy cdn, only expired dns is worth ban
 internal fun noteDeadHost(chain: String, code: Int?, url: String) {
     when {
         chain.contains("UnknownHostException") -> {
@@ -251,20 +262,19 @@ internal fun buildMediaFactory(
             },
         ).setLoadErrorHandlingPolicy(retry)
     }
-    // okhttp drops a dead keep alive connection, the old httpurlconnection hung on it
+    // okhttp drops dead keep alive connection, old httpurlconnection hung on it
     val http = OkHttpDataSource.Factory(
         Http.client.newBuilder()
-            // a segment can be slow, the per read timeout is the guard
             .callTimeout(0, TimeUnit.MILLISECONDS)
             .connectTimeout(15, TimeUnit.SECONDS)
-            // stalled segment socket retried at read timeout, 5s halves the freeze
+            // stalled segment socket retried at read timeout, 5s halves freeze
             .readTimeout(5, TimeUnit.SECONDS)
             .build(),
     )
         .setUserAgent(headers.getValue("User-Agent"))
         .setDefaultRequestProperties(headers)
     // cached subs are file:// while stream is https, http only factory loads track no cues
-    // loads the track and never the cues
+    // loads track and never cues
     return DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http))
         .setLoadErrorHandlingPolicy(retry)
 }
@@ -279,7 +289,7 @@ internal fun sourceFor(
 ): MediaSource {
     LanShare.onStream(stream, subs)
     return buildMediaFactory(context, stream, mediaHeaders(stream))
-        .createMediaSource(itemFor(stream.url, stream.isHls, configsFor(subs, firstUri), meta))
+        .createMediaSource(itemFor(stream.url, stream.isHls, configsFor(subs, firstUri, Settings.subLangCodes(context)), meta))
 }
 
 @OptIn(UnstableApi::class)
@@ -289,9 +299,9 @@ internal fun buildPreviewPlayer(context: android.content.Context, stream: Stream
         val params = buildUponParameters()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-        // adaptive streams can serve a small rendition, a scrub only needs a frame to look at
-        // and a 1080p seek costs more than the picture is worth. single file sources keep their
-        // only track, capping there would leave the preview with nothing to show
+        // adaptive streams can serve small rendition, scrub only needs frame to look at
+        // and 1080p seek costs more than picture is worth, single file sources keep their
+        // only track, capping there would leave preview with nothing to show
         if (stream.isHls) params.setMaxVideoSizeSd()
         parameters = params.build()
     }

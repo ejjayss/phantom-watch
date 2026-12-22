@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.phantomwatch.R
+import dev.phantomwatch.di.LocalAppContainer
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.social.StatsCodec
 import dev.phantomwatch.ui.AvatarImage
@@ -71,11 +72,12 @@ internal fun ReactionsSheet(
     reactionCounts: Map<Int, Int>,
     onDismiss: () -> Unit,
 ) {
+    val social = LocalAppContainer.current.social
     var filter by rememberSaveable { mutableStateOf<Int?>(null) }
     var reactors by remember(kind, tmdbId) { mutableStateOf(StatsCodec.cachedReactors(kind, tmdbId)) }
     var failed by remember(kind, tmdbId) { mutableStateOf(false) }
     LaunchedEffect(kind, tmdbId) {
-        val r = Social.titleReactors(kind, tmdbId)
+        val r = social.titleReactors(kind, tmdbId)
         if (r == null) { if (reactors == null) failed = true } else reactors = r
     }
     val shown = reactors.orEmpty().filter { filter == null || it.reaction == filter }

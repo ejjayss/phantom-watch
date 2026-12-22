@@ -102,6 +102,7 @@ import dev.phantomwatch.data.Episode
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
+import dev.phantomwatch.di.LocalAppContainer
 import dev.phantomwatch.lan.LanShare
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.ui.Bg
@@ -158,6 +159,7 @@ fun PlayerPanel(
     fullscreen: Boolean = false,
     onDownload: (() -> Unit)? = null,
 ) {
+    val social = LocalAppContainer.current.social
     val key = RemoteConfig.tmdbKey()
     var detail by remember(media.id) { mutableStateOf(DetailCache.detail(media.kind, media.id)) }
     LaunchedEffect(media.id) {
@@ -179,14 +181,14 @@ fun PlayerPanel(
     var showReactions by remember { mutableStateOf(false) }
     LaunchedEffect(showComments) { onSheetLock?.invoke(showComments) }
     var stats by remember(media.kind, media.id) {
-        mutableStateOf(Social.cachedStats(media.kind, tmdbId) ?: Social.Stats())
+        mutableStateOf(social.cachedStats(media.kind, tmdbId) ?: Social.Stats())
     }
     LaunchedEffect(media.kind, media.id) {
         if (tmdbId > 0) {
-            Social.preloadReactors(media.kind, tmdbId)
-            Social.preloadComments(media.kind, tmdbId)
-            Social.stats(media.kind, tmdbId)?.let { fresh -> stats = fresh.copy(comments = stats.comments) }
-            Social.commentCount(media.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+            social.preloadReactors(media.kind, tmdbId)
+            social.preloadComments(media.kind, tmdbId)
+            social.stats(media.kind, tmdbId)?.let { fresh -> stats = fresh.copy(comments = stats.comments) }
+            social.commentCount(media.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
         }
     }
 
@@ -195,7 +197,7 @@ fun PlayerPanel(
         val refresh = showComments || commentsWasOpen
         commentsWasOpen = showComments
         if (refresh && tmdbId > 0) {
-            Social.commentCount(media.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
+            social.commentCount(media.kind, tmdbId)?.let { stats = stats.copy(comments = it) }
         }
     }
 
@@ -230,10 +232,10 @@ fun PlayerPanel(
     val scopeUi = rememberCoroutineScope()
     val cast: (Int) -> Unit = { v ->
         val prev = stats
-        if (Social.enabled && tmdbId > 0) {
+        if (social.enabled && tmdbId > 0) {
             stats = prev.toggled(v)
             scopeUi.launch {
-                val updated = Social.vote(media.kind, tmdbId, v)
+                val updated = social.vote(media.kind, tmdbId, v)
                 stats = updated?.let { u ->
                     val kept = if (u.reactionCounts.isEmpty() && stats.reactionCounts.isNotEmpty()) {
                         u.copy(reactions = stats.reactions, reactionCounts = stats.reactionCounts)

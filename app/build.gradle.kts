@@ -101,7 +101,8 @@ android {
         buildConfigField("String", "TELEMETRY_KEY", "\"${localProps.getProperty("TELEMETRY_KEY", "")}\"")
         buildConfigField("String", "UPDATE_CERT_SHA256", "\"\"")
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // native libs ship arm64 only, 32 bit build would lack them
+            abiFilters += "arm64-v8a"
         }
     }
 
@@ -184,9 +185,6 @@ androidComponents {
     onVariants { variant ->
         variant.sources.res?.addGeneratedSourceDirectory(syncSharedStrings) { it.outputDir }
     }
-    onVariants(selector().withBuildType("debug")) { variant ->
-        variant.packaging.jniLibs.excludes.add("lib/armeabi-v7a/**")
-    }
 }
 
 ksp {
@@ -198,8 +196,10 @@ dependencies {
     implementation(project(":shared"))
     implementation(platform(libs.compose.bom))
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)

@@ -112,11 +112,26 @@ class PlayerMediaTest {
     }
 
     @Test
+    fun subLangCodesFromLabels() {
+        assertEquals("en", subLangCode("English"))
+        assertEquals("en", subLangCode("English SDH"))
+        assertEquals("ja", subLangCode("Japanese"))
+        assertEquals("es", subLangCode("Spanish"))
+        assertEquals("es", subLangCode("Español"))
+        assertEquals("fr", subLangCode("Français"))
+        assertEquals("de", subLangCode("Deutsch"))
+        assertEquals("ko", subLangCode("Korean"))
+        // unknown provider labels keep old english default, auto select unchanged
+        assertEquals("en", subLangCode("US - AMZN"))
+        assertEquals("en", subLangCode("SDH"))
+    }
+
+    @Test
     fun loveSubsNotTrustedForOsSkip() {
-        // love subs: not reliable, so OS should still run
+        // love subs: not reliable, OS should still run
         val loveSubs = listOf(Sub("English", "https://cdn/en.vtt", "love"))
         assertFalse(hasReliableEnSubs(loveSubs))
-        // hianime subs: trusted, so OS can skip
+        // hianime subs: trusted, OS can skip
         val hianimeSubs = listOf(Sub("English", "https://cdn/en.vtt", "hianime"))
         assertTrue(hasReliableEnSubs(hianimeSubs))
         // mixed: reliable source wins
@@ -136,7 +151,7 @@ class PlayerMediaTest {
     @Test
     fun loadControlConfiguresBufferDurations() {
         val lc = loadControl(90_000)
-        // -10s double tap must land inside retained window or it fetches from CDN again
+        // -10s double tap must land inside retained window or it fetches from cdn again
         assertEquals(30_000_000L, lc.getBackBufferDurationUs(androidx.media3.exoplayer.analytics.PlayerId.UNSET))
         assertTrue(lc.retainBackBufferFromKeyframe(androidx.media3.exoplayer.analytics.PlayerId.UNSET))
     }

@@ -98,6 +98,7 @@ import androidx.compose.ui.zIndex
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Dub
+import dev.phantomwatch.provider.TorrentStage
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
 import dev.phantomwatch.ui.Slate200
@@ -196,6 +197,9 @@ fun PlayerStage(
     onSwipeEnd: () -> Unit,
     video: @Composable (Modifier) -> Unit,
 ) {
+    val chromeState = LocalPlayerChrome.current
+    val controlsEnabled = chromeState.controlsEnabled
+    val controlsAlpha = chromeState.controlsAlpha
     val zone = rememberUpdatedState(sheetZoneTopPx)
     var headerH by remember { mutableFloatStateOf(0f) }
     var ownSettings by remember { mutableStateOf(false) }
@@ -266,7 +270,7 @@ fun PlayerStage(
         onScrub(null)
         if (f != null) {
             seekHold = f
-            onSeek(f)
+            seekBarTo(f)
         }
     }
     // second finger makes pinch, first finger drag would seek under it or change brightness
@@ -506,7 +510,18 @@ fun PlayerStage(
                 )
             }
         }
+        var longStall by remember { mutableStateOf(false) }
+        LaunchedEffect(stalled) {
+            if (stalled) {
+                delay(3000)
+                longStall = true
+            } else {
+                longStall = false
+            }
+        }
         val chrome = controlsVisible && !locked && swipeHud == null && seekSwipe == null
+        val controlAlpha = 0.4f + 0.6f * controlsAlpha.coerceIn(0f, 1f)
+        val controlTint = Color.White.copy(alpha = controlAlpha)
         AnimatedVisibility(
             visible = chrome,
             enter = fadeIn(tween(250, easing = FastOutSlowInEasing)),
@@ -529,7 +544,7 @@ fun PlayerStage(
                             durationMs = durationMs,
                             bufferedMs = bufferedMs,
                             slim = false,
-                            locked = locked,
+                            locked = locked || !controlsEnabled,
                             thumb = true,
                             onSeek = ::seekBarTo,
                             onInteract = onInteract,
@@ -546,7 +561,8 @@ fun PlayerStage(
                     ) {
                         Text(
                             "${playerClock(positionMs)} / ${playerClock(durationMs)}",
-                            color = Slate200, fontSize = clockSize, fontFamily = WorkSans,
+                            color = Slate200.copy(alpha = controlAlpha),
+                            fontSize = clockSize, fontFamily = WorkSans,
                             modifier = Modifier.weight(1f),
                         )
                         if (fullscreen && landscapePhone && canEpisodes) {
@@ -556,6 +572,7 @@ fun PlayerStage(
                                     .focusRing(RoundedCornerShape(28.dp)).clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                                        enabled = controlsEnabled,
                                     ) { onEpisodes() }
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -563,14 +580,14 @@ fun PlayerStage(
                             ) {
                                 Text(
                                     stringResource(R.string.player_episodes_short),
-                                    color = Color.White, fontSize = 12.sp, fontFamily = WorkSans,
+                                    color = controlTint, fontSize = 12.sp, fontFamily = WorkSans,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Icon(
                                     painterResource(R.drawable.ic_episodes),
                                     contentDescription = stringResource(R.string.player_episodes),
-                                    tint = Color.White, modifier = Modifier.size(ctrlIcon),
+                                    tint = controlTint, modifier = Modifier.size(ctrlIcon),
                                 )
                             }
                         }
@@ -578,19 +595,21 @@ fun PlayerStage(
                             Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                                enabled = controlsEnabled,
                             ) { onToggleMute() },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
                                 contentDescription = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
-                                tint = Color.White, modifier = Modifier.size(ctrlIcon),
+                                tint = controlTint, modifier = Modifier.size(ctrlIcon),
                             )
                         }
                         Box(
                             Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                                enabled = controlsEnabled,
                             ) { onFullscreen() },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -598,7 +617,7 @@ fun PlayerStage(
                                 painterResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
                                 contentDescription =
                                     if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
-                                tint = Color.White, modifier = Modifier.size(ctrlIcon),
+                                tint = controlTint, modifier = Modifier.size(ctrlIcon),
                             )
                         }
                     }
@@ -731,8 +750,8 @@ fun PlayerStage(
                 slim = !controlsVisible,
                 locked = locked,
                 thumb = false,
-                onSeek = onSeek,
-                onInteract = onInteract,
+                onSeek = ::seekBarTo,
+                onInteract = { if (controlsVisible) onInteract() },
                 onScrub = onScrub,
                 preview = preview,
                 modifier = Modifier.align(Alignment.BottomStart)
@@ -818,12 +837,26 @@ fun PlayerStage(
                 }
             }
         }
-        if (stalled && showSpinner) {
-            Box(
-                Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) },
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
+        AnimatedVisibility(
+            visible = stalled && showSpinner,
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(220, easing = FastOutSlowInEasing)),
+            modifier = Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) },
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (chromeState.torrentStarted) {
+                    if (longStall) {
+                        CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
+                    }
+                } else {
+                    PlayerLoader(
+                        torrentStageMessage(
+                            chromeState.torrentStage,
+                            chromeState.torrentRetrying,
+                            chromeState.resolvingProviders,
+                        ) ?: stringResource(R.string.player_buffering_stream),
+                    )
+                }
             }
         }
         if (settings && !hostedSettings) {

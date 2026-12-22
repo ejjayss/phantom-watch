@@ -43,6 +43,8 @@ object DeadHosts {
     private fun ban(url: String, until: Long) {
         val h = hostOf(url)
         if (h.isEmpty()) return
+        // loopback is local torrent server, banning it kills every torrent stream
+        if (h == "127.0.0.1" || h == "localhost" || h == "::1") return
         mem[h] = until
         try {
             prefs?.edit()?.putLong(h, until)?.apply()

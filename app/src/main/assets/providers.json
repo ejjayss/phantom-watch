@@ -5,6 +5,10 @@
     "tmdb": {
       "base": "https://api.themoviedb.org/3",
       "image": "https://image.tmdb.org/t/p/"
+    },
+    "oracle": {
+      "catalog": "https://158-178-228-161.sslip.io/media/oracle.json",
+      "ids": ["1003596"]
     }
   },
   "trailer": {
