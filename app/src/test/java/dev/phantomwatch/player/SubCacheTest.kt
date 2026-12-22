@@ -67,6 +67,13 @@ class SubCacheTest {
     }
 
     @Test
+    fun singleCueSidecarIsNotUsable() {
+        val f = File(dir, "one.vtt").apply { writeText(VTT) }
+        assertTrue(!SubCache.isUsable(f, "English"))
+        assertTrue(SubCache.isUsable(f, "English (forced)"))
+    }
+
+    @Test
     fun failedFetchStoresNothing() {
         server.enqueue(MockResponse().setResponseCode(403))
         assertNull(SubCache.store(dir, url("/blocked.srt"), emptyMap()))

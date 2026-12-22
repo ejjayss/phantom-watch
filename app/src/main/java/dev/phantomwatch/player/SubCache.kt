@@ -22,10 +22,25 @@ import java.util.concurrent.TimeUnit
 internal object SubCache {
     private val done = ConcurrentHashMap<String, File>()
 
-    suspend fun local(ctx: Context, sub: Sub, headers: Map<String, String>): Sub {
+    suspend fun local(ctx: Context, sub: Sub, headers: Map<String, String>): Sub? {
         if (!sub.url.startsWith("http")) return sub
         val f = withContext(Dispatchers.IO) { store(ctx.cacheDir, sub.url, headers) } ?: return sub
+        if (!isUsable(f, sub.label)) {
+            AppLog.d("sub unusable ${sub.label} ${f.length()}b")
+            discard(sub.url, f)
+            return null
+        }
         return sub.copy(url = Uri.fromFile(f).toString())
+    }
+
+    internal fun isUsable(f: File, label: String): Boolean = runCatching {
+        if (label.contains("forced", true)) return true
+        Subtitles.parseCues(f.readText()).size > 1
+    }.getOrDefault(false)
+
+    private fun discard(url: String, f: File) {
+        if (done[url] == f) done.remove(url)
+        f.delete()
     }
 
     internal fun cacheName(url: String): String = "sub-" + url.hashCode().toString() + ".vtt"
@@ -99,5 +114,5 @@ internal suspend fun List<Sub>.cached(
 ): List<Sub> {
     if (isEmpty()) return this
     val h = mediaHeaders(url, headers, referer)
-    return coroutineScope { map { sub -> async(Dispatchers.IO) { SubCache.local(ctx, sub, h) } }.awaitAll() }
+    return coroutineScope { map { sub -> async(Dispatchers.IO) { SubCache.local(ctx, sub, h) } }.awaitAll().filterNotNull() }
 }
