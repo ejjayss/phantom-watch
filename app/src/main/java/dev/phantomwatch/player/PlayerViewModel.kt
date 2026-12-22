@@ -647,7 +647,7 @@ internal class PlayerViewModel(
         }
         if (resolved === prior) return false
         AppLog.d("player relink torrent candidate at ${errPos / 1000}s")
-        attach(errPos)
+        attach(if (torrentPlayFromMs >= 0L) torrentPlayFromMs else errPos)
         return true
     }
 

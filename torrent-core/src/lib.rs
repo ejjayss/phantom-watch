@@ -1613,6 +1613,14 @@ async fn cleanup_entries(session: &Arc<Session>, entries: &mut Vec<RaceEntry>) {
     }
 }
 
+fn cached_race_folder(cache_dir: &Path, old_index: &[(String, String)], hash: &str) -> Option<PathBuf> {
+    old_index
+        .iter()
+        .find(|(h, top)| h == hash && top.starts_with("race-"))
+        .map(|(_, top)| cache_dir.join(top))
+        .filter(|p| p.is_dir())
+}
+
 fn race_output(cache_dir: &Path, old_index: &[(String, String)], hash: &str) -> (PathBuf, Option<PathBuf>) {
     let race_dir = cache_dir.join(format!("race-{hash}"));
     let cached_dir = old_index
@@ -1814,7 +1822,8 @@ async fn start_with_session(
         let cands = race_metadata(session, &inputs, opts, race_deadline, &cancel).await?;
         if cands.len() == 1 {
             let (input, lo) = cands.into_iter().next().unwrap();
-            let h = add_from_list_only(session, &input, lo, opts, &cancel, None).await?;
+            let out = cached_race_folder(cache_dir, old_index, &lo.info_hash.as_string());
+            let h = add_from_list_only(session, &input, lo, opts, &cancel, out.as_deref()).await?;
             log_line(&format!("metadata race winner {input}"));
             (h, input)
         } else {
@@ -1833,6 +1842,15 @@ async fn start_with_session(
         if let Some(peer) = &opts.initial_peer {
             let addr: SocketAddr = peer.parse().context("parse initial peer")?;
             add_opts.initial_peers = Some(vec![addr]);
+        }
+        if let Ok(magnet) = librqbit::Magnet::parse(input) {
+            let hash = magnet
+                .as_id20()
+                .map(|h| h.as_string())
+                .or_else(|| magnet.as_id32().map(|h| h.as_string()));
+            if let Some(dir) = hash.and_then(|h| cached_race_folder(cache_dir, old_index, &h)) {
+                add_opts.output_folder = Some(dir.to_string_lossy().to_string());
+            }
         }
         let resp = tokio::select! {
             _ = cancel.cancelled() => anyhow::bail!("cancelled"),
@@ -2631,6 +2649,12 @@ mod cache_tests {
         let (out, cleanup) = race_output(&root, &[], "h3");
         assert_eq!(out, root.join("race-h3"));
         assert_eq!(cleanup, Some(root.join("race-h3")));
+        std::fs::create_dir_all(root.join("normal")).unwrap();
+        let mixed = vec![("h1".to_string(), "cached".to_string()), ("h4".to_string(), "normal".to_string())];
+        assert_eq!(cached_race_folder(&root, &mixed, "h4"), None);
+        let race_index = vec![("h5".to_string(), "race-h5".to_string())];
+        std::fs::create_dir_all(root.join("race-h5")).unwrap();
+        assert_eq!(cached_race_folder(&root, &race_index, "h5"), Some(root.join("race-h5")));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

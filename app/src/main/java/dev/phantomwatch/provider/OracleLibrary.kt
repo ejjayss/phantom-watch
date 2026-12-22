@@ -37,13 +37,13 @@ internal object OracleLibrary {
                 enSubs = f.enSubs || f.subs.isNotEmpty(),
                 subs = f.subs.map { s -> if (s.src.isEmpty()) s.copy(src = "oracle") else s },
             )
-        }.filter { it.url.isNotEmpty() }
+        }.filter { it.url.isNotEmpty() && it.url !in DeadReleases.urls }
         if (formats.isEmpty()) return@withContext null
         val subs = (topSubs + formats.flatMap { it.subs }).map { s ->
             if (s.src.isEmpty()) s.copy(src = "oracle") else s
         }.distinctBy { it.url }
         AppLog.d("oracle hit ${media.kind}/${media.id} ${formats.size} formats subs=${subs.size}")
-        Resolve.Bundle(formats, subs, null)
+        Resolve.Bundle(Providers.bridge.sortOrder(formats) ?: FormatOrder.sort(formats), subs, null)
     }
 
     internal fun find(root: JSONObject, media: Title, season: String, episode: String): JSONObject? {
