@@ -1,18 +1,17 @@
 package dev.phantomwatch.player
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -34,16 +33,22 @@ private const val LETTER_STAGGER_MS = 100f
 
 @Composable
 internal fun PlayerLoader(text: String, modifier: Modifier = Modifier) {
-    val orb = rememberInfiniteTransition(label = "loader-orb").animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(ORB_MS, easing = LinearEasing), RepeatMode.Restart),
-        label = "loader-orb-spin",
-    )
-    val wave = rememberInfiniteTransition(label = "loader-wave").animateFloat(
-        0f, LETTER_MS.toFloat(),
-        infiniteRepeatable(tween(LETTER_MS, easing = LinearEasing), RepeatMode.Restart),
-        label = "loader-wave-phase",
-    )
+    val orb = remember {
+        val ms = SystemClock.uptimeMillis()
+        mutableFloatStateOf((ms % ORB_MS) / ORB_MS.toFloat())
+    }
+    val wave = remember {
+        mutableFloatStateOf((SystemClock.uptimeMillis() % LETTER_MS).toFloat())
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withFrameNanos {
+                val ms = SystemClock.uptimeMillis()
+                orb.floatValue = (ms % ORB_MS) / ORB_MS.toFloat()
+                wave.floatValue = (ms % LETTER_MS).toFloat()
+            }
+        }
+    }
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         LoadingOrb(orb)
         Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {

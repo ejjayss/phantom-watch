@@ -837,11 +837,13 @@ fun PlayerStage(
                 }
             }
         }
-        if (stalled && showSpinner) {
-            Box(
-                Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) },
-                contentAlignment = Alignment.Center,
-            ) {
+        AnimatedVisibility(
+            visible = stalled && showSpinner,
+            enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(220, easing = FastOutSlowInEasing)),
+            modifier = Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) },
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (chromeState.torrentStarted) {
                     if (longStall) {
                         CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
