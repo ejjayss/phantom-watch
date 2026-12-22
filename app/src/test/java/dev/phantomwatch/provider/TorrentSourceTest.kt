@@ -31,10 +31,18 @@ class TorrentSourceTest {
         val dead = TorrentStatus(0f, 0, 0, "live")
         assertFalse(TorrentSource.swarmGone(dead, 5_000_000_000L))
         assertTrue(TorrentSource.swarmGone(dead, 10_000_000_000L))
-        assertFalse(TorrentSource.swarmGone(TorrentStatus(0f, 0, 1, "live"), 30_000_000_000L))
+        assertTrue(TorrentSource.swarmGone(TorrentStatus(0f, 0, 1, "live"), 30_000_000_000L))
         assertTrue(TorrentSource.swarmGone(TorrentStatus(0f, 0, 1, "live", 0, 1000), 10_000_000_000L))
         assertFalse(TorrentSource.swarmGone(TorrentStatus(0f, 0, 1, "live", 500, 1000), 10_000_000_000L))
         assertFalse(TorrentSource.swarmGone(TorrentStatus(0f, 0, 0, "live", 0, 1000, 8), 15_000_000_000L))
+    }
+
+    @Test
+    fun playFromKeepsResumeWhenOffsetIsUnknown() {
+        assertEquals(90_000L, TorrentSource.playFromMs(90_000L, 0L, 0L))
+        assertEquals(90_000L, TorrentSource.playFromMs(90_000L, 1234L, 1234L))
+        assertEquals(0L, TorrentSource.playFromMs(90_000L, 0L, 1234L))
+        assertEquals(0L, TorrentSource.playFromMs(0L, 0L, 0L))
     }
 
     @Test

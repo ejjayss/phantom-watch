@@ -177,7 +177,8 @@ object TorrentSource {
             if (offset != null) {
                 probedAt = System.nanoTime()
                 probedOffset = offset
-                playFrom = if (offset > 0) startMs else 0L
+                val wantedOffset = resumeOffset(st?.fileLen ?: 0, startMs, durationMs)
+                playFrom = playFromMs(startMs, offset, wantedOffset)
             }
             if (probedAt != 0L && dataReady(st, probedOffset, probedAt)) return playFrom
             if (probedAt == 0L && swarmGone(st, System.nanoTime() - startedAt)) return null
@@ -199,6 +200,9 @@ object TorrentSource {
         return (fileLen * (startMs.toDouble() / durationMs).coerceIn(0.0, 1.0)).toLong()
     }
 
+    internal fun playFromMs(startMs: Long, probedOffset: Long, resumeOffset: Long): Long =
+        if (probedOffset == 0L && resumeOffset > 0L) 0L else startMs
+
     private fun dataReady(st: TorrentStatus?, offset: Long, probedAt: Long): Boolean {
         // resume byte is already verified by the probe, prebuffer only covers fresh starts
         if (offset > 0) return true
@@ -216,7 +220,7 @@ object TorrentSource {
         if (st == null || elapsedNanos < NO_PEER_WAIT_NANOS) return false
         if (st.haveBytes > 0 || st.connecting > 0) return false
         // bytes never moved, a flickering peer is not a swarm
-        return st.peers == 0 || st.haveBytes == 0L
+        return st.peers == 0 || st.haveBytes <= 0L
     }
 
     private fun probe(url: String, offsetBytes: Long = 0L): Boolean {

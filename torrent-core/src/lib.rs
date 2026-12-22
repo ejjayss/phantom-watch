@@ -1105,12 +1105,13 @@ fn evict_old_cache_capped(
         total += usage;
         entries.push((e.path(), latest_mtime(&e.path()), usage));
     }
-    if incoming_len >= cap || total + incoming_len <= cap {
+    let target = if incoming_len >= cap { cap } else { cap.saturating_sub(incoming_len) };
+    if total <= target {
         return removed_names;
     }
     entries.sort_by_key(|(_, t, _)| *t);
     for (path, _t, usage) in entries {
-        if total + incoming_len <= cap {
+        if total <= target {
             break;
         }
         let name = path
@@ -1612,6 +1613,19 @@ async fn cleanup_entries(session: &Arc<Session>, entries: &mut Vec<RaceEntry>) {
     }
 }
 
+fn race_output(cache_dir: &Path, old_index: &[(String, String)], hash: &str) -> (PathBuf, Option<PathBuf>) {
+    let race_dir = cache_dir.join(format!("race-{hash}"));
+    let cached_dir = old_index
+        .iter()
+        .find(|(h, _)| h == hash)
+        .map(|(_, top)| cache_dir.join(top))
+        .filter(|p| p.is_dir());
+    match cached_dir {
+        Some(dir) => (dir, None),
+        None => (race_dir.clone(), Some(race_dir)),
+    }
+}
+
 async fn race_data(
     session: &Arc<Session>,
     cands: Vec<(String, ListOnlyResponse)>,
@@ -1650,19 +1664,9 @@ async fn race_data(
             }
         };
         let hash = lo.info_hash.as_string();
-        let cached = old_index
-            .iter()
-            .find(|(h, _)| *h == hash)
-            .map(|(_, top)| cache_dir.join(top))
-            .filter(|p| p.exists());
-        let output = match &cached {
-            Some(p) if p.is_dir() => Some(p.clone()),
-            Some(_) => None,
-            None => Some(cache_dir.join(format!("race-{hash}"))),
-        };
-        let cleanup = cached.is_none().then(|| cache_dir.join(format!("race-{hash}")));
+        let (output, cleanup) = race_output(cache_dir, old_index, &hash);
         let delete_files = cleanup.is_some();
-        let handle = match add_from_list_only(session, &input, lo, opts, cancel, output.as_deref()).await {
+        let handle = match add_from_list_only(session, &input, lo, opts, cancel, Some(output.as_path())).await {
             Ok(h) => h,
             Err(e) => {
                 log_line(&format!("race data add failed: {e:#}"));
@@ -2337,7 +2341,7 @@ mod cache_tests {
         std::fs::write(root.join("new.bin"), vec![0u8; 1000]).unwrap();
         assert!(dir_usage(&root) > 0);
         let keep: HashSet<String> = ["keepme".to_string(), "new.bin".to_string()].into_iter().collect();
-        evict_old_cache(&root, &keep, u64::MAX / 2);
+        evict_old_cache(&root, &keep, CACHE_CAP_BYTES - 1000);
         assert!(root.join("keepme/b.bin").exists());
         assert!(root.join("new.bin").exists());
         assert!(!root.join("old").exists());
@@ -2601,9 +2605,32 @@ mod cache_tests {
         let removed = evict_old_cache_capped(&root, &keep, 0, 5000);
         assert!(removed.contains(&"stale".to_string()));
         assert!(root.join("longwrite/a.bin").exists());
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        std::fs::create_dir_all(root.join("newer")).unwrap();
+        std::fs::write(root.join("newer/b.bin"), vec![0u8; 4000]).unwrap();
         let removed = evict_old_cache_capped(&root, &keep, 9000, 5000);
-        assert!(removed.is_empty());
-        assert!(root.join("longwrite/a.bin").exists());
+        assert_eq!(removed.len(), 1);
+        assert!(dir_usage(&root) <= 5000);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn race_output_reuses_only_cached_dirs() {
+        let root = std::env::temp_dir().join(format!("spike-race-output-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("cached/season")).unwrap();
+        std::fs::write(root.join("file-cache"), b"x").unwrap();
+        let dir_index = vec![("h1".to_string(), "cached".to_string())];
+        let (out, cleanup) = race_output(&root, &dir_index, "h1");
+        assert_eq!(out, root.join("cached"));
+        assert!(cleanup.is_none());
+        let file_index = vec![("h2".to_string(), "file-cache".to_string())];
+        let (out, cleanup) = race_output(&root, &file_index, "h2");
+        assert_eq!(out, root.join("race-h2"));
+        assert_eq!(cleanup, Some(root.join("race-h2")));
+        let (out, cleanup) = race_output(&root, &[], "h3");
+        assert_eq!(out, root.join("race-h3"));
+        assert_eq!(cleanup, Some(root.join("race-h3")));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
