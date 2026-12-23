@@ -86,7 +86,7 @@
     auto.enAudio = e2.audio;
     var intro = introOf((ep.skipData || {}).intro);
     var outro = introOf((ep.skipData || {}).outro);
-    var formats = [auto].concat(rungs);
+    var formats = /#EXT-X-MEDIA:[^\r\n]*TYPE=AUDIO/.test(manifest) ? [auto] : [auto].concat(rungs);
     if (intro) formats.forEach(function (f) { f.intro = intro; });
     if (outro) formats.forEach(function (f) { f.outro = outro; });
     return { formats: formats, subs: subs };

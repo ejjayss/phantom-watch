@@ -9,7 +9,6 @@
     try { tracks = (JSON.parse(body) || {}).tracks || []; } catch (e) { return empty(); }
     var mk = function (t) {
       var f = fmt(t.url, false, 'vidora-' + (t.quality || 'auto'), parseInt(t.quality, 10) || 0);
-      f.referer = referer;
       if (t.lang && !/^english$/i.test(t.lang)) f.english = false;
       if (t.mode === 'dub') f.dub = /^english$/i.test(t.lang || '') ? 'English' : (t.lang || 'Dub');
       return f;
@@ -20,7 +19,7 @@
       if (t.url && t.mode === 'dub' && /^english$/i.test(t.lang || '')) { var f = mk(t); f.dub = 'English'; out.push(f); }
     });
     if (!out.length) return empty();
-    // no leg subs here, the player matches opensubtitles by file hash for sync
+    // no leg subs here, player matches opensubtitles by file hash for sync
     return { formats: out, subs: [] };
   }
 

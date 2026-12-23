@@ -108,15 +108,9 @@
       if (!pt) continue;
       var root;
       try { root = JSON.parse(pt); } catch (e) { continue; }
+      // videasy subtitle file comes from another release and drifts off stream
       var subs = [];
-      (root.subtitles || []).forEach(function (s) {
-        var u = s && s.url || '';
-        if (u.indexOf('http') !== 0) return;
-        var l = String(s.lang || '').toLowerCase();
-        if (l === 'eng') subs.push({ label: 'English', url: u, src: 'videasy' });
-        else if (l === 'eng (forced)') subs.push({ label: 'English (forced)', url: u, src: 'videasy' });
-      });
-      var enSubs = subs.length > 0;
+      var enSubs = false;
       var formats = [];
       (root.sources || []).forEach(function (s) {
         var u = typeof s === 'string' ? s : (s && s.url) || '';

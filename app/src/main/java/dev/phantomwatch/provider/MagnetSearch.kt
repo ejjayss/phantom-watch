@@ -565,6 +565,7 @@ object MagnetSearch {
     private fun heightScore(h: Int, prefQuality: Int): Int {
         val heights = qualityHeights(initialQualityOrder(prefQuality))
         val snapped = snapHeight(h)
+        if (heights.firstOrNull() == 0) return snapped / 120
         val hit = if (snapped > 0) heights.indexOf(snapped) else -1
         val auto = heights.indexOf(0)
         val pos = when {

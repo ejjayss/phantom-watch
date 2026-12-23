@@ -1,7 +1,7 @@
 // contract: __pwRun(id, leg, argsJson), window.pw = { http, done, fail, log }
 // resolve(ctx) -> { formats: [{url,isHls,label,height,english,referer,headers?,enSubs}], subs: [{label,url,src}] }
 // a leg that cannot serve the title returns { formats: [], subs: [], skipped: true }
-// OTA script swaps in on resume, the host rebuilds this realm when it changes
+// ota script swaps in on resume, host rebuilds realm when it changes
 (function () {
 
   var pending = new Map();
@@ -12,11 +12,7 @@
     return { formats: [], subs: [], skipped: true };
   }
 
-  // pick order: real height, sub over dub, known height, preferred rung, 1080p or higher with en subs,
-  // fixed rung over auto, en subs, subs with verified english audio, english, height
-  // auto height is ladder ceiling not what it serves, 0 height once won and sat dead
-  // 268p auto while its own 1080p rung served 804
-  // dub pref flips dub tier, quality pref matches height ahead of 1080p subs rule
+  // auto picks en subs first then height, manual quality order overrides, dub pref flips dub tier
   /** @param {Format} f @param {{prefAudio?: number, prefQuality?: number, prefQualities?: number[], prefAudioLangs?: string[]}} [prefs] @returns {number[]} */
   function rankOf(f, prefs) {
     var h = typeof f.height === 'number' ? f.height : 0;
@@ -25,10 +21,21 @@
     var dub = f.dub ? 1 : 0;
     var qh = [0, 720, 1080, 1440, 2160][p.prefQuality || 0] || 0;
     var qord = Array.isArray(p.prefQualities) && p.prefQualities.length ? p.prefQualities : (qh > 0 ? [qh] : []);
-    var rungs = [720, 1080, 1440, 2160], hr = 0; if (h >= 720) for (var ri = 0; ri < rungs.length; ri++) { if (!hr || Math.abs(rungs[ri] - h) < Math.abs(hr - h)) hr = rungs[ri]; } var qpos = hr > 0 ? qord.indexOf(hr) : -1; if (qpos < 0) qpos = qord.indexOf(0);
-    var qscore = qord.length ? qord.length - (qpos < 0 ? qord.length : qpos) : 0, alangs = Array.isArray(p.prefAudioLangs) ? p.prefAudioLangs : [], ascore = 0;
+    var alangs = Array.isArray(p.prefAudioLangs) ? p.prefAudioLangs : [], ascore = 0;
     var dl = f.dub ? String(f.dub).toLowerCase() : '';
     if (dl) for (var ai = 0; ai < alangs.length; ai++) { var want = String(alangs[ai] || '').toLowerCase(); if (want && (dl === want || dl.indexOf(want) === 0)) { ascore = alangs.length - ai; break; } }
+    if (!qord.length || qord[0] === 0) return [
+      h < 0 ? 0 : 1,
+      p.prefAudio === 2 ? dub : (dub ? 0 : 1),
+      ascore,
+      f.enSubs ? 1 : 0,
+      h,
+      (f.enSubs && f.enAudio) ? 1 : 0,
+      auto ? 0 : 1,
+      f.english !== false ? 1 : 0
+    ];
+    var rungs = [720, 1080, 1440, 2160], hr = 0; if (h >= 720) for (var ri = 0; ri < rungs.length; ri++) { if (!hr || Math.abs(rungs[ri] - h) < Math.abs(hr - h)) hr = rungs[ri]; } var qpos = hr > 0 ? qord.indexOf(hr) : -1; if (qpos < 0) qpos = qord.indexOf(0);
+    var qscore = qord.length ? qord.length - (qpos < 0 ? qord.length : qpos) : 0;
     return [
       h < 0 ? 0 : 1,
       p.prefAudio === 2 ? dub : (dub ? 0 : 1),
@@ -143,7 +150,7 @@
   function pwSkip(name, ctx) {
     ctx = ctx || {};
     if (name === 'vap') return !ctx.imdb;
-    // allanime needs a tmdb title to search by
+    // allanime needs tmdb title to search by
     if (name === 'allanime') return !ctx.tmdbKey;
     if (name === 'paradise') return ctx.kind !== 'tv' || String(ctx.season) !== '1' || !ctx.title;
     return false;
@@ -153,7 +160,7 @@
   function http(req) {
     return new Promise(function (resolve, reject) {
       var id = 'h' + (++seq);
-      // the bridge enforces req.timeout itself, this only bounds a hung bridge
+      // bridge enforces req.timeout itself, only bounds hung bridge
       var timer = setTimeout(function () {
         if (pending.delete(id)) reject(new Error('timeout'));
       }, (((req && req.timeout) || 10) * 1000) + 2000);
@@ -191,7 +198,7 @@
     });
   }
 
-  // sandbox only: the host runs this isolated, never in this realm
+  // sandbox only: host runs this isolated, never in this realm
   /** @param {string} code @returns {Promise<any>} */
   function execRemote(code) {
     return new Promise(function (resolve) {

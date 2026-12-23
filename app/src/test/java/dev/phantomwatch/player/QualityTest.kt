@@ -18,6 +18,14 @@ class QualityTest {
     }
 
     @Test
+    fun aspectUsesPixelRatio() {
+        assertEquals(16f / 9f, displayAspect(1920, 1080, 1f), 0.001f)
+        assertEquals(2.39f, displayAspect(1920, 1080, 1.344f), 0.01f)
+        assertEquals(16f / 9f, displayAspect(0, 0, 1f), 0.001f)
+        assertEquals(16f / 9f, displayAspect(1920, 1080, 0f), 0.001f)
+    }
+
+    @Test
     fun rungsDropDuplicateLabelsAndSortTallestFirst() {
         val r = rungsOf(listOf(1920 to 800, 1920 to 1080, 1280 to 720))
         assertEquals(listOf("1080p", "720p"), r.map { it.label })

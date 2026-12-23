@@ -255,6 +255,31 @@ internal fun PlayerSettingsMenu(
 }
 
 @Composable
+private fun qualityBadge(label: String): String? = when (label) {
+    "2160p" -> stringResource(R.string.player_settings_quality_4k)
+    "1440p" -> stringResource(R.string.player_settings_quality_2k)
+    "1080p" -> stringResource(R.string.player_settings_quality_full_hd)
+    "720p" -> stringResource(R.string.player_settings_quality_hd)
+    else -> null
+}
+
+@Composable
+private fun QualityBadge(name: String) {
+    Text(
+        name,
+        color = Color.White.copy(alpha = 0.65f),
+        fontSize = 10.sp,
+        lineHeight = 12.sp,
+        fontFamily = WorkSans,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(Color.White.copy(alpha = 0.10f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
 private fun SettingsHeader(title: String, onBack: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clickable(onClick = onBack)
@@ -282,6 +307,7 @@ private fun SettingsRow(
     note: String? = null,
     onClick: () -> Unit,
 ) {
+    val badge = qualityBadge(label)
     Row(
         Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -303,14 +329,21 @@ private fun SettingsRow(
             Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(12.dp))
         }
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = if (selected) Cyan else Color.White)) { append(label) }
-                if (note != null) withStyle(SpanStyle(color = Slate400)) { append("  $note") }
-            },
-            fontSize = 14.sp, fontFamily = WorkSans,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = if (selected) Cyan else Color.White)) { append(label) }
+                    if (note != null) withStyle(SpanStyle(color = Slate400)) { append("  $note") }
+                },
+                fontSize = 14.sp, fontFamily = WorkSans,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = badge == null),
+            )
+            if (badge != null) {
+                Spacer(Modifier.width(6.dp))
+                QualityBadge(badge)
+            }
+        }
         if (value != null) {
             Spacer(Modifier.width(8.dp))
             Text(value, color = Color.White.copy(alpha = 0.55f), fontSize = 13.sp, fontFamily = WorkSans)

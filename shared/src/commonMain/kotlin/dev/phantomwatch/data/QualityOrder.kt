@@ -1,7 +1,7 @@
 package dev.phantomwatch.data
 
-// five slots base 8 over ids 0=auto 1=720 2=1080 3=1440 4=2160, 1080p leads by default
-val defaultQualityOrder = listOf(2, 1, 3, 4, 0)
+// five slots base 8 over ids 0=auto 1=720 2=1080 3=1440 4=2160, auto leads by default
+val defaultQualityOrder = listOf(0, 2, 1, 3, 4)
 
 private val qualityHeights = listOf(0, 720, 1080, 1440, 2160)
 private const val QUALITY_COUNT = 5
@@ -24,7 +24,7 @@ fun unpackQualityOrder(packed: Int): List<Int>? {
     return slots.takeIf { it.toSet().size == QUALITY_COUNT && it.all { id -> id in 0..4 } }
 }
 
-// old builds stored single 0..4 choice on same key, anything unreadable falls back to 1080p first
+// old builds stored single 0..4 choice on same key, unreadable falls back to default auto order
 fun initialQualityOrder(packed: Int): List<Int> {
     unpackQualityOrder(packed)?.let { return it }
     val legacy = if (packed in 1..4) packed else return defaultQualityOrder

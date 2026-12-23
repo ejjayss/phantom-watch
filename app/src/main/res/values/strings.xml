@@ -63,6 +63,7 @@
 <string name="player_no_stream_back">Go back</string>
 <string name="player_connection_lost_title">Connection lost</string>
 <string name="player_playback_stopped_body">Check your connection and try again.</string>
+<string name="player_playback_failed_body">This stream stopped playing. Try again, or go back.</string>
 <string name="player_mute">Mute</string>
 <string name="player_unmute">Unmute</string>
 <string name="player_enter_fullscreen">Enter fullscreen</string>
@@ -99,6 +100,10 @@
 <string name="phantom_install_later">Not now</string>
 <string name="player_episodes_full">Full</string>
 <string name="player_settings_quality">Quality</string>
+<string name="player_settings_quality_4k">4K</string>
+<string name="player_settings_quality_2k">2K</string>
+<string name="player_settings_quality_full_hd">Full HD</string>
+<string name="player_settings_quality_hd">HD</string>
 <string name="player_settings_auto">Auto</string>
 <string name="player_settings_auto_now">Auto · %1$s</string>
 <string name="player_settings_speed">Speed</string>

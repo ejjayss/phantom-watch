@@ -17,12 +17,13 @@ object Subtitles {
         subs.sortedBy { sub ->
             val code = langCodeFor(sub.label) ?: if (sub.label.contains("english", true)) "en" else null
             val idx = code?.let { preferredCodes.indexOf(it) } ?: -1
-            when {
+            val bucket = when {
                 savedLabel != null && sub.label == savedLabel -> 0
                 idx >= 0 -> 1 + idx
                 code == "en" -> 1 + preferredCodes.size
                 else -> 2 + preferredCodes.size
             }
+            bucket * 2 + if (bucket > 0 && sub.label.contains("forced", true)) 1 else 0
         }
 
     private val langTokens = mapOf(

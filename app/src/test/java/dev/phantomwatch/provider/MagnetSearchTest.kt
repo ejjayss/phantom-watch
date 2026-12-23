@@ -65,13 +65,13 @@ class MagnetSearchTest {
     }
 
     @Test
-    fun rankFiltersAndPrefers1080() {
+    fun rankFiltersAndPrefersBestAuto() {
         val p2160 = cand("Movie 2160p", seeds = 400)
         val p1080 = cand("Movie 1080p", seeds = 20)
         val dead = cand("Movie 720p", seeds = 1)
         val tiny = cand("Movie 1080p tiny", size = 10_000_000L, seeds = 99)
         val ranked = MagnetSearch.rank(listOf(p2160, dead, tiny, p1080), "", "", movie = true)
-        assertEquals(listOf(p1080, p2160), ranked)
+        assertEquals(listOf(p2160, p1080), ranked)
     }
 
     @Test

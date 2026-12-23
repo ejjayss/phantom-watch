@@ -7,12 +7,18 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import dev.phantomwatch.core.AppLog
 
-// the rungs this stream really carries, so the picker can never offer a resolution the provider
-// lacks; a single-rendition stream still counts, so the menu can report what is playing
+// rungs this stream really carries, picker never offers missing resolution
+// single rendition stream still counts for menu readout
 internal fun videoGroupOf(tracks: Tracks?): Tracks.Group? =
     tracks?.groups?.filter { it.type == C.TRACK_TYPE_VIDEO }?.maxByOrNull { it.length }
 
-// a cinemascope encode is 1920x800; users still call that 1080p, so the label comes from the long side
+internal fun displayAspect(w: Int, h: Int, par: Float): Float {
+    if (w <= 0 || h <= 0) return 16f / 9f
+    val r = if (par.isFinite() && par > 0f) par else 1f
+    return w * r / h
+}
+
+// cinemascope encode is 1920x800, users still call that 1080p, label comes from long side
 internal fun qualityLabel(w: Int, h: Int): String = when (maxOf(w, h)) {
     in 3840..Int.MAX_VALUE -> "2160p"
     in 2560 until 3840 -> "1440p"
@@ -31,7 +37,7 @@ internal fun rungsOf(sizes: List<Pair<Int, Int>>): List<Rung> =
         .map { Rung(it.second, qualityLabel(it.first, it.second)) }
         .distinctBy { it.label }
 
-// 0 means ABR is still free to switch, i.e. "Auto"
+// 0 means abr still free to switch, auto in picker
 internal fun currentHeightOf(g: Tracks.Group?): Int {
     val sel = g?.let { grp ->
         (0 until grp.length).filter { grp.isTrackSelected(it) }.map { grp.getTrackFormat(it).height }.filter { it > 0 }.distinct()

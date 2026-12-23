@@ -65,7 +65,7 @@ test('pick order matches the shared fixture', () => {
 
 test('shared pipeline ranks, dedups and picks the same as the phone', () => {
   const { formats, order } = fixture();
-  const dup = Object.assign({}, formats[1], { url: 'duplicate' });
+  const dup = Object.assign({}, formats.find((f) => f.url === order[0]), { url: 'duplicate' });
   const out = window.__pwPipeline({ formats: formats.concat([dup]), subs: [] });
   const got = out.formats.map((f) => f.url);
   assert.deepEqual(got.filter((u) => u !== 'duplicate'), order);
@@ -114,6 +114,13 @@ test('pref audio dub lifts dub formats above subs', () => {
   assert.deepEqual(JSON.parse(doneCalls[0].out).order, ['dub', 'sub']);
 });
 
+test('auto prefers streams with subs over higher resolution without', () => {
+  const noSubs = { url: 'bad-1080', label: 'videasy-1080p', height: 1080, english: true, enSubs: false, enAudio: false, isHls: true };
+  const withSubs = { url: 'good-2160', label: 'light-auto', height: 2160, english: true, enSubs: true, enAudio: true, isHls: true };
+  assert.deepEqual(window.__pwRank([noSubs, withSubs]).map((f) => f.url), ['good-2160', 'bad-1080']);
+  assert.deepEqual(window.__pwRank([noSubs, withSubs], { prefQualities: [1080, 720, 2160, 1440, 0] }).map((f) => f.url), ['bad-1080', 'good-2160']);
+});
+
 test('pref quality puts the chosen rung first', () => {
   const rung = (h) => ({ url: String(h), label: 'hianime-' + h + 'p', height: h, english: true, enSubs: true, enAudio: false, isHls: true });
   const list = [rung(1080), rung(720), rung(480)];
@@ -135,7 +142,7 @@ test('pref quality order ranks rungs by the dragged list and auto catches the re
   assert.deepEqual(window.__pwRank(list, { prefQualities: [720, 1080, 2160, 0] }).map((f) => f.url), ['720', '1080', '2160', '480']);
   assert.deepEqual(window.__pwRank(list, { prefQualities: [1080, 2160, 720, 0] }).map((f) => f.url), ['1080', '2160', '720', '480']);
   assert.deepEqual(window.__pwRank(list, { prefQualities: [2160, 720, 1080, 0] }).map((f) => f.url), ['2160', '720', '1080', '480']);
-  assert.deepEqual(window.__pwRank(list, { prefQualities: [0, 1080, 720, 2160] }).map((f) => f.url), ['480', '1080', '720', '2160']);
+  assert.deepEqual(window.__pwRank(list, { prefQualities: [0, 1080, 720, 2160] }).map((f) => f.url), ['2160', '1080', '720', '480']);
 });
 
 test('pref audio languages order dubbed rungs', () => {
@@ -353,8 +360,8 @@ test('videasy decrypts its sources payload via /seed', async () => {
   assert.deepEqual(res.formats.map((f) => f.height), [2160, 1080]);
   assert.equal(res.formats[0].isHls, true);
   assert.equal(res.formats[0].label, 'videasy-2160p');
-  assert.equal(res.formats[0].enSubs, true);
-  assert.deepEqual(res.subs.map((s) => s.label), ['English']);
+  assert.equal(res.formats[0].enSubs, false);
+  assert.deepEqual(res.subs, []);
   assert.match(asked.find((u) => u.includes('/sources')), /enc=2/);
 });
 

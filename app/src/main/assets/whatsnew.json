@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "Dec 22, 2026",
+      "title": "Torrent streaming and smarter picks",
+      "highlight": true,
+      "body": "Providers often break, so torrents now back them up and keep you watching.",
+      "bullets": [
+        "Torrent streaming as a new source, with a Stream source setting",
+        "Choose your preferred language and quality in Settings",
+        "Better audio support for more titles",
+        "More reliable playback and subtitles"
+      ]
+    },
+    {
       "version": "Dec 10, 2026",
       "title": "Comments, reactions, and Notifications fully built",
       "highlight": true,

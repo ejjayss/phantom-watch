@@ -2,8 +2,7 @@ package dev.phantomwatch.data
 
 import android.content.Context
 
-// remembers the audio cut a viewer picked, per title. Only the label is stored: every resolve
-// rebuilds the cuts, so the url always comes from the fresh list and can never go stale here
+// per title, label only, resolve rebuilds cuts so url cannot go stale
 object DubPref {
     private const val PREFS = "phantom_dub"
 
@@ -13,13 +12,22 @@ object DubPref {
     fun get(ctx: Context, kind: String, id: String): String? =
         prefs(ctx).getString("$kind|$id", null)?.ifBlank { null }
 
-    // per title pick first, then first preferred audio language that has dub cut
+    // per title pick first, then first preferred audio language with dub cut
     fun defaultDub(ctx: Context, kind: String, id: String, dubs: List<Dub>, baseDub: String? = null): String? {
         get(ctx, kind, id)?.let { return it }
-        if (Settings.choice(ctx, Settings.SOURCE_AUDIO, 0) == 1) return null
-        if (baseDub != null && baseDub in Settings.audioLangNames(ctx)) return null
+        val audio = Settings.choice(ctx, Settings.SOURCE_AUDIO, 0)
+        if (audio == 1) return null
+        return pickDefaultDub(dubs, Settings.audioLangNames(ctx), baseDub, audio == 2)
+    }
+
+    internal fun pickDefaultDub(dubs: List<Dub>, preferred: List<String>, baseDub: String?, dubbed: Boolean): String? {
+        if (baseDub != null && baseDub in preferred) return null
+        if (!dubbed) {
+            val base = dubs.firstOrNull { it.base }
+            if (base != null && (base.enSubs || base.subs.isNotEmpty())) return null
+        }
         val available = dubs.filter { !it.base }.map { it.label.substringBefore(" · ") }
-        return Settings.audioLangNames(ctx).firstOrNull { it in available }
+        return preferred.firstOrNull { it in available }
     }
 
     fun set(ctx: Context, kind: String, id: String, label: String?) {

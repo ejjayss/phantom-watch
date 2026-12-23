@@ -10,6 +10,16 @@ import dev.phantomwatch.subs.MkvSubs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal fun PlayerViewModel.resetCutSubs() {
+    subCues = ""
+    subBitmap = false
+    embedNames = emptyList()
+    embedGroup = null
+    embedIdx = -1
+    forcedNames = null
+    subs.clearCut()
+}
+
 internal fun PlayerViewModel.syncEmbedTracks() {
     val exo = exoOrNull ?: return
     val t = latestTracks ?: return

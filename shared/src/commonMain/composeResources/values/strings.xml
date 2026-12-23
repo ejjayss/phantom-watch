@@ -174,7 +174,7 @@
 <string name="you_source_torrent_only">Torrents only</string>
 <string name="you_about_sources">About sources</string>
 <string name="you_source_what_title">What are they?</string>
-<string name="you_source_what_providers">&quot;Providers&quot; are external streaming sites Phantom Watch manually checks for playable links.</string>
+<string name="you_source_what_providers">&quot;Providers&quot; are external streaming sites Phantom Watch manually checks for playable streams.</string>
 <string name="you_source_what_torrents">&quot;Torrents&quot; are copies of file shared piece by piece from other viewers' devices globally, called (peer-to-peer)</string>
 <string name="you_source_when_title">When each is better?</string>
 <string name="you_source_when_providers">Providers starts to play almost immediately, but they often breaks so the app needs constant updates for them to work again.</string>

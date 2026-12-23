@@ -207,6 +207,7 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
+    implementation(libs.media3.exoplayer.dash)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
@@ -222,7 +223,7 @@ dependencies {
     implementation(libs.appfunctions)
     ksp(libs.appfunctions.compiler)
     testImplementation(libs.junit)
-    // real server on loopback so subtitle cache is tested through its own network path
+    // real server on loopback, tests subtitle cache through own network path
     testImplementation(libs.mockwebserver)
     // real org.json on unit test classpath, android.jar only ships stubs
     testImplementation(libs.json)

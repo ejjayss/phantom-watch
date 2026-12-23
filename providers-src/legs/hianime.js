@@ -76,7 +76,7 @@
       if (html === null) return null;
       var idm = /data-id=["'](\d+)["']/.exec(html);
       if (!idm) return null;
-      var srcBody = await get(origin + '/stream/getSources?id=' + idm[1] + '&id=' + idm[1], page, 10);
+      var srcBody = await get(origin + '/stream/getSources?id=' + idm[1] + '&id=' + idm[1], page, 10, { 'X-Requested-With': 'XMLHttpRequest' });
       if (srcBody === null) return null;
       var srcObj;
       try { srcObj = JSON.parse(srcBody); } catch (e) { return null; }
@@ -125,7 +125,7 @@
     auto.enSubs = enSubs;
     auto.enAudio = e.audio;
     var intro = introOf(srcObj.intro);
-    var formats = [auto].concat(rungs);
+    var formats = /#EXT-X-MEDIA:[^\r\n]*TYPE=AUDIO/.test(manifest) ? [auto] : [auto].concat(rungs);
     if (intro) formats.forEach(function (f) { f.intro = intro; });
     var dub = both[1];
     if (dub) {
@@ -141,25 +141,16 @@
       dAuto.enSubs = enSubs;
       dAuto.dub = 'English';
       var dIntro = introOf(dub.srcObj.intro);
-      var dSubs = [];
-      (dub.srcObj.tracks || []).forEach(function (tr) {
-        var u = tr.file || '';
-        var l = tr.label || '';
-        if (u.indexOf('http') === 0 && l.toLowerCase() === 'english') {
-          dSubs.push({ label: 'English', url: u, src: 'hianime' });
-        }
-      });
-      var dFormats = [dAuto].concat(dRungs);
+      var dFormats = /#EXT-X-MEDIA:[^\r\n]*TYPE=AUDIO/.test(dub.manifest) ? [dAuto] : [dAuto].concat(dRungs);
       if (dIntro) dFormats.forEach(function (f) { f.intro = dIntro; });
-      // dub cut points at the sub cut's own vtt which reads as jp captions over
-      // dub audio, keep only captions the dub owns
-      var ownDubSubs = dSubs.filter(function (s) {
-        return !subs.some(function (o) { return o.url === s.url; });
-      });
-      dFormats.forEach(function (f) { f.subs = ownDubSubs; f.enSubs = ownDubSubs.length > 0; });
+      // dub cut only carries signs and songs, not dialogue captions
+      dFormats.forEach(function (f) { f.subs = []; f.enSubs = false; });
       formats = formats.concat(dFormats);
     }
-    if (dubOnly) formats.forEach(function (f) { f.dub = 'English'; f.subs = subs; });
+    if (dubOnly) {
+      formats.forEach(function (f) { f.dub = 'English'; f.subs = []; f.enSubs = false; });
+      subs = [];
+    }
     return { formats: formats, subs: subs };
   }
 

@@ -47,7 +47,7 @@ internal fun PlayerFailedOverlay(show: Boolean, offline: Boolean, onRetry: () ->
     if (!failed) return
     ConfirmDialog(
         title = stringResource(if (offline) R.string.player_connection_lost_title else R.string.player_playback_failed),
-        body = stringResource(R.string.player_playback_stopped_body),
+        body = stringResource(if (offline) R.string.player_playback_stopped_body else R.string.player_playback_failed_body),
         cancel = stringResource(R.string.player_no_stream_back),
         confirm = stringResource(R.string.common_retry),
         onCancel = onBack,

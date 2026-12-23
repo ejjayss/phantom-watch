@@ -346,7 +346,7 @@ internal fun PlayerScreen(title: String,
     val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
     var keepTheater by remember { mutableStateOf(false) }
     var sheetLocked by remember { mutableStateOf(false) }
-    // only Download failure path raises this (phantom not installed)
+    // only download failure path raises this (phantom not installed)
     var showInstallDialog by remember { mutableStateOf(false) }
     val smallScreen = cfg.smallestScreenWidthDp < 600
     val zoomable = smallScreen && cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -425,7 +425,7 @@ internal fun PlayerScreen(title: String,
     LaunchedEffect(controller.locked, cfg.orientation) {
         if (controller.locked) activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
-    val videoAspect = if (controller.videoW > 0 && controller.videoH > 0) controller.videoW.toFloat() / controller.videoH else 16f / 9f
+    val videoAspect = displayAspect(controller.videoW, controller.videoH, exo.videoSize.pixelWidthHeightRatio)
     LaunchedEffect(controller.videoW, controller.videoH, enhReady, enhOut, enhSession) {
         val out = enhOut
         if (!enhReady || controller.videoW <= 0 || controller.videoH <= 0 || out == null || !out.isValid) return@LaunchedEffect

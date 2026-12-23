@@ -1,7 +1,7 @@
 // contract: __pwRun(id, leg, argsJson), window.pw = { http, done, fail, log }
 // resolve(ctx) -> { formats: [{url,isHls,label,height,english,referer,headers?,enSubs}], subs: [{label,url,src}] }
 // a leg that cannot serve the title returns { formats: [], subs: [], skipped: true }
-// OTA script swaps in on resume, the host rebuilds this realm when it changes
+// ota script swaps in on resume, host rebuilds realm when it changes
 (function () {
 
   var pending = new Map();
@@ -12,11 +12,7 @@
     return { formats: [], subs: [], skipped: true };
   }
 
-  // pick order: real height, sub over dub, known height, preferred rung, 1080p or higher with en subs,
-  // fixed rung over auto, en subs, subs with verified english audio, english, height
-  // auto height is ladder ceiling not what it serves, 0 height once won and sat dead
-  // 268p auto while its own 1080p rung served 804
-  // dub pref flips dub tier, quality pref matches height ahead of 1080p subs rule
+  // auto picks en subs first then height, manual quality order overrides, dub pref flips dub tier
   /** @param {Format} f @param {{prefAudio?: number, prefQuality?: number, prefQualities?: number[], prefAudioLangs?: string[]}} [prefs] @returns {number[]} */
   function rankOf(f, prefs) {
     var h = typeof f.height === 'number' ? f.height : 0;
@@ -25,10 +21,21 @@
     var dub = f.dub ? 1 : 0;
     var qh = [0, 720, 1080, 1440, 2160][p.prefQuality || 0] || 0;
     var qord = Array.isArray(p.prefQualities) && p.prefQualities.length ? p.prefQualities : (qh > 0 ? [qh] : []);
-    var rungs = [720, 1080, 1440, 2160], hr = 0; if (h >= 720) for (var ri = 0; ri < rungs.length; ri++) { if (!hr || Math.abs(rungs[ri] - h) < Math.abs(hr - h)) hr = rungs[ri]; } var qpos = hr > 0 ? qord.indexOf(hr) : -1; if (qpos < 0) qpos = qord.indexOf(0);
-    var qscore = qord.length ? qord.length - (qpos < 0 ? qord.length : qpos) : 0, alangs = Array.isArray(p.prefAudioLangs) ? p.prefAudioLangs : [], ascore = 0;
+    var alangs = Array.isArray(p.prefAudioLangs) ? p.prefAudioLangs : [], ascore = 0;
     var dl = f.dub ? String(f.dub).toLowerCase() : '';
     if (dl) for (var ai = 0; ai < alangs.length; ai++) { var want = String(alangs[ai] || '').toLowerCase(); if (want && (dl === want || dl.indexOf(want) === 0)) { ascore = alangs.length - ai; break; } }
+    if (!qord.length || qord[0] === 0) return [
+      h < 0 ? 0 : 1,
+      p.prefAudio === 2 ? dub : (dub ? 0 : 1),
+      ascore,
+      f.enSubs ? 1 : 0,
+      h,
+      (f.enSubs && f.enAudio) ? 1 : 0,
+      auto ? 0 : 1,
+      f.english !== false ? 1 : 0
+    ];
+    var rungs = [720, 1080, 1440, 2160], hr = 0; if (h >= 720) for (var ri = 0; ri < rungs.length; ri++) { if (!hr || Math.abs(rungs[ri] - h) < Math.abs(hr - h)) hr = rungs[ri]; } var qpos = hr > 0 ? qord.indexOf(hr) : -1; if (qpos < 0) qpos = qord.indexOf(0);
+    var qscore = qord.length ? qord.length - (qpos < 0 ? qord.length : qpos) : 0;
     return [
       h < 0 ? 0 : 1,
       p.prefAudio === 2 ? dub : (dub ? 0 : 1),
@@ -143,7 +150,7 @@
   function pwSkip(name, ctx) {
     ctx = ctx || {};
     if (name === 'vap') return !ctx.imdb;
-    // allanime needs a tmdb title to search by
+    // allanime needs tmdb title to search by
     if (name === 'allanime') return !ctx.tmdbKey;
     if (name === 'paradise') return ctx.kind !== 'tv' || String(ctx.season) !== '1' || !ctx.title;
     return false;
@@ -153,7 +160,7 @@
   function http(req) {
     return new Promise(function (resolve, reject) {
       var id = 'h' + (++seq);
-      // the bridge enforces req.timeout itself, this only bounds a hung bridge
+      // bridge enforces req.timeout itself, only bounds hung bridge
       var timer = setTimeout(function () {
         if (pending.delete(id)) reject(new Error('timeout'));
       }, (((req && req.timeout) || 10) * 1000) + 2000);
@@ -191,7 +198,7 @@
     });
   }
 
-  // sandbox only: the host runs this isolated, never in this realm
+  // sandbox only: host runs this isolated, never in this realm
   /** @param {string} code @returns {Promise<any>} */
   function execRemote(code) {
     return new Promise(function (resolve) {
@@ -594,46 +601,47 @@
   }
 
   async function vidlink(ctx) {
-    var cfg = ctx.cfg || {};
-    var api = cfg.api || 'https://vidlink.pro/api/b';
-    var encUrl = cfg.enc || 'https://enc-dec.app/api/enc-vidlink?text=';
-    var referer = cfg.referer || 'https://vidlink.pro/';
-    var encBody = await get(encUrl + ctx.tmdbId, referer, 8);
-    var enc = '';
-    if (encBody !== null) {
-      try { enc = JSON.parse(encBody).result || ''; } catch (e) {}
-    }
+    var cfg = ctx.cfg || {}, api = cfg.api || 'https://vidlink.pro/api/b';
+    var encUrl = cfg.enc || 'https://enc-dec.app/api/enc-vidlink?text=', referer = cfg.referer || 'https://vidlink.pro/';
+    var encBody = await get(encUrl + ctx.tmdbId, referer, 8), enc = '';
+    if (encBody !== null) { try { enc = JSON.parse(encBody).result || ''; } catch (e) {} }
     if (!enc) return empty();
-    var path = ctx.kind === 'movie'
-      ? 'movie/' + enc
-      : 'tv/' + enc + '/' + ctx.season + '/' + ctx.episode;
-    var body = await get(api + '/' + path, referer, 10);
-    if (body === null) return empty();
-    var stream;
-    try { stream = JSON.parse(body).stream; } catch (e) {}
-    if (!stream) return empty();
-    var subs = [];
-    (stream.captions || []).forEach(function (o) {
-      var u = o.url || '';
-      if (u.indexOf('http') === 0) subs.push({ label: o.language || 'Unknown', url: u, src: 'vidlink' });
-    });
-    var enSubs = subs.some(function (s) { return s.label.toLowerCase() === 'english'; });
-    var formats = [];
-    var q = stream.qualities || {};
-    Object.keys(q).forEach(function (key) {
-      var u = (q[key] && q[key].url) || '';
-      if (u.indexOf('http') !== 0) return;
-      var h = parseInt(key, 10);
-      if (isNaN(h)) h = 0;
-      var f = fmt(u, false, 'vidlink-' + (h > 0 ? h + 'p' : 'src'), h);
-      f.headers = { 'User-Agent': 'okhttp/4.12.0' };
-      f.enSubs = enSubs;
-      formats.push(f);
-    });
-    formats.sort(function (a, b) { return b.height - a.height; });
-    return { formats: formats, subs: subs };
+    var path = ctx.kind === 'movie' ? 'movie/' + enc : 'tv/' + enc + '/' + ctx.season + '/' + ctx.episode;
+    function usable(u) { return typeof u === 'string' && u.indexOf('http') === 0 && !/\s/.test(u) && u.indexOf('fzmovies') < 0; }
+    async function fetchStream(env) {
+      var headers = env ? { 'Origin': 'https://vidlink.pro', 'X-Playback-Environment': env } : null;
+      var body = await get(api + '/' + path, referer, 10, headers);
+      if (body === null) return null;
+      try { return (JSON.parse(body) || {}).stream || null; } catch (e) { return null; }
+    }
+    function parse(stream) {
+      if (!stream) return { formats: [], subs: [] };
+      var subs = [];
+      (stream.captions || []).forEach(function (o) {
+        var u = o.url || '';
+        if (u.indexOf('http') === 0) subs.push({ label: o.language || 'Unknown', url: u, src: 'vidlink' });
+      });
+      var enSubs = subs.some(function (s) { return s.label.toLowerCase() === 'english'; });
+      var formats = [], q = stream.qualities || {};
+      Object.keys(q).forEach(function (key) {
+        var u = (q[key] && q[key].url) || '';
+        if (!usable(u)) return;
+        var h = parseInt(key, 10) || 0, f = fmt(u, false, 'vidlink-' + (h > 0 ? h + 'p' : 'src'), h);
+        f.headers = { 'User-Agent': 'okhttp/4.12.0' }; f.enSubs = enSubs; formats.push(f);
+      });
+      if (!formats.length && usable(stream.playlist)) {
+        var headers = { 'User-Agent': 'okhttp/4.12.0' }, ph = stream.playlistHeaders || {};
+        Object.keys(ph).forEach(function (k) { if (typeof ph[k] === 'string') headers[k] = ph[k]; });
+        var m = /_(\d{3,4})_/.exec(stream.playlist), dh = m ? parseInt(m[1], 10) : 0;
+        var df = fmt(stream.playlist, false, 'vidlink-' + (dh > 0 ? dh + 'p' : 'dash'), dh);
+        df.headers = headers; df.enSubs = enSubs; formats.push(df);
+      }
+      formats.sort(function (a, b) { return b.height - a.height; });
+      return { formats: formats, subs: subs };
+    }
+    var out = parse(await fetchStream('')); if (!out.formats.length) out = parse(await fetchStream('dash-hevc'));
+    return out;
   }
-
   function zeroPad(bytes, n) {
     var out = new Uint8Array(n);
     out.set(bytes.slice(0, n));
@@ -712,7 +720,7 @@
       if (html === null) return null;
       var idm = /data-id=["'](\d+)["']/.exec(html);
       if (!idm) return null;
-      var srcBody = await get(origin + '/stream/getSources?id=' + idm[1] + '&id=' + idm[1], page, 10);
+      var srcBody = await get(origin + '/stream/getSources?id=' + idm[1] + '&id=' + idm[1], page, 10, { 'X-Requested-With': 'XMLHttpRequest' });
       if (srcBody === null) return null;
       var srcObj;
       try { srcObj = JSON.parse(srcBody); } catch (e) { return null; }
@@ -761,7 +769,7 @@
     auto.enSubs = enSubs;
     auto.enAudio = e.audio;
     var intro = introOf(srcObj.intro);
-    var formats = [auto].concat(rungs);
+    var formats = /#EXT-X-MEDIA:[^\r\n]*TYPE=AUDIO/.test(manifest) ? [auto] : [auto].concat(rungs);
     if (intro) formats.forEach(function (f) { f.intro = intro; });
     var dub = both[1];
     if (dub) {
@@ -777,25 +785,16 @@
       dAuto.enSubs = enSubs;
       dAuto.dub = 'English';
       var dIntro = introOf(dub.srcObj.intro);
-      var dSubs = [];
-      (dub.srcObj.tracks || []).forEach(function (tr) {
-        var u = tr.file || '';
-        var l = tr.label || '';
-        if (u.indexOf('http') === 0 && l.toLowerCase() === 'english') {
-          dSubs.push({ label: 'English', url: u, src: 'hianime' });
-        }
-      });
-      var dFormats = [dAuto].concat(dRungs);
+      var dFormats = /#EXT-X-MEDIA:[^\r\n]*TYPE=AUDIO/.test(dub.manifest) ? [dAuto] : [dAuto].concat(dRungs);
       if (dIntro) dFormats.forEach(function (f) { f.intro = dIntro; });
-      // dub cut points at the sub cut's own vtt which reads as jp captions over
-      // dub audio, keep only captions the dub owns
-      var ownDubSubs = dSubs.filter(function (s) {
-        return !subs.some(function (o) { return o.url === s.url; });
-      });
-      dFormats.forEach(function (f) { f.subs = ownDubSubs; f.enSubs = ownDubSubs.length > 0; });
+      // dub cut only carries signs and songs, not dialogue captions
+      dFormats.forEach(function (f) { f.subs = []; f.enSubs = false; });
       formats = formats.concat(dFormats);
     }
-    if (dubOnly) formats.forEach(function (f) { f.dub = 'English'; f.subs = subs; });
+    if (dubOnly) {
+      formats.forEach(function (f) { f.dub = 'English'; f.subs = []; f.enSubs = false; });
+      subs = [];
+    }
     return { formats: formats, subs: subs };
   }
 
@@ -887,7 +886,7 @@
     auto.enAudio = e2.audio;
     var intro = introOf((ep.skipData || {}).intro);
     var outro = introOf((ep.skipData || {}).outro);
-    var formats = [auto].concat(rungs);
+    var formats = /#EXT-X-MEDIA:[^\r\n]*TYPE=AUDIO/.test(manifest) ? [auto] : [auto].concat(rungs);
     if (intro) formats.forEach(function (f) { f.intro = intro; });
     if (outro) formats.forEach(function (f) { f.outro = outro; });
     return { formats: formats, subs: subs };
@@ -1181,15 +1180,9 @@
       if (!pt) continue;
       var root;
       try { root = JSON.parse(pt); } catch (e) { continue; }
+      // videasy subtitle file comes from another release and drifts off stream
       var subs = [];
-      (root.subtitles || []).forEach(function (s) {
-        var u = s && s.url || '';
-        if (u.indexOf('http') !== 0) return;
-        var l = String(s.lang || '').toLowerCase();
-        if (l === 'eng') subs.push({ label: 'English', url: u, src: 'videasy' });
-        else if (l === 'eng (forced)') subs.push({ label: 'English (forced)', url: u, src: 'videasy' });
-      });
-      var enSubs = subs.length > 0;
+      var enSubs = false;
       var formats = [];
       (root.sources || []).forEach(function (s) {
         var u = typeof s === 'string' ? s : (s && s.url) || '';
@@ -1656,7 +1649,6 @@
     try { tracks = (JSON.parse(body) || {}).tracks || []; } catch (e) { return empty(); }
     var mk = function (t) {
       var f = fmt(t.url, false, 'vidora-' + (t.quality || 'auto'), parseInt(t.quality, 10) || 0);
-      f.referer = referer;
       if (t.lang && !/^english$/i.test(t.lang)) f.english = false;
       if (t.mode === 'dub') f.dub = /^english$/i.test(t.lang || '') ? 'English' : (t.lang || 'Dub');
       return f;
@@ -1667,7 +1659,7 @@
       if (t.url && t.mode === 'dub' && /^english$/i.test(t.lang || '')) { var f = mk(t); f.dub = 'English'; out.push(f); }
     });
     if (!out.length) return empty();
-    // no leg subs here, the player matches opensubtitles by file hash for sync
+    // no leg subs here, player matches opensubtitles by file hash for sync
     return { formats: out, subs: [] };
   }
 

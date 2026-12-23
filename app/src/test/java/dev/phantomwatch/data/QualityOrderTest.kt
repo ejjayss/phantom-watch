@@ -6,9 +6,9 @@ import org.junit.Test
 
 class QualityOrderTest {
     @Test
-    fun defaultStartsWith1080p() {
-        assertEquals(listOf(1080, 720, 1440, 2160, 0), qualityHeights(initialQualityOrder(0)))
-        assertEquals(1080, qualityHeights(initialQualityOrder(0)).first())
+    fun defaultStartsWithAuto() {
+        assertEquals(listOf(0, 1080, 720, 1440, 2160), qualityHeights(initialQualityOrder(0)))
+        assertEquals(0, qualityHeights(initialQualityOrder(0)).first())
     }
 
     @Test
@@ -20,8 +20,8 @@ class QualityOrderTest {
 
     @Test
     fun legacyChoiceMovesThatHeightToTheFront() {
-        assertEquals(listOf(720, 1080, 1440, 2160, 0), qualityHeights(initialQualityOrder(1)))
-        assertEquals(listOf(2160, 1080, 720, 1440, 0), qualityHeights(initialQualityOrder(4)))
+        assertEquals(listOf(720, 0, 1080, 1440, 2160), qualityHeights(initialQualityOrder(1)))
+        assertEquals(listOf(2160, 0, 1080, 720, 1440), qualityHeights(initialQualityOrder(4)))
     }
 
     @Test

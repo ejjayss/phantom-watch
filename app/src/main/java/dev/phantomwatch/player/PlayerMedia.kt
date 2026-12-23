@@ -33,6 +33,7 @@ import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.lan.LanShare
 import dev.phantomwatch.provider.DeadHosts
+import dev.phantomwatch.provider.DeadReleases
 import dev.phantomwatch.subs.SubtitleCue
 import dev.phantomwatch.subs.Subtitles
 import java.util.concurrent.TimeUnit
@@ -94,6 +95,7 @@ internal fun itemFor(
         .setSubtitleConfigurations(cfgs)
     when {
         hls || ".m3u8" in low -> b.setMimeType(MimeTypes.APPLICATION_M3U8)
+        "/dash/" in low || ".mpd" in low -> b.setMimeType(MimeTypes.APPLICATION_MPD)
         else -> Unit
     }
     if (meta != null) b.setMediaMetadata(meta)
@@ -219,7 +221,10 @@ private class FailFastLoadPolicy : DefaultLoadErrorHandlingPolicy(6) {
 
 // 403 or 429 is url token or rate window not host, banning host is
 // how one expired segment hid healthy cdn, only expired dns is worth ban
+internal const val MAX_DIRECT_ERRS = 5
+
 internal fun noteDeadHost(chain: String, code: Int?, url: String) {
+    DeadReleases.urls.add(url)
     when {
         chain.contains("UnknownHostException") -> {
             DeadHosts.cooldown(url, 10)
@@ -273,8 +278,7 @@ internal fun buildMediaFactory(
     )
         .setUserAgent(headers.getValue("User-Agent"))
         .setDefaultRequestProperties(headers)
-    // cached subs are file:// while stream is https, http only factory loads track no cues
-    // loads track and never cues
+    // cached subs are file:// while stream is https, http only factory finds track without cues
     return DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http))
         .setLoadErrorHandlingPolicy(retry)
 }

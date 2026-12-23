@@ -72,14 +72,23 @@ internal class SubsController(
         applySubs()
     }
 
+    fun clearCut() {
+        osTrack = null
+        osFor = ""
+        osJob?.cancel()
+        osJob = null
+        aiSubUrl = null
+        aiCues = emptyList()
+        lastSubSel = ""
+    }
+
     private fun applySubs() {
         val sel = exo.trackSelector as? DefaultTrackSelector ?: return
         sel.parameters = sel.buildUponParameters().textTrack(subsOff).build()
         AppLog.d(if (subsOff) "subs off" else "subs on (${stream.subs.size})")
     }
 
-    // attaching a sub rebuilds media source so landing mid load restarts the
-    // fetch the watchdog is timing
+    // attaching sub rebuilds media source, landing mid load restarts timed fetch
     private suspend fun awaitReady(limitMs: Long = 40_000): Boolean {
         val end = SystemClock.elapsedRealtime() + limitMs
         while (SystemClock.elapsedRealtime() < end) {
@@ -100,27 +109,17 @@ internal class SubsController(
         if (osJob?.isActive == true) return
         osJob = scope.launch {
             try {
-                // dub speaks a different script than the sub cut os hashes against, captions drift
-                if (s.dub != null) {
-                    AppLog.d("os skipped, dub cut")
-                    return@launch
-                }
                 val key = BuildConfig.OS_API_KEY
                 if (key.isEmpty()) {
                     AppLog.d("os no api key")
                     return@launch
                 }
-                // love subs drift on some encodes, only trust non love sources
-                if (reliableSubs(s.enSubs, s.subs)) {
-                    AppLog.d("os skipped, stream subs")
+                SubtitlePolicy.sourceSkip(s.dub, s.enSubs, s.subs)?.let {
+                    AppLog.d(it)
                     return@launch
                 }
                 if (!awaitReady()) {
                     AppLog.d("os skipped, stream never started")
-                    return@launch
-                }
-                if (LiveSubs.enabled) {
-                    AppLog.d("os skipped, ai subs on")
                     return@launch
                 }
                 val hasEnEmbed = tracks()?.groups?.any { g ->
@@ -129,52 +128,29 @@ internal class SubsController(
                         looksEnglish("${f.language ?: "und"}:${f.label ?: ""}")
                     }
                 } == true
-                if (hasEnEmbed) {
-                    AppLog.d("os skipped, embed subs")
+                SubtitlePolicy.trackSkip(LiveSubs.enabled, hasEnEmbed, s.isHls)?.let {
+                    AppLog.d(it)
                     return@launch
                 }
                 val headers = mediaHeaders(s)
-                if (!s.isHls) {
-                    val hh = withContext(Dispatchers.IO) { OsSubs.hashOf(s.url, headers) }
-                    if (hh != null) {
-                        val (hash, size) = hh
-                        AppLog.d("os hash $hash $size")
-                        val hf = OsSubs.cached(context.cacheDir, hash)
-                            ?: withContext(Dispatchers.IO) {
-                                OsSubs.search(key, hash, size)?.let { id ->
-                                    OsSubs.downloadText(key, id)?.let { OsSubs.toFile(it, context.cacheDir, hash) }
-                                }
-                            }
-                        if (hf != null) {
-                            showOsSub(hf, hash, s)
-                            return@launch
+                val hh = withContext(Dispatchers.IO) { OsSubs.hashOf(s.url, headers) }
+                if (hh == null) {
+                    AppLog.d("os unhashable")
+                    return@launch
+                }
+                val (hash, size) = hh
+                AppLog.d("os hash $hash $size")
+                val hf = OsSubs.cached(context.cacheDir, hash)
+                    ?: withContext(Dispatchers.IO) {
+                        OsSubs.search(key, hash, size)?.let { id ->
+                            OsSubs.downloadText(key, id)?.let { OsSubs.toFile(it, context.cacheDir, hash) }
                         }
-                        AppLog.d("os no hash match")
-                    } else {
-                        AppLog.d("os unhashable")
                     }
-                }
-                val im = s.imdb
-                if (im.isNullOrEmpty()) {
-                    AppLog.d("os no imdb, stop")
+                if (hf == null) {
+                    AppLog.d("os no hash match")
                     return@launch
                 }
-                AppLog.d("os imdb $im")
-                val ck = if (season.isEmpty()) "imdb-$im" else "imdb-$im-s$season-e$episode"
-                OsSubs.cached(context.cacheDir, ck)?.let { f ->
-                    showOsSub(f, ck, s)
-                    return@launch
-                }
-                val f = withContext(Dispatchers.IO) {
-                    OsSubs.searchImdb(key, im, season, episode)?.let { id ->
-                        OsSubs.downloadText(key, id)?.let { OsSubs.toFile(it, context.cacheDir, ck) }
-                    }
-                }
-                if (f == null) {
-                    AppLog.d("os imdb none")
-                    return@launch
-                }
-                showOsSub(f, ck, s)
+                showOsSub(hf, hash, s)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

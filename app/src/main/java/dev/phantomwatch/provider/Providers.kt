@@ -318,8 +318,7 @@ object Providers {
         }
     }
 
-    // dub keeps captions its cut declares, hianime hands both cuts same vtt because
-    // they share timeline (solo leveling s1e1, 1420.0s each), filtering shared files hid real subs
+    // dub keeps captions its cut declares, filtering shared files hid real subs
     fun savedDub(dubs: List<Dub>, saved: String?): Dub? {
         if (saved == null) return null
         val pick = dubs.firstOrNull { !it.base && it.label == saved }
@@ -440,7 +439,10 @@ object Providers {
     ): Stream? {
         // later failure may mean signed urls expired, that one gets fresh resolve
         val b = withTimeoutOrNull(20_000) { Resolve.streams(media, season, episode, mode == Fallback.Fresh) } ?: return null
-        val f = nextFormat(b.formats, failedUrl, DeadReleases.urls, mode == Fallback.Hang, DeadHosts::blocked)
+        // failed host is rate limited or blocking, walk to another host before giving the leg up
+        val failedHost = DeadHosts.hostOf(failedUrl)
+        val pool = if (mode == Fallback.Hang) b.formats else b.formats.filter { DeadHosts.hostOf(it.url) != failedHost }
+        val f = nextFormat(pool, failedUrl, DeadReleases.urls, mode == Fallback.Hang, DeadHosts::blocked)
             ?: return null
         AppLog.d("fallback ${providerName(f)} ${f.label} h=${f.height}")
         return Stream(
