@@ -18,11 +18,12 @@ checks the APK certificate against `PW_RELEASE_CERT_SHA256` with apksigner
 before uploading the artifact.
 
 With `publish` set, the workflow builds release notes from the top entry in
-`app/src/main/assets/whatsnew.json` and fails if that version matches the
-previous tag. It then creates the GitHub release and uploads the APK, and runs
-`scripts/notify.mjs` itself to send the FCM release topic message. Releases
-created with `GITHUB_TOKEN` do not trigger workflows, so the notify.yml
-workflow never fires for CI-published releases.
+`app/src/main/assets/whatsnew.json`, fails if that version matches the
+previous tag, and requires `highlight: true` on the entry. It then creates the
+GitHub release and uploads the APK, and runs `scripts/notify.mjs` itself to
+send the FCM release topic message. Releases created with `GITHUB_TOKEN` do
+not trigger workflows, so the notify.yml workflow never fires for releases
+published by CI.
 
 ## Checklist
 
@@ -54,7 +55,7 @@ Then:
 ## Versioning
 
 `versionCode` is the number of commits in the repository plus 93. The offset
-keeps codes monotonic past the pre-rewrite build 587. Use a full clone:
+keeps codes monotonic past build 587 before the rewrite. Use a full clone:
 a shallow clone or a source zip reports `94`, which is a downgrade from any
 installed build. Keep history linear: squashing or rebasing can lower the
 count. `versionName` stays `1.0`.
@@ -91,7 +92,7 @@ distributable and its pinned certificate is all zeros.
 Provider hosts, keys and the extractor code ship in a signed bundle:
 
 ```sh
-python3 scripts/sign_config.py --version N     # N must be above the deployed version
+python3 scripts/sign_config.py --version N     # N must be at least the deployed version, higher is safer
 wrangler pages deploy build/pages-config --project-name phantomwatch-config --branch main --commit-dirty=true
 ```
 

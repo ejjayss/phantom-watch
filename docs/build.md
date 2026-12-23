@@ -3,8 +3,9 @@
 ## Prerequisites
 
 - JDK 21 (Temurin is what CI uses)
-- Android SDK with platform 37 and build-tools 35+
-- Node 22, only for the provider and worker tests
+- Android SDK with platform 37 and build tools 35+
+- Node 22 and npm, for provider/worker tests and the duplicate check; release
+  notifications run on Node 24
 
 Point `sdk.dir` in `local.properties` at your SDK. That file also carries keys
 and is gitignored, so create it if it is not there:
@@ -60,12 +61,21 @@ setup.
 
 ## Provider work
 
-All provider logic lives in `app/src/main/assets/providers.js`. After touching
-a provider leg, run it live against the current titles:
+Provider leg sources live under `providers-src/` (`providers-src/core.js`,
+`providers-src/legs/*.js`, `providers-src/tail.js`).
+`app/src/main/assets/providers.js` is generated; rebuild it after editing a
+leg:
+
+```sh
+node scripts/build_providers.mjs
+node scripts/build_providers.mjs --check
+```
+
+CI runs the `--check` step. Then run the leg live against the current titles:
 
 ```sh
 node scripts/probe.js
 ```
 
-That needs network access and takes a couple of minutes. It appends a line
-to a local `probe_history.jsonl` (gitignored).
+That needs network access and takes a couple of minutes. It appends a line to
+a local `probe_history.jsonl` (gitignored).
