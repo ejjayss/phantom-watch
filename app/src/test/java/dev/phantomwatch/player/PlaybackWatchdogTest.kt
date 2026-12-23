@@ -31,4 +31,10 @@ class PlaybackWatchdogTest {
         assertTrue(watchdogTimeoutMs(started = false, loopback = true) < watchdogTimeoutMs(started = false, loopback = false))
         assertEquals(watchdogTimeoutMs(started = true, loopback = false), watchdogTimeoutMs(started = true, loopback = true))
     }
+
+    @Test
+    fun sparseTorrentResumeGetsLongerWait() {
+        assertEquals(12_000L, watchdogTimeoutMs(started = false, loopback = true))
+        assertEquals(24_000L, watchdogTimeoutMs(started = false, loopback = true, resume = true))
+    }
 }

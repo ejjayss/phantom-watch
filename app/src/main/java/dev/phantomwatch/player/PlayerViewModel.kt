@@ -226,6 +226,7 @@ internal class PlayerViewModel(
     private val resolveGuard = GenerationGuard()
     private var directErrs = 0
     private var swaps = 0
+    private var badAudioUrl = ""
     private var resumeJob: Job? = null
 
     val relinkActive: Boolean
@@ -500,36 +501,14 @@ internal class PlayerViewModel(
 
         override fun onTracksChanged(tracks: Tracks) {
             latestTracks = tracks
-            val audios = tracks.groups
-                .filter { it.type == C.TRACK_TYPE_AUDIO }
-                .mapNotNull { g ->
-                    if (g.length == 0) return@mapNotNull null
-                    val f = g.getTrackFormat(0)
-                    "${f.language}:${f.sampleMimeType?.substringAfterLast('/')} ${f.channelCount}ch" +
-                        "${if (g.isSelected) "*" else ""}${if (!g.isSupported) " UNSUP" else ""}"
-                }
-            AppLog.d("audio [${audios.joinToString()}]")
-            val texts = tracks.groups
-                .filter { it.type == C.TRACK_TYPE_TEXT }
-                .mapNotNull { g ->
-                    if (g.length == 0) return@mapNotNull null
-                    val f = g.getTrackFormat(0)
-                    "${f.language}:${f.label}${if (g.isSelected) "*" else ""}"
-                }
-            if (texts.isNotEmpty()) {
-                AppLog.d("embed subs [${texts.joinToString()}]")
-            }
-            val videos = tracks.groups
-                .filter { it.type == C.TRACK_TYPE_VIDEO }
-                .mapNotNull { g ->
-                    if (g.length == 0) return@mapNotNull null
-                    val idx = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
-                    val f = g.getTrackFormat(idx)
-                    "${f.width}x${f.height}:${f.sampleMimeType?.substringAfterLast('/')}@${f.frameRate}fps${if (g.isSelected) "*" else ""}"
-                }
-            if (videos.isNotEmpty()) {
-                AppLog.d("video [${videos.joinToString()}]")
-            }
+            logTracks(tracks)
+            val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
+            if (!audioNeedsFallback(audio.map { it.isSupported }) || current.url == badAudioUrl) return
+            val exo = exoOrNull ?: return
+            if (localFile || exo.currentMediaItem?.localConfiguration?.uri?.toString() != current.url) return
+            badAudioUrl = current.url
+            AppLog.d("audio none supported, next source")
+            relinkAfterError(exo.currentPosition, torrentFirst = torrentPlayback)
         }
 
         override fun onPlaybackStateChanged(state: Int) {

@@ -16,9 +16,17 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DecoderAudioRenderer
 import java.nio.ByteBuffer
 
-// ac3/eac3 frames through libac3dec.so (minimal ffmpeg decoder), s16 stereo 48k out
+internal fun audioCodecId(mime: String?): Int? = when (mime) {
+    MimeTypes.AUDIO_AC3 -> 0
+    MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> 1
+    MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD, MimeTypes.AUDIO_DTS_EXPRESS -> 2
+    MimeTypes.AUDIO_TRUEHD -> 3
+    else -> null
+}
+
+// framed ac3, eac3, dts and truehd through libffmpeg_audio.so, s16 stereo 48k out
 @UnstableApi
-internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, Ac3AudioDecoder.Fail>(
+internal class FfmpegAudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffer, SimpleDecoderOutputBuffer, FfmpegAudioDecoder.Fail>(
     Array(INPUT_BUFFERS) { DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL) },
     Array(OUTPUT_BUFFERS) { SimpleDecoderOutputBuffer { } },
 ), DecoderOutputBuffer.Owner<SimpleDecoderOutputBuffer> {
@@ -26,22 +34,21 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
         super.releaseOutputBuffer(outputBuffer)
     }
 
-    private var handle = nativeOpen(if (format.sampleMimeType == MimeTypes.AUDIO_E_AC3) 1 else 0)
+    private var handle = nativeOpen(audioCodecId(format.sampleMimeType) ?: -1)
     private val out = ByteArray(OUT_BYTES)
-    private val tmp = ByteArray(OUT_BYTES)
     private val scratch = ByteArray(MAX_INPUT)
 
     init {
-        if (handle == 0L) throw Fail("ac3 native open failed")
+        if (handle == 0L) throw Fail("ffmpeg audio open failed")
     }
 
-    override fun getName(): String = "libac3"
+    override fun getName(): String = "ffmpeg-audio"
 
     override fun createInputBuffer(): DecoderInputBuffer = DecoderInputBuffer(DecoderInputBuffer.BUFFER_REPLACEMENT_MODE_NORMAL)
 
     override fun createOutputBuffer(): SimpleDecoderOutputBuffer = SimpleDecoderOutputBuffer(this)
 
-    override fun createUnexpectedDecodeException(error: Throwable): Fail = Fail("ac3 decode failed", error)
+    override fun createUnexpectedDecodeException(error: Throwable): Fail = Fail("audio decode failed", error)
 
     override fun decode(inputBuffer: DecoderInputBuffer, outputBuffer: SimpleDecoderOutputBuffer, reset: Boolean): Fail? {
         if (reset && handle != 0L) nativeReset(handle)
@@ -49,23 +56,8 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
         val size = data.remaining()
         if (size <= 0 || size > scratch.size) return null
         data.get(scratch, 0, size)
-        var total = 0
-        var pos = 0
-        while (pos + 8 <= size) {
-            val frame = nativeFrameSize(scratch, pos, size - pos)
-            if (frame <= 0 || pos + frame > size) break
-            val n = nativeFeed(handle, scratch, pos, frame, tmp, out.size - total)
-            if (n < 0) return Fail("ac3 feed error $n")
-            val take = n.coerceAtMost(out.size - total)
-            System.arraycopy(tmp, 0, out, total, take)
-            total += take
-            pos += frame
-        }
-        if (pos == 0) {
-            val n = nativeFeed(handle, scratch, 0, size, out, out.size)
-            if (n < 0) return Fail("ac3 feed error $n")
-            total = n.coerceAtMost(out.size)
-        }
+        val total = nativeFeed(handle, scratch, 0, size, out, out.size)
+        if (total < 0) return Fail("audio feed error $total")
         if (total <= 0) {
             outputBuffer.shouldBeSkipped = true
             return null
@@ -95,9 +87,6 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
         external fun nativeOpen(codecId: Int): Long
 
         @JvmStatic
-        external fun nativeFrameSize(data: ByteArray, offset: Int, length: Int): Int
-
-        @JvmStatic
         @Suppress("LongParameterList")
         external fun nativeFeed(handle: Long, data: ByteArray, offset: Int, length: Int, out: ByteArray, outCap: Int): Int
 
@@ -108,36 +97,34 @@ internal class Ac3AudioDecoder(format: Format) : SimpleDecoder<DecoderInputBuffe
         external fun nativeClose(handle: Long)
 
         fun load(): Boolean = runCatching {
-            System.loadLibrary("ac3dec")
+            System.loadLibrary("ffmpeg_audio")
             true
         }.getOrDefault(false)
     }
 }
 
 @UnstableApi
-internal class Ac3AudioRenderer(
+internal class FfmpegAudioRenderer(
     eventHandler: Handler?,
     eventListener: AudioRendererEventListener?,
     audioSink: AudioSink,
-) : DecoderAudioRenderer<Ac3AudioDecoder>(eventHandler, eventListener, audioSink) {
+) : DecoderAudioRenderer<FfmpegAudioDecoder>(eventHandler, eventListener, audioSink) {
     private var outputFormat: Format? = null
 
-    override fun getName(): String = "LibAc3AudioRenderer"
+    override fun getName(): String = "FfmpegAudioRenderer"
 
     override fun supportsFormatInternal(format: Format): Int {
-        if (format.sampleMimeType != MimeTypes.AUDIO_AC3 && format.sampleMimeType != MimeTypes.AUDIO_E_AC3) {
-            return C.FORMAT_UNSUPPORTED_SUBTYPE
-        }
+        if (audioCodecId(format.sampleMimeType) == null) return C.FORMAT_UNSUPPORTED_SUBTYPE
         if (!sinkSupportsFormat(pcmFormat())) return C.FORMAT_UNSUPPORTED_SUBTYPE
         return C.FORMAT_HANDLED
     }
 
-    override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): Ac3AudioDecoder {
+    override fun createDecoder(format: Format, cryptoConfig: CryptoConfig?): FfmpegAudioDecoder {
         outputFormat = pcmFormat()
-        return Ac3AudioDecoder(format)
+        return FfmpegAudioDecoder(format)
     }
 
-    override fun getOutputFormat(decoder: Ac3AudioDecoder): Format = outputFormat ?: pcmFormat()
+    override fun getOutputFormat(decoder: FfmpegAudioDecoder): Format = outputFormat ?: pcmFormat()
 
     private fun pcmFormat(): Format = Format.Builder()
         .setSampleMimeType(MimeTypes.AUDIO_RAW)
