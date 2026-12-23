@@ -153,8 +153,8 @@ fun PlayerVideo(
         repeat(100) {
             delay(400)
             seen += frameBars(sv) ?: return@repeat
-            padTarget = seen.filter { it > 0f }.minOrNull() ?: 0f
             if (seen.size < 5) return@repeat
+            padTarget = barsConsensus(seen)
             AppLog.d("video pad ${(padTarget * 100).toInt()}%")
             return@LaunchedEffect
         }
@@ -340,6 +340,12 @@ private fun OutlinedSubtitleText(cues: String, textPx: Float, lift: Float) {
             )
         }
     }
+}
+
+internal fun barsConsensus(samples: List<Float>): Float {
+    val positive = samples.filter { it > 0f }.sorted()
+    if (positive.size * 2 <= samples.size) return 0f
+    return positive[positive.size / 2]
 }
 
 internal fun barFraction(px: IntArray, w: Int, h: Int): Float? {

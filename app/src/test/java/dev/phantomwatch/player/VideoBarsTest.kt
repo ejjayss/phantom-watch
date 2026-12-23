@@ -30,4 +30,10 @@ class VideoBarsTest {
     fun skewedPaddingIsIgnored() {
         assertEquals(0f, barFraction(frame(2, 9), w, h)!!, 0.001f)
     }
+
+    @Test
+    fun oneBadFrameDoesNotLockPadding() {
+        assertEquals(0f, barsConsensus(listOf(0.2f, 0f, 0f, 0f, 0f)), 0.0001f)
+        assertEquals(0.2f, barsConsensus(listOf(0.2f, 0.2f, 0.2f, 0f, 0f)), 0.0001f)
+    }
 }
