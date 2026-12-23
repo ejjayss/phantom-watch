@@ -15,6 +15,10 @@
 <string name="approot_logs_title">Logs (%1$d)</string>
 <string name="approot_logs_clear">Clear</string>
 <string name="approot_logs_copy">Copy all</string>
+<string name="logs_search">Search logs</string>
+<string name="logs_empty">No logs yet</string>
+<string name="logs_copied">Logs copied</string>
+<string name="logs_cleared">Logs cleared</string>
 <string name="update_allow_install">Allow Phantom Watch to install apps to continue</string>
 <string name="update_progress_title">Updating Phantom Watch</string>
 <string name="update_progress_downloading">Downloading %1$d%%</string>

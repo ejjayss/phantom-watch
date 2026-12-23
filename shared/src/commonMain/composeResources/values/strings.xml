@@ -172,6 +172,8 @@
 <string name="you_source_torrent_providers">Torrents first</string>
 <string name="you_source_providers_only">Providers only</string>
 <string name="you_source_torrent_only">Torrents only</string>
+<string name="you_about_logs">Debug logs</string>
+<string name="you_about_logs_note">Recent playback and error events</string>
 <string name="you_about_sources">About sources</string>
 <string name="you_source_what_title">What are they?</string>
 <string name="you_source_what_providers">&quot;Providers&quot; are external streaming sites Phantom Watch manually checks for playable streams.</string>

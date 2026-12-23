@@ -119,6 +119,8 @@ string|tab_search|U2VhcmNo
 string|tab_you|WW91
 string|you_about_licences_note|T3BlbnNvdXJjZSwgbGljZW5zZWQgdW5kZXIgQUdQTHYz
 string|you_about_licences|U291cmNlIENvZGU=
+string|you_about_logs|RGVidWcgbG9ncw==
+string|you_about_logs_note|UmVjZW50IHBsYXliYWNrIGFuZCBlcnJvciBldmVudHM=
 string|you_about_sources|QWJvdXQgc291cmNlcw==
 string|you_about_update_now|VXBkYXRlIG5vdw==
 string|you_about_updates_note|Q2hlY2sgZm9yIGEgbmV3ZXIgdmVyc2lvbg==

@@ -27,6 +27,7 @@ import dev.phantomwatch.res.ic_cat_support
 import dev.phantomwatch.res.ic_comment
 import dev.phantomwatch.res.ic_history
 import dev.phantomwatch.res.ic_lang
+import dev.phantomwatch.res.ic_logs
 import dev.phantomwatch.res.ic_quality
 import dev.phantomwatch.res.ic_row_analytics
 import dev.phantomwatch.res.ic_row_announce
@@ -55,6 +56,8 @@ import dev.phantomwatch.res.ic_version
 import dev.phantomwatch.res.ic_whats_new
 import dev.phantomwatch.res.you_about_licences
 import dev.phantomwatch.res.you_about_licences_note
+import dev.phantomwatch.res.you_about_logs
+import dev.phantomwatch.res.you_about_logs_note
 import dev.phantomwatch.res.you_about_update_now
 import dev.phantomwatch.res.you_about_updates
 import dev.phantomwatch.res.you_about_updates_note
@@ -202,6 +205,7 @@ enum class SettingsAction {
     PreferredLanguage,
     PreferredQuality,
     StreamSource,
+    Logs,
 }
 
 data class SettingCategory(
@@ -223,6 +227,7 @@ fun settingsCatalog(
     phantomInstalled: Boolean = false,
     developer: Boolean = false,
     sourcePrefs: Boolean = true,
+    logs: Boolean = true,
 ): List<SettingCategory> = listOf(
     SettingCategory(
         id = "playback",
@@ -501,33 +506,45 @@ fun settingsCatalog(
         title = Res.string.you_section_about,
         blurb = Res.string.you_section_about_blurb,
         badge = badgeAbout,
-        items = listOf(
-            SettingItem.Value(
-                Res.string.you_about_version,
-                Res.drawable.ic_cat_about,
-                value = version,
-            ),
-            SettingItem.Action(
-                SettingsAction.Updates,
-                if (update != null) Res.string.you_about_update_now else Res.string.you_about_updates,
-                Res.drawable.ic_row_refresh,
-                if (update != null) null else Res.string.you_about_updates_note,
-                noteText = update?.let { "Version $it is available" },
-                badge = badgeUpdate,
-            ),
-            SettingItem.Action(
-                SettingsAction.WhatsNew,
-                Res.string.you_about_whats_new,
-                Res.drawable.ic_whats_new,
-                Res.string.you_about_whats_new_note,
-            ),
-            SettingItem.Action(
-                SettingsAction.Licences,
-                Res.string.you_about_licences,
-                Res.drawable.ic_source_code,
-                Res.string.you_about_licences_note,
-            ),
-        ),
+        items = buildList {
+            add(SettingItem.Value(Res.string.you_about_version, Res.drawable.ic_cat_about, value = version))
+            add(
+                SettingItem.Action(
+                    SettingsAction.Updates,
+                    if (update != null) Res.string.you_about_update_now else Res.string.you_about_updates,
+                    Res.drawable.ic_row_refresh,
+                    if (update != null) null else Res.string.you_about_updates_note,
+                    noteText = update?.let { "Version $it is available" },
+                    badge = badgeUpdate,
+                ),
+            )
+            add(
+                SettingItem.Action(
+                    SettingsAction.WhatsNew,
+                    Res.string.you_about_whats_new,
+                    Res.drawable.ic_whats_new,
+                    Res.string.you_about_whats_new_note,
+                ),
+            )
+            if (logs) {
+                add(
+                    SettingItem.Action(
+                        SettingsAction.Logs,
+                        Res.string.you_about_logs,
+                        Res.drawable.ic_logs,
+                        Res.string.you_about_logs_note,
+                    ),
+                )
+            }
+            add(
+                SettingItem.Action(
+                    SettingsAction.Licences,
+                    Res.string.you_about_licences,
+                    Res.drawable.ic_source_code,
+                    Res.string.you_about_licences_note,
+                ),
+            )
+        },
         iconScale = 1.06f,
     ),
 )

@@ -74,6 +74,12 @@ class SettingsCatalogTest {
     }
 
     @Test
+    fun webHidesLogs() {
+        val items = settingsCatalog(version = "1.0 (1)", logs = false).flatMap { it.items }
+        assertTrue(items.none { (it as? SettingItem.Action)?.action == SettingsAction.Logs })
+    }
+
+    @Test
     fun versionReachesTheScreen() {
         val values = catalog.flatMap { it.items }.filterIsInstance<SettingItem.Value>()
         assertTrue(values.any { it.value == "1.0 (1)" })

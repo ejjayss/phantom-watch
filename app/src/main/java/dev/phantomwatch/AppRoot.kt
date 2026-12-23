@@ -101,6 +101,7 @@ import dev.phantomwatch.ui.HomeLiquidTabs
 import dev.phantomwatch.ui.HomeScreen
 import dev.phantomwatch.ui.HomeViewModel
 import dev.phantomwatch.ui.InboxScreen
+import dev.phantomwatch.ui.LogsScreen
 import dev.phantomwatch.ui.PhantomInstallDialog
 import dev.phantomwatch.ui.Route
 import dev.phantomwatch.ui.SettingsViewModel
@@ -186,6 +187,7 @@ internal fun AppRoot() {
     var whatsNewList by remember { mutableStateOf(false) }
     var showInbox by remember { mutableStateOf(false) }
     var showAnnounce by remember { mutableStateOf(false) }
+    var showLogs by remember { mutableStateOf(false) }
     val pickDevImage = dev.phantomwatch.ui.rememberGalleryPick { bytes ->
         accountVm.uploadDeveloperImage(bytes)
     }
@@ -419,6 +421,7 @@ internal fun AppRoot() {
                                                     if (known != null) installRelease(context, known)
                                                     else toast(context, R.string.you_about_up_to_date)
                                                 }
+                                                SettingsAction.Logs -> showLogs = true
                                                 SettingsAction.Licences -> openUrl(context, RELEASE_URL + "#licence")
                                                 SettingsAction.Privacy -> openUrl(context, RELEASE_URL + "#privacy")
                                                 SettingsAction.ReportProblem -> {
@@ -491,7 +494,7 @@ internal fun AppRoot() {
                         updateBadge = update != null && updateStage == 0,
                     )
                 }
-                if ((BuildConfig.DEBUG || BuildConfig.LOGUI) && !PlayerUi.hidesChrome) LogFab()
+                if ((BuildConfig.DEBUG || BuildConfig.LOGUI) && !PlayerUi.hidesChrome) LogFab { showLogs = true }
                 if (showInstallDialog) {
                     PhantomInstallDialog(
                         onInstall = {
@@ -568,6 +571,11 @@ internal fun AppRoot() {
                         },
                     )
                 }
+                AnimatedVisibility(
+                    visible = showLogs,
+                    enter = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 20 },
+                    exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 24 },
+                ) { LogsScreen(onBack = { showLogs = false }) }
             }
         }
     }
@@ -613,15 +621,14 @@ internal fun AppRoot() {
 }
 
 @Composable
-private fun LogFab() {
-    var open by remember { mutableStateOf(false) }
+private fun LogFab(onOpen: () -> Unit) {
     var ox by remember { mutableStateOf(0f) }
     var oy by remember { mutableStateOf(0f) }
     Box(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp),
     ) {
         Button(
-            onClick = { open = true },
+            onClick = onOpen,
             modifier = Modifier.align(Alignment.TopEnd)
                 .offset { IntOffset(ox.roundToInt(), oy.roundToInt()) }
                 .pointerInput(Unit) {
@@ -633,40 +640,6 @@ private fun LogFab() {
                 },
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         ) { Text(stringResource(R.string.approot_log), style = MaterialTheme.typography.labelSmall) }
-    }
-    if (open) {
-        val clip = LocalClipboardManager.current
-        var lines by remember { mutableStateOf(AppLog.snapshot()) }
-        LaunchedEffect(Unit) {
-            while (true) {
-                lines = AppLog.snapshot()
-                delay(400)
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { open = false },
-            title = { Text(stringResource(R.string.approot_logs_title, lines.size)) },
-            text = {
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
-                    items(lines) { line ->
-                        Text(
-                            line,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = WorkSans,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = { AppLog.clear() }) { Text(stringResource(R.string.approot_logs_clear)) }
-                    TextButton(onClick = {
-                        clip.setText(AnnotatedString(AppLog.snapshot().joinToString("\n")))
-                    }) { Text(stringResource(R.string.approot_logs_copy)) }
-                    TextButton(onClick = { open = false }) { Text(stringResource(R.string.common_close)) }
-                }
-            },
-        )
     }
 }
 

@@ -148,6 +148,7 @@ fun WebApp() {
                                     version = "1.0 (web)",
                                     settings = WebSettings.values,
                                     sourcePrefs = false,
+                                    logs = false,
                                     onValue = { key, value -> WebSettings.set(key, value) },
                                     onAction = { action ->
                                         when (action) {
@@ -165,6 +166,7 @@ fun WebApp() {
                                             SettingsAction.PreferredLanguage -> {}
                                             SettingsAction.PreferredQuality -> {}
                                             SettingsAction.StreamSource -> {}
+                                            SettingsAction.Logs -> {}
                                         }
                                     },
                                 ),
