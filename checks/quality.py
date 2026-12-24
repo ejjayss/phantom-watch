@@ -27,7 +27,8 @@ LINE_CAPS = {
     # vidora adds mbox tracks and opensubtitles binding
     # +30 for the pw.exec sandbox bridge replacing in-realm eval of site code
     # +57 for http timeout and result normalization, contract types in checks/providers-globals.d.ts
-    "app/src/main/assets/providers.js": 1710,
+    # +72 for the moviebox h5 leg
+    "app/src/main/assets/providers.js": 1780,
     "app/src/main/assets": 700,
     "backend/worker": 700,
     "checks": 400,

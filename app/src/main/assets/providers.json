@@ -109,6 +109,11 @@
       "player": "https://www.vidy.st",
       "cities": ["miami", "boise"]
     },
+    "moviebox": {
+      "enabled": true,
+      "h5": "https://h5.aoneroom.com",
+      "api": "https://h5-api.aoneroom.com"
+    },
     "pinoy": {
       "enabled": true,
       "voe": true,
