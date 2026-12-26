@@ -491,6 +491,24 @@ internal class PlayerViewModel(
         if (mine) exo.pause() // leaving screen silences it but keeps media card
     }
 
+    // tmdb original language labels a dubbed file wrong, the audio track is the truth
+    private fun fixBaseLang(tracks: Tracks) {
+        val cur0 = live ?: resolved ?: return
+        // dub cut carries its own language, relabelling base from it names the wrong row
+        if (cur0.dub != null) return
+        val g = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return
+        val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
+        val code = g.getTrackFormat(i).language ?: return
+        if (code.isBlank() || code == "und") return
+        val name = Providers.langName(code) ?: return
+        val cur = live ?: resolved ?: return
+        val base = cur.dubs.firstOrNull { it.base } ?: return
+        if (base.label.substringBefore(" · ") == name) return
+        val dubs = Providers.relabelBase(cur.dubs, name)
+        resolved = resolved?.copy(dubs = dubs)
+        if (live != null) live = live?.copy(dubs = dubs)
+    }
+
     val playerListener: Player.Listener = object : Player.Listener {
         override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) {
             if (v.height > 0) {
@@ -501,6 +519,7 @@ internal class PlayerViewModel(
 
         override fun onTracksChanged(tracks: Tracks) {
             latestTracks = tracks
+            fixBaseLang(tracks)
             logTracks(tracks)
             val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
             if (!audioNeedsFallback(audio.map { it.isSupported }) || current.url == badAudioUrl) return

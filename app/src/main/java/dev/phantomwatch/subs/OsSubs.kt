@@ -92,17 +92,18 @@ object OsSubs {
         }
     }
 
-    fun cached(cacheDir: File, hash: String): File? {
-        val f = File(cacheDir, "os-$hash.vtt")
+    fun cached(cacheDir: File, hash: String, lang: String): File? {
+        val f = File(cacheDir, "os-$hash-$lang.vtt")
         return if (f.exists() && f.length() > 0) f else null
     }
 
-    fun search(apiKey: String, hash: String, size: Long): Long? {
-        val url = "$API/subtitles?moviehash=$hash&moviebytesize=$size&languages=en"
-        return searchPick(apiKey, url)
+    fun search(apiKey: String, hash: String, size: Long, langs: List<String>): Pair<String, Long>? {
+        val list = langs.ifEmpty { listOf("en") }
+        val url = "$API/subtitles?moviehash=$hash&moviebytesize=$size&languages=${list.joinToString(",")}"
+        return searchPick(apiKey, url, list)
     }
 
-    private fun searchPick(apiKey: String, url: String): Long? {
+    private fun searchPick(apiKey: String, url: String, langs: List<String>): Pair<String, Long>? {
         return try {
             val b = Request.Builder().url(url)
                 .header("Api-Key", apiKey)
@@ -115,10 +116,37 @@ object OsSubs {
                 }
                 res.body?.string() ?: return null
             }
-            pickFileId(body)
+            pickFileLang(body, langs)
         } catch (_: Exception) {
             null
         }
+    }
+
+    internal fun pickFileLang(body: String, langs: List<String>): Pair<String, Long>? {
+        val data = try {
+            JSONObject(body).optJSONArray("data") ?: return null
+        } catch (_: Exception) {
+            return null
+        }
+        var best: Pair<String, Long>? = null
+        var bestRank = Int.MAX_VALUE
+        var bestDl = -1
+        for (i in 0 until data.length()) {
+            val a = data.optJSONObject(i)?.optJSONObject("attributes") ?: continue
+            val files = a.optJSONArray("files") ?: continue
+            if (files.length() == 0) continue
+            val id = files.optJSONObject(0)?.optLong("file_id")?.takeIf { it > 0 } ?: continue
+            val lang = a.optString("language").lowercase().ifEmpty { "en" }
+            val idx = langs.indexOfFirst { it.equals(lang, true) || lang.startsWith(it.lowercase() + "-") }
+            val rank = if (idx < 0) langs.size else idx
+            val dl = a.optInt("download_count", 0)
+            if (rank < bestRank || (rank == bestRank && dl > bestDl)) {
+                bestRank = rank
+                bestDl = dl
+                best = lang to id
+            }
+        }
+        return best
     }
 
     internal fun pickFileId(body: String): Long? {
@@ -173,11 +201,11 @@ object OsSubs {
         }
     }
 
-    fun toFile(text: String, cacheDir: File, hash: String): File? {
+    fun toFile(text: String, cacheDir: File, hash: String, lang: String): File? {
         return try {
             val cues = if ("Dialogue:" in text) Subtitles.parseAss(text) else Subtitles.parseCues(text)
             if (cues.isEmpty()) return null
-            val f = File(cacheDir, "os-$hash.vtt")
+            val f = File(cacheDir, "os-$hash-$lang.vtt")
             f.writeText(Subtitles.renderCues(cues))
             f
         } catch (_: Exception) {

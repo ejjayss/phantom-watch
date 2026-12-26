@@ -33,7 +33,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -67,6 +72,9 @@ import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.data.Dub
+import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.Sub
+import dev.phantomwatch.subs.Subtitles
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Slate400
 import dev.phantomwatch.ui.SurfaceColor
@@ -80,6 +88,33 @@ private const val CLOSE_MS = 150L
 
 // "English · HiAnime" reads as just "English" here; the leg name is noise for a viewer
 private fun dubLabel(l: String): String = l.substringBefore(" · ")
+
+internal fun filterSubs(labels: List<String>, codes: List<String>): List<String> {
+    if (codes.isEmpty()) return labels
+    val kept = labels.filter { l -> Subtitles.langCodeFor(l)?.let { it in codes } == true }
+    return kept.ifEmpty { labels }
+}
+
+// one pill telling the cut has captions, two codes head then total count
+internal fun subBadge(subs: List<Sub>, enSubs: Boolean): String? {
+    if (subs.isEmpty() && !enSubs) return null
+    val codes = subs.mapNotNull { Subtitles.langCodeFor(it.label)?.uppercase() }.distinct()
+    if (codes.isEmpty()) return "CC"
+    val head = codes.take(2).joinToString(" ")
+    return if (codes.size > 2) "CC · $head +${codes.size}" else "CC · $head"
+}
+
+internal fun filterDubs(dubs: List<Dub>, langs: List<String>): List<Dub> {
+    if (langs.isEmpty()) return dubs
+    val want = langs.map { it.lowercase() }
+    val base = dubs.filter { it.base }
+    val rest = dubs.filter { !it.base }
+    val kept = rest.filter { d ->
+        val l = dubLabel(d.label).lowercase()
+        want.any { w -> l == w || l.startsWith(w) }
+    }
+    return base + kept.ifEmpty { rest }
+}
 
 internal fun speedLabel(s: Float): String = if (s == s.toInt().toFloat()) "${s.toInt()}×" else "$s×"
 
@@ -98,9 +133,18 @@ internal fun PlayerSettingsMenu(
     onPick: (Dub) -> Unit,
     onDismiss: () -> Unit,
     bottomPad: Dp = 0.dp,
+    subs: List<String> = emptyList(),
+    currentSub: String? = null,
+    subsOff: Boolean = false,
+    onPickSub: (String?) -> Unit = {},
 ) {
     var page by remember { mutableStateOf(0) }
     var shown by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val prefAudio = remember(ctx) { Settings.audioLangNames(ctx) }
+    val shownDubs = remember(dubs, prefAudio) { filterDubs(dubs, prefAudio) }
+    val prefSubs = remember(ctx) { Settings.subLangCodes(ctx) }
+    val shownSubs = remember(subs, prefSubs) { filterSubs(subs, prefSubs) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { shown = true }
 
@@ -208,11 +252,28 @@ internal fun PlayerSettingsMenu(
                                 }
                             }
                         }
+                        4 -> {
+                            SettingsHeader(stringResource(R.string.player_settings_subs)) { page = 0 }
+                            SettingsRow(stringResource(R.string.player_settings_off), null, 0, chevron = false, selected = subsOff) {
+                                onPickSub(null)
+                                close()
+                            }
+                            shownSubs.forEach { label ->
+                                val sdh = label.contains("sdh", true)
+                                SettingsRow(
+                                    label, null, 0, chevron = false, selected = !subsOff && label == currentSub,
+                                    info = if (sdh) stringResource(R.string.player_settings_sdh_info) else null,
+                                ) {
+                                    onPickSub(label)
+                                    close()
+                                }
+                            }
+                        }
                         2 -> {
                             SettingsHeader(stringResource(R.string.player_settings_dubs)) { page = 0 }
-                            dubs.forEach { d ->
+                            shownDubs.forEach { d ->
                                 val playing = if (d.base) current == null else d.label == current
-                                SettingsRow(dubLabel(d.label), null, 0, chevron = false, selected = playing) {
+                                SettingsRow(dubLabel(d.label), null, 0, chevron = false, selected = playing, badge = subBadge(d.subs, d.enSubs)) {
                                     AppLog.d("settings pick ${d.label}")
                                     onPick(d)
                                     close()
@@ -237,8 +298,19 @@ internal fun PlayerSettingsMenu(
                                 page = 3
                                 AppLog.d("settings speed ${speedLabel(speed)}")
                             }
-                            if (dubs.isNotEmpty()) {
-                                val base = dubs.firstOrNull { it.base }?.let { dubLabel(it.label) }
+                            if (subs.isNotEmpty() || subsOff) {
+                                SettingsRow(
+                                    stringResource(R.string.player_settings_subs),
+                                    if (subsOff) stringResource(R.string.player_settings_off) else (currentSub ?: stringResource(R.string.player_settings_auto)),
+                                    R.drawable.ic_cc_off,
+                                    chevron = true,
+                                ) {
+                                    page = 4
+                                    AppLog.d("settings subs=${subs.size} cur=${currentSub ?: "auto"}")
+                                }
+                            }
+                            if (shownDubs.isNotEmpty()) {
+                                val base = shownDubs.firstOrNull { it.base }?.let { dubLabel(it.label) }
                                     ?: stringResource(R.string.player_settings_sub)
                                 SettingsRow(stringResource(R.string.player_settings_dubs), current?.let(::dubLabel) ?: base, R.drawable.ic_dubs,
                                     chevron = true,) {
@@ -279,6 +351,29 @@ private fun QualityBadge(name: String) {
     )
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun InfoTip(text: String) {
+    val tip = rememberTooltipState(isPersistent = true)
+    val scope = rememberCoroutineScope()
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(
+            androidx.compose.material3.TooltipAnchorPosition.Above,
+        ),
+        tooltip = { PlainTooltip { Text(text, fontSize = 12.sp, fontFamily = WorkSans) } },
+        state = tip,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_info),
+            contentDescription = text,
+            tint = Color.White.copy(alpha = 0.6f),
+            modifier = Modifier.size(14.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                scope.launch { tip.show() }
+            },
+        )
+    }
+}
+
 @Composable
 private fun SettingsHeader(title: String, onBack: () -> Unit) {
     Row(
@@ -305,9 +400,11 @@ private fun SettingsRow(
     chevron: Boolean,
     selected: Boolean = false,
     note: String? = null,
+    badge: String? = null,
+    info: String? = null,
     onClick: () -> Unit,
 ) {
-    val badge = qualityBadge(label)
+    val pill = badge ?: qualityBadge(label)
     Row(
         Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -337,11 +434,15 @@ private fun SettingsRow(
                 },
                 fontSize = 14.sp, fontFamily = WorkSans,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = badge == null),
+                modifier = if (info != null) Modifier.weight(1f, fill = false) else Modifier.weight(1f, fill = pill == null),
             )
-            if (badge != null) {
+            if (info != null) {
+                Spacer(Modifier.width(4.dp))
+                InfoTip(info)
+            }
+            if (pill != null) {
                 Spacer(Modifier.width(6.dp))
-                QualityBadge(badge)
+                QualityBadge(pill)
             }
         }
         if (value != null) {

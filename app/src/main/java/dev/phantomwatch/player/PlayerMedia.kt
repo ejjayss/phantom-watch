@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -42,6 +43,20 @@ internal fun trackName(f: Format): String {
     val lab = f.label ?: ""
     return if (lab.isNotEmpty()) "${f.language ?: "und"}:$lab" else (f.language ?: "und")
 }
+
+internal fun textTrackLabels(t: Tracks?): List<String> =
+    t?.groups?.filter { it.type == C.TRACK_TYPE_TEXT }?.flatMap { g ->
+        (0 until g.length).mapNotNull { i ->
+            val f = g.getTrackFormat(i)
+            f.label?.takeIf { it.isNotBlank() } ?: f.language
+        }
+    }?.distinct().orEmpty()
+
+internal fun selectedTextLabel(t: Tracks?): String? =
+    t?.groups?.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }?.let { g ->
+        val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
+        g.getTrackFormat(i).label ?: g.getTrackFormat(i).language
+    }
 
 internal fun pickEmbedOverride(exo: ExoPlayer, group: TrackGroup?, idx: Int, why: String, names: List<String>): Boolean {
     if (group == null || idx !in 0 until group.length) return false

@@ -345,6 +345,16 @@ object Providers {
         return java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { null }
     }
 
+    // base row language comes from the actual audio track, tmdb original language lies on dubs
+    fun relabelBase(dubs: List<Dub>, name: String): List<Dub> =
+        dubs.map { d ->
+            if (!d.base) d
+            else {
+                val leg = d.label.substringAfter(" · ", "")
+                d.copy(label = if (leg.isEmpty()) name else "$name · $leg")
+            }
+        }
+
     fun dubsOf(formats: List<VideoFormat>, base: VideoFormat, baseSubs: List<Sub>, baseName: String = "Sub"): List<Dub> {
         val dubs = formats.mapNotNull { f -> f.dub?.let { "$it · ${providerName(f)}" to f } }
             .sortedByDescending { if (it.second.label.endsWith("-auto")) 1 else 0 }

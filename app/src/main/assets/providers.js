@@ -498,11 +498,11 @@
     var audio = manifest.split(/\r?\n/).some(function (l) {
       return l.indexOf('TYPE=AUDIO') > 0 && /LANGUAGE="?en/i.test(l) && !/commentary/i.test(l);
     });
-    var subs = (root.captions || []).filter(function (c) { return c && c.url && c.language === 'en'; })
-      .map(function (c) { return { label: c.display || 'English', url: c.url, src: 'light' }; });
+    var subs = (root.captions || []).filter(function (c) { return c && c.url; })
+      .map(function (c) { return { label: c.display || c.language || 'Unknown', url: c.url, src: 'light' }; });
     var f = fmt(master, true, 'light-auto', maxHeight(masterVariants(manifest, master)));
     f.headers = { Referer: referer, Origin: origin };
-    f.enSubs = subs.length > 0; f.enAudio = audio; f.english = audio;
+    f.enSubs = subs.some(function (s) { return /^english$/i.test(s.label); }); f.enAudio = audio; f.english = audio;
     return { formats: [f], subs: subs };
   }
 
@@ -1223,8 +1223,8 @@
     if (root.noSource) return skipped();
     var subs = [];
     (root.captions || []).forEach(function (c) {
-      var u = c && c.lang === 'en' ? captionUrl(c.url) : '';
-      if (u.indexOf('http') === 0) subs.push({ label: c.name || 'English', url: u, src: 'net79' });
+      var u = c && c.url ? captionUrl(c.url) : '';
+      if (u.indexOf('http') === 0) subs.push({ label: c.name || c.lang || 'Unknown', url: u, src: 'net79' });
     });
     var formats = [];
     (root.streams || []).forEach(function (s) {
@@ -1729,7 +1729,7 @@
     var orig = tracks.filter(function (t) { return t.url && t.mode !== 'dub' && t.mode !== 'sub'; });
     var out = (orig.length ? orig : tracks.filter(function (t) { return t.url; })).map(mk);
     if (orig.length) tracks.forEach(function (t) {
-      if (t.url && t.mode === 'dub' && /^english$/i.test(t.lang || '')) { var f = mk(t); f.dub = 'English'; out.push(f); }
+      if (t.url && t.mode === 'dub') { var f = mk(t); f.dub = t.lang || 'Dub'; out.push(f); }
     });
     if (!out.length) return empty();
     // no leg subs here, player matches opensubtitles by file hash for sync

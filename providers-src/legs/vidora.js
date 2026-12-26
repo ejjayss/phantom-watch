@@ -16,7 +16,7 @@
     var orig = tracks.filter(function (t) { return t.url && t.mode !== 'dub' && t.mode !== 'sub'; });
     var out = (orig.length ? orig : tracks.filter(function (t) { return t.url; })).map(mk);
     if (orig.length) tracks.forEach(function (t) {
-      if (t.url && t.mode === 'dub' && /^english$/i.test(t.lang || '')) { var f = mk(t); f.dub = 'English'; out.push(f); }
+      if (t.url && t.mode === 'dub') { var f = mk(t); f.dub = t.lang || 'Dub'; out.push(f); }
     });
     if (!out.length) return empty();
     // no leg subs here, player matches opensubtitles by file hash for sync
