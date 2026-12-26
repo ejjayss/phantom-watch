@@ -82,8 +82,10 @@ object Providers {
         put("tmdbBase", RemoteConfig.tmdbBase())
     }
 
+    // a non English dub is not the cut the user wants, it would cut the slower legs early
     internal fun isTopTier(f: VideoFormat): Boolean =
-        f.height >= 1080 && (f.enSubs || f.enAudio || f.dub != null) && !f.label.endsWith("-auto")
+        f.height >= 1080 && (f.enSubs || f.enAudio || f.dub?.contains("english", true) == true) &&
+            !f.label.endsWith("-auto")
 
     private fun legBudget(name: String): Long = when (name) {
         "paradise" -> 28L
@@ -386,6 +388,11 @@ object Providers {
         "hianime-" to "HiAnime",
         "allanime-" to "AllAnime",
         "pinoy-" to "Pinoy",
+        "light-" to "Light",
+        "vidora-" to "Vidora",
+        "net79-" to "Net79",
+        "videasy-" to "Videasy",
+        "moviebox-" to "MovieBox",
         "oracle-" to "Oracle",
     )
 
