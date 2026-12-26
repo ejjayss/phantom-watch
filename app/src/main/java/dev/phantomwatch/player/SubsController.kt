@@ -80,10 +80,10 @@ internal class SubsController(
         var p = sel.buildUponParameters().textTrack(subsOff)
         if (label != null) {
             val g = tracks()?.groups?.firstOrNull { grp ->
-                grp.type == C.TRACK_TYPE_TEXT && (0 until grp.length).any { grp.getTrackFormat(it).label == label }
+                grp.type == C.TRACK_TYPE_TEXT && (0 until grp.length).any { textTrackName(grp.getTrackFormat(it)) == label }
             }
             if (g != null) {
-                val i = (0 until g.length).first { g.getTrackFormat(it).label == label }
+                val i = (0 until g.length).first { textTrackName(g.getTrackFormat(it)) == label }
                 p = p.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, listOf(i)))
             }
         }

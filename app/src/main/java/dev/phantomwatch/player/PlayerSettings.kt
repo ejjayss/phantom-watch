@@ -104,6 +104,29 @@ internal fun subBadge(subs: List<Sub>, enSubs: Boolean): String? {
     return if (codes.size > 2) "CC · $head +${codes.size}" else "CC · $head"
 }
 
+class ProviderChoice(
+    val name: String,
+    val height: Int,
+    val selected: Boolean,
+    val onPick: () -> Unit,
+)
+
+internal fun providerChoices(
+    formats: List<dev.phantomwatch.provider.VideoFormat>,
+    currentUrl: String,
+    onPick: (dev.phantomwatch.provider.VideoFormat) -> Unit,
+): List<ProviderChoice> {
+    val live = formats.filter { !dev.phantomwatch.provider.DeadHosts.blocked(it.url) }
+    return live.groupBy { dev.phantomwatch.provider.Providers.providerName(it) }.map { (name, list) ->
+        ProviderChoice(
+            name = name,
+            height = list.maxOfOrNull { it.height } ?: 0,
+            selected = list.any { it.url == currentUrl },
+            onPick = { onPick(list.first()) },
+        )
+    }
+}
+
 internal fun filterDubs(dubs: List<Dub>, langs: List<String>): List<Dub> {
     if (langs.isEmpty()) return dubs
     val want = langs.map { it.lowercase() }
@@ -137,6 +160,7 @@ internal fun PlayerSettingsMenu(
     currentSub: String? = null,
     subsOff: Boolean = false,
     onPickSub: (String?) -> Unit = {},
+    providers: List<ProviderChoice> = emptyList(),
 ) {
     var page by remember { mutableStateOf(0) }
     var shown by remember { mutableStateOf(false) }
@@ -252,12 +276,19 @@ internal fun PlayerSettingsMenu(
                                 }
                             }
                         }
+                        5 -> {
+                            SettingsHeader(stringResource(R.string.player_settings_providers)) { page = 0 }
+                            providers.forEach { p ->
+                                val badge = qualityBadge("${p.height}p") ?: if (p.height > 0) "${p.height}p" else null
+                                SettingsRow(p.name, null, 0, chevron = false, selected = p.selected, badge = badge) {
+                                    AppLog.d("settings provider ${p.name} h=${p.height}")
+                                    p.onPick()
+                                    close()
+                                }
+                            }
+                        }
                         4 -> {
                             SettingsHeader(stringResource(R.string.player_settings_subs)) { page = 0 }
-                            SettingsRow(stringResource(R.string.player_settings_off), null, 0, chevron = false, selected = subsOff) {
-                                onPickSub(null)
-                                close()
-                            }
                             shownSubs.forEach { label ->
                                 val sdh = label.contains("sdh", true)
                                 SettingsRow(
@@ -297,6 +328,13 @@ internal fun PlayerSettingsMenu(
                             SettingsRow(stringResource(R.string.player_settings_speed), speedLabel(speed), R.drawable.ic_speed, chevron = true) {
                                 page = 3
                                 AppLog.d("settings speed ${speedLabel(speed)}")
+                            }
+                            if (providers.size > 1) {
+                                val cur = providers.firstOrNull { it.selected }?.name ?: stringResource(R.string.player_settings_auto)
+                                SettingsRow(stringResource(R.string.player_settings_providers), cur, R.drawable.ic_providers, chevron = true) {
+                                    page = 5
+                                    AppLog.d("settings providers=${providers.size} cur=$cur")
+                                }
                             }
                             if (subs.isNotEmpty() || subsOff) {
                                 SettingsRow(

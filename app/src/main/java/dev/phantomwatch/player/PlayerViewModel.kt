@@ -80,6 +80,7 @@ internal class PlayerViewModel(
     // all resolved qualities, kept for phantom download handoff, picker can offer every format not just playing one
     var resolvedFormats by mutableStateOf<List<dev.phantomwatch.provider.VideoFormat>>(emptyList())
         private set
+    private var resolvedSubs: List<Sub> = emptyList()
     var resolveErr by mutableStateOf<String?>(null)
         private set
     var gaveUp by mutableStateOf(false)
@@ -321,6 +322,7 @@ internal class PlayerViewModel(
             // resolve ranks banned host last, filtering it out erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }
             resolvedFormats = liveFormats
+            resolvedSubs = bundle.subs
             AppLog.d("direct ${liveFormats.size} formats subs=${bundle.subs.size}")
             if (liveFormats.isEmpty()) {
                 TorrentEngine.stopOwned(owner)
@@ -725,6 +727,26 @@ internal class PlayerViewModel(
         if (!settings.on(Settings.SKIP_INTRO, true)) return
         val exo = exoOrNull ?: return
         current.intro?.last?.let { exo.seekTo(it) }
+    }
+
+    fun playSource(f: dev.phantomwatch.provider.VideoFormat) {
+        val exo = exoOrNull ?: return
+        if (f.url == current.url) return
+        val pos = exo.currentPosition
+        scope.launch {
+            val streamSubs = Providers.subsFor(f, resolvedSubs).cached(context, f.url, f.headers, f.referer)
+            val baseName = Providers.langName(DetailCache.detail(media.kind, media.id)?.language) ?: "Sub"
+            val base = Stream(
+                f.url, f.isHls, streamSubs, f.referer, null, imdb = current.imdb,
+                headers = f.headers, enSubs = f.enSubs, intro = f.intro, recap = f.recap, dub = f.dub,
+            )
+            val dubs = Providers.dubsOf(resolvedFormats, f, streamSubs, baseName)
+                .map { d -> d.copy(subs = d.subs.cached(context, d.url, d.headers, d.referer)) }
+            val next = base.copy(dubs = dubs)
+            AppLog.d("source ${Providers.providerName(f)} ${f.label} subs=${streamSubs.size} at ${pos / 1000}s")
+            live = next
+            attachSubs(next.subs, null, next, pos)
+        }
     }
 
     fun playDub(d: Dub) {

@@ -148,6 +148,7 @@ fun PlayerStage(
     currentSub: String? = null,
     subsOff: Boolean = false,
     onPickSub: (String?) -> Unit = {},
+    providers: List<ProviderChoice> = emptyList(),
     qualities: List<Rung> = emptyList(),
     quality: Int = 0,
     qualityNow: String? = null,
@@ -880,6 +881,7 @@ fun PlayerStage(
                 currentSub = currentSub,
                 subsOff = subsOff,
                 onPickSub = onPickSub,
+                providers = providers,
                 onDismiss = { setSettings(false) },
                 bottomPad = settingsBottom,
             )

@@ -35,6 +35,7 @@ import dev.phantomwatch.data.Sub
 import dev.phantomwatch.lan.LanShare
 import dev.phantomwatch.provider.DeadHosts
 import dev.phantomwatch.provider.DeadReleases
+import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.subs.SubtitleCue
 import dev.phantomwatch.subs.Subtitles
 import java.util.concurrent.TimeUnit
@@ -44,18 +45,21 @@ internal fun trackName(f: Format): String {
     return if (lab.isNotEmpty()) "${f.language ?: "und"}:$lab" else (f.language ?: "und")
 }
 
+// embedded tracks carry a bare language code, show the name like the labelled ones do
+internal fun textTrackName(f: Format): String =
+    f.label?.takeIf { it.isNotBlank() }
+        ?: f.language?.takeIf { it.isNotBlank() }?.let { Subtitles.langNameFor(it) ?: Providers.langName(it) ?: it }
+        ?: "Unknown"
+
 internal fun textTrackLabels(t: Tracks?): List<String> =
     t?.groups?.filter { it.type == C.TRACK_TYPE_TEXT }?.flatMap { g ->
-        (0 until g.length).mapNotNull { i ->
-            val f = g.getTrackFormat(i)
-            f.label?.takeIf { it.isNotBlank() } ?: f.language
-        }
+        (0 until g.length).map { i -> textTrackName(g.getTrackFormat(i)) }
     }?.distinct().orEmpty()
 
 internal fun selectedTextLabel(t: Tracks?): String? =
     t?.groups?.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }?.let { g ->
         val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
-        g.getTrackFormat(i).label ?: g.getTrackFormat(i).language
+        textTrackName(g.getTrackFormat(i))
     }
 
 internal fun pickEmbedOverride(exo: ExoPlayer, group: TrackGroup?, idx: Int, why: String, names: List<String>): Boolean {
