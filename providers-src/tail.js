@@ -1,7 +1,7 @@
   var legs = {
     love: love, rock: rock, vix: vix, zee: zee, light: light,
     paradise: paradise, vap: vap, vidlink: vidlink, hianime: hianime, pinoy: pinoy,
-    net79: net79, videasy: videasy, allanime: allanime, vidora: vidora,
+    net79: net79, videasy: videasy, allanime: allanime, vidora: vidora, moviebox: moviebox,
   };
 
   try {

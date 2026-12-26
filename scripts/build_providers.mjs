@@ -20,6 +20,7 @@ const parts = [
   'providers-src/legs/videasy.js',
   'providers-src/legs/net79.js',
   'providers-src/legs/allanime.js',
+  'providers-src/legs/moviebox.js',
   'providers-src/legs/vidora.js',
   'providers-src/tail.js',
 ];
