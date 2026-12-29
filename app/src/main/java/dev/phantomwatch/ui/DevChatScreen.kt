@@ -137,6 +137,13 @@ internal fun DevChatScreen(onBack: () -> Unit) {
     LaunchedEffect(ready) {
         if (ready) devChat.watch { tick++ }
     }
+    LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5000)
+            tick++
+        }
+    }
     LaunchedEffect(messages) {
         val ids = messages.map { it.id }.filter { it > 0 }
         val remote = devChat.reactions(ids)

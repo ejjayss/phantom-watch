@@ -134,12 +134,12 @@ internal class DevChat(private val social: Social) {
     suspend fun messages(threadUser: String): List<DevMessage> {
         val (at, _) = social.session() ?: return emptyList()
         val r = social.call(
-            "/rest/v1/dev_messages?thread_user_id=eq.$threadUser&order=created_at.asc&limit=200",
+            "/rest/v1/dev_messages?thread_user_id=eq.$threadUser&order=created_at.desc&limit=200",
             "GET", at,
         )
         if (r.code !in 200..299) return emptyList()
         val a = runCatching { JSONArray(r.body) }.getOrDefault(JSONArray())
-        return (0 until a.length()).mapNotNull { i ->
+        return (a.length() - 1 downTo 0).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
             DevMessage(
                 id = o.optLong("id"),

@@ -236,11 +236,17 @@ internal fun AppRoot() {
         settingsCategory = "about"
     }
     LaunchedEffect(PushOpen.comment) {
-        if (PushOpen.comment != null) {
-            browse.selectTab(1)
-            // player routes keep home and clips unmounted, so leave playback
-            // first or the clips sheet handoff can never run
-            if (screen !is Route.Home) screen = Route.Home
+        val target = PushOpen.comment
+        if (target != null) {
+            if (target.kind == "dev") {
+                showDevChat = true
+                PushOpen.comment = null
+            } else {
+                browse.selectTab(1)
+                // player routes keep home and clips unmounted, so leave playback
+                // first or the clips sheet handoff can never run
+                if (screen !is Route.Home) screen = Route.Home
+            }
         }
     }
     LaunchedEffect(browse.tab, showInbox) {
@@ -515,7 +521,11 @@ internal fun AppRoot() {
                     InboxScreen(
                         onClose = { showInbox = false },
                         onOpen = { item ->
-                            PushOpen.comment = PushOpen.CommentTarget(item.mediaKind, item.tmdbId, item.commentId)
+                            if (item.kind == "dev_message") {
+                                showDevChat = true
+                            } else {
+                                PushOpen.comment = PushOpen.CommentTarget(item.mediaKind, item.tmdbId, item.commentId)
+                            }
                             showInbox = false
                         },
                     )

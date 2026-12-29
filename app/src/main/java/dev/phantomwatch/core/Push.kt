@@ -306,6 +306,25 @@ object Push {
         runCatching { NotificationManagerCompat.from(context).notify(TAG_COMMENT, nid, builder.build()) }
     }
 
+    fun handleDevMessage(context: Context, data: Map<String, String>) {
+        val ctx = context.applicationContext
+        if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
+        val title = data["title"].orEmpty().ifBlank { ctx.getString(R.string.push_reply_title) }
+        val body = data["body"].orEmpty()
+        val rootId = data["root_id"]?.toLongOrNull() ?: 9001L
+        val nid = rootId.toInt()
+        val tap = openTap(ctx, PushOpen.CommentTarget("dev", 0, 0), rootId, nid)
+        val builder = NotificationCompat.Builder(ctx, CHANNEL_COMMENTS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setColor(Cyan.toArgb())
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        runCatching { NotificationManagerCompat.from(ctx).notify(TAG_COMMENT, nid, builder.build()) }
+    }
+
     fun handleAnnouncement(context: Context, data: Map<String, String>) {
         val ctx = context.applicationContext
         if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
@@ -398,7 +417,7 @@ object PushOpen {
                 val tmdb = intent.getIntExtra(TMDB, 0)
                 val cid = intent.getStringExtra(COMMENT_ID)?.toLongOrNull() ?: 0L
                 val kind = intent.getStringExtra(KIND).orEmpty()
-                if (tmdb > 0 && kind.isNotEmpty()) {
+                if (kind.isNotEmpty() && (tmdb > 0 || kind == "dev")) {
                     comment = CommentTarget(kind, tmdb, cid)
                 }
                 intent.removeExtra(EXTRA)
@@ -425,6 +444,10 @@ class PushService : FirebaseMessagingService() {
         AppLog.d("push msg kind=${data["kind"].orEmpty()} tmdb=${data["tmdb_id"].orEmpty()}")
         if (data["kind"] == "reply" || data["kind"] == "mention") {
             Push.handleComment(this, data)
+            return
+        }
+        if (data["kind"] == "dev_message") {
+            Push.handleDevMessage(this, data)
             return
         }
         if (data["kind"] == "announcement") {
