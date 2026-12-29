@@ -306,6 +306,35 @@ object Push {
         runCatching { NotificationManagerCompat.from(context).notify(TAG_COMMENT, nid, builder.build()) }
     }
 
+    private fun devReplyAction(
+        context: Context,
+        rootId: Long,
+        title: String,
+        nid: Int,
+        sender: String,
+    ): Action {
+        val replyIntent = Intent(context, ReplyReceiver::class.java)
+            .setData(Uri.parse("pw://reply/dev/$rootId"))
+            .putExtra(ReplyReceiver.EXTRA_KIND, "dev")
+            .putExtra(ReplyReceiver.EXTRA_ROOT, rootId)
+            .putExtra(ReplyReceiver.EXTRA_TITLE, title)
+            .putExtra(ReplyReceiver.EXTRA_DEV_SENDER, sender)
+        val replyTap = PendingIntent.getBroadcast(
+            context,
+            nid,
+            replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        val replyInput = RemoteInput.Builder(ReplyReceiver.KEY)
+            .setLabel(context.getString(R.string.push_reply_action))
+            .build()
+        return Action.Builder(
+            IconCompat.createWithResource(context, R.drawable.ic_notification),
+            context.getString(R.string.push_reply_action),
+            replyTap,
+        ).addRemoteInput(replyInput).build()
+    }
+
     fun handleDevMessage(context: Context, data: Map<String, String>) {
         val ctx = context.applicationContext
         if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
@@ -323,6 +352,7 @@ object Push {
                     .setContentText(body)
                     .setColor(Cyan.toArgb())
                     .setContentIntent(tap)
+                    .addAction(devReplyAction(ctx, rootId, title, nid, data["sender_id"].orEmpty()))
                     .setAutoCancel(true)
                     .setStyle(
                         NotificationCompat.BigTextStyle()

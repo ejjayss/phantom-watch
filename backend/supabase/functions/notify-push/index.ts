@@ -94,6 +94,7 @@ interface NotificationRow {
   kind: string;
   title: string;
   body: string;
+  actor_id: string | null;
   actor_avatar: string | null;
   media_kind: string;
   tmdb_id: number;
@@ -205,6 +206,7 @@ Deno.serve(async (req: Request) => {
                 title: n.title,
                 body: n.body,
                 avatar: n.actor_avatar ?? "",
+                sender_id: n.actor_id ?? "",
                 image_path: imagePath,
                 media_kind: n.media_kind,
                 tmdb_id: String(n.tmdb_id),
