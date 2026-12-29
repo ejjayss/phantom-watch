@@ -122,6 +122,7 @@ internal fun DevChatScreen(onBack: () -> Unit) {
     var reactions by remember { mutableStateOf<Map<Long, Map<String, Set<String>>>>(emptyMap()) }
     var spotlight by remember { mutableStateOf<Pair<DevMessage, Pair<Offset, IntSize>>?>(null) }
     var replyTo by remember { mutableStateOf<DevMessage?>(null) }
+    var devAvatar by remember { mutableStateOf<String?>(null) }
     var showLogs by remember { mutableStateOf(false) }
     var threadLogs by remember { mutableStateOf<List<String>>(emptyList()) }
     val wide = LocalConfiguration.current.screenWidthDp >= 840
@@ -137,7 +138,10 @@ internal fun DevChatScreen(onBack: () -> Unit) {
         if (ready) devChat.watch { tick++ }
     }
     LaunchedEffect(messages) {
-        reactions = messages.associate { it.id to store.load(it.id) }.filterValues { it.isNotEmpty() }
+        val ids = messages.map { it.id }.filter { it > 0 }
+        val remote = devChat.reactions(ids)
+        val local = messages.associate { it.id to store.load(it.id) }
+        reactions = (local + remote).filterValues { it.isNotEmpty() }
     }
     LaunchedEffect(ready, isDev, me, selected, wide, tick) {
         if (!ready) return@LaunchedEffect
@@ -160,6 +164,10 @@ internal fun DevChatScreen(onBack: () -> Unit) {
             loadedThread = thread
             loaded = true
         }
+        if (!isDev && me != null) {
+            val devId = messages.firstOrNull { it.sender != me }?.sender
+            if (!devId.isNullOrEmpty()) devAvatar = devChat.avatarOf(devId)
+        }
         if (thread == null && isDev) loaded = true
         if (isDev && thread != null && me != null &&
             messages.any { !it.read && it.sender != me }
@@ -171,7 +179,7 @@ internal fun DevChatScreen(onBack: () -> Unit) {
     }
 
     val activeThread = if (!isDev) null else if (wide) selected ?: threads.firstOrNull()?.userId else selected
-    val activeAvatar = threads.firstOrNull { it.userId == activeThread }?.avatar
+    val activeAvatar = if (isDev) threads.firstOrNull { it.userId == activeThread }?.avatar else devAvatar
     val peerName = if (isDev) {
         val shown = selected ?: threads.firstOrNull()?.userId
         threads.firstOrNull { it.userId == shown }?.name ?: stringResource(R.string.dev_chat_title)
@@ -236,7 +244,10 @@ internal fun DevChatScreen(onBack: () -> Unit) {
                     { expandedId = it },
                     reactions, { id, emoji ->
                         val uid = me ?: return@DevChatPane
-                        reactions = reactions + (id to store.toggle(id, emoji, uid))
+                        val prev = reactions[id]?.entries?.firstOrNull { uid in it.value }?.key
+                        val next = store.toggle(id, emoji, uid)
+                        reactions = reactions + (id to next)
+                        if (id > 0) scope.launch { devChat.setReaction(id, uid, emoji, prev) }
                     },
                     replyTo, { replyTo = it },
                     spotlight, { spotlight = it },
@@ -254,7 +265,10 @@ internal fun DevChatScreen(onBack: () -> Unit) {
                             { expandedId = it },
                             reactions, { id, emoji ->
                                 val uid = me ?: return@DevChatPane
-                                reactions = reactions + (id to store.toggle(id, emoji, uid))
+                                val prev = reactions[id]?.entries?.firstOrNull { uid in it.value }?.key
+                                val next = store.toggle(id, emoji, uid)
+                                reactions = reactions + (id to next)
+                                if (id > 0) scope.launch { devChat.setReaction(id, uid, emoji, prev) }
                             },
                             replyTo, { replyTo = it },
                             spotlight, { spotlight = it },
@@ -274,7 +288,10 @@ internal fun DevChatScreen(onBack: () -> Unit) {
                     { expandedId = it },
                     reactions, { id, emoji ->
                         val uid = me ?: return@DevChatPane
-                        reactions = reactions + (id to store.toggle(id, emoji, uid))
+                        val prev = reactions[id]?.entries?.firstOrNull { uid in it.value }?.key
+                        val next = store.toggle(id, emoji, uid)
+                        reactions = reactions + (id to next)
+                        if (id > 0) scope.launch { devChat.setReaction(id, uid, emoji, prev) }
                     },
                     replyTo, { replyTo = it },
                     spotlight, { spotlight = it },

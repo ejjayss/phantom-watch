@@ -80,6 +80,44 @@ internal class DevChat(private val social: Social) {
         return r.code in 200..299
     }
 
+    suspend fun avatarOf(uid: String): String? = profiles(setOf(uid))[uid]?.second
+
+    suspend fun reactions(ids: List<Long>): Map<Long, Map<String, Set<String>>> {
+        if (ids.isEmpty()) return emptyMap()
+        val (at, _) = social.session() ?: return emptyMap()
+        val csv = ids.joinToString(",") { "\"$it\"" }
+        val r = social.call(
+            "/rest/v1/dev_message_reactions?message_id=in.($csv)&select=message_id,user_id,reaction",
+            "GET", at,
+        )
+        if (r.code !in 200..299) return emptyMap()
+        val a = runCatching { JSONArray(r.body) }.getOrDefault(JSONArray())
+        val out = HashMap<Long, MutableMap<String, MutableSet<String>>>()
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val mid = o.optLong("message_id")
+            val key = o.optInt("reaction").toString()
+            out.getOrPut(mid) { HashMap() }.getOrPut(key) { HashSet() }.add(o.optString("user_id"))
+        }
+        return out
+    }
+
+    suspend fun setReaction(messageId: Long, uid: String, index: String, prev: String?): Boolean {
+        val (at, _) = social.session() ?: return false
+        val del = social.call(
+            "/rest/v1/dev_message_reactions?message_id=eq.$messageId&user_id=eq.$uid",
+            "DELETE", at,
+        )
+        if (del.code !in 200..299) return false
+        if (prev == index) return true
+        val o = JSONObject()
+            .put("message_id", messageId)
+            .put("user_id", uid)
+            .put("reaction", index.toIntOrNull() ?: 0)
+        val ins = social.call("/rest/v1/dev_message_reactions", "POST", at, o.toString())
+        return ins.code in 200..299
+    }
+
     suspend fun threadLogs(threadUser: String): String {
         val (at, _) = social.session() ?: return ""
         val r = social.call(
@@ -145,8 +183,9 @@ internal class DevChat(private val social: Social) {
     private suspend fun profiles(ids: Set<String>): Map<String, Pair<String?, String?>> {
         if (ids.isEmpty()) return emptyMap()
         val (at, _) = social.session() ?: return emptyMap()
+        val csv = ids.joinToString(",") { "\"$it\"" }
         val r = social.call(
-            "/rest/v1/profiles?select=user_id,display_name,handle,avatar_key&user_id=in.(${ids.joinToString(",")})",
+            "/rest/v1/profiles?select=user_id,display_name,handle,avatar_key&user_id=in.($csv)",
             "GET", at,
         )
         if (r.code !in 200..299) return emptyMap()
