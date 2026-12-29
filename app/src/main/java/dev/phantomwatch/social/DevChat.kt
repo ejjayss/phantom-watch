@@ -92,7 +92,8 @@ internal class DevChat(private val social: Social) {
         return r.code in 200..299
     }
 
-    suspend fun avatarOf(uid: String): String? = profiles(setOf(uid))[uid]?.second
+    suspend fun avatarOf(uid: String): String? =
+        social.avatarKeyOf(uid) ?: profiles(setOf(uid))[uid]?.second?.also { social.cacheAvatarKey(uid, it) }
 
     suspend fun reactions(ids: List<Long>): Map<Long, Map<String, Set<String>>> {
         if (ids.isEmpty()) return emptyMap()
@@ -195,7 +196,8 @@ internal class DevChat(private val social: Social) {
                     preview = o.optString("body").ifEmpty { if (o.isNull("logs")) "" else "logs" },
                     at = social.parseTime(o.optString("created_at")),
                     unread = unread,
-                    avatar = infos[uid]?.second ?: rowAvatar[uid],
+                    avatar = (infos[uid]?.second ?: rowAvatar[uid])?.also { social.cacheAvatarKey(uid, it) }
+                        ?: social.avatarKeyOf(uid),
                 ),
             )
         }

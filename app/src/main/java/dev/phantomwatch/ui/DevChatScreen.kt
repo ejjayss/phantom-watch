@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.R
 import dev.phantomwatch.di.LocalAppContainer
+import dev.phantomwatch.social.AnonNames
 import dev.phantomwatch.social.DevChat
 import dev.phantomwatch.social.DevChatCache
 import dev.phantomwatch.social.DevMessage
@@ -137,7 +138,9 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
     var reactions by remember { mutableStateOf<Map<Long, Map<String, Set<String>>>>(emptyMap()) }
     var spotlight by remember { mutableStateOf<Pair<DevMessage, Pair<Offset, IntSize>>?>(null) }
     var replyTo by remember { mutableStateOf<DevMessage?>(null) }
-    var devAvatar by remember { mutableStateOf<String?>(null) }
+    var devAvatar by remember {
+        mutableStateOf(container.social.chatPeerUid()?.let { container.social.avatarKeyOf(it) })
+    }
     var showLogs by remember { mutableStateOf(false) }
     var threadLogs by remember { mutableStateOf<List<String>>(emptyList()) }
     val wide = LocalConfiguration.current.screenWidthDp >= 840
@@ -159,11 +162,16 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
             tick++
         }
     }
+    LaunchedEffect(messages) {
+        reactions = mergeReactions(messages.associate { it.id to store.load(it.id) }, reactions, me)
+    }
     LaunchedEffect(messages, tick) {
         val ids = messages.map { it.id }.filter { it > 0 }
-        val remote = devChat.reactions(ids)
-        val local = messages.associate { it.id to store.load(it.id) }
-        reactions = (local + remote).filterValues { it.isNotEmpty() }
+        reactions = mergeReactions(
+            messages.associate { it.id to store.load(it.id) },
+            devChat.reactions(ids),
+            me,
+        )
     }
     LaunchedEffect(ready, isDev, me, selected, wide, tick) {
         if (!ready) return@LaunchedEffect
@@ -181,7 +189,7 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                 if (cached != null) loaded = true
             }
             val fresh = devChat.messages(thread)
-            messages = fresh
+            messages = fresh + messages.filter { it.id < 0 && it.threadUser == thread }
             DevChatCache.messages[thread] = fresh
             loadedThread = thread
             loaded = true
@@ -191,6 +199,10 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
             devMsg?.senderAvatar?.let { devAvatar = it }
             val devId = devMsg?.sender
             if (devAvatar == null && !devId.isNullOrEmpty()) devAvatar = devChat.avatarOf(devId)
+            if (!devId.isNullOrEmpty()) {
+                container.social.setChatPeerUid(devId)
+                devAvatar?.let { container.social.cacheAvatarKey(devId, it) }
+            }
         }
         if (thread == null && isDev) loaded = true
         if (isDev && thread != null && me != null &&
@@ -209,7 +221,9 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
     } else devAvatar
     val peerName = if (isDev) {
         val shown = selected ?: threads.firstOrNull()?.userId
-        threads.firstOrNull { it.userId == shown }?.name ?: stringResource(R.string.dev_chat_title)
+        threads.firstOrNull { it.userId == shown }?.name
+            ?: shown?.let { AnonNames.forId(it) }
+            ?: stringResource(R.string.dev_chat_title)
     } else stringResource(R.string.dev_chat_developer)
     Box(Modifier.fillMaxSize().background(DevChatBg).windowInsetsPadding(WindowInsets.statusBars)) {
         Column(Modifier.fillMaxSize()) {
@@ -409,7 +423,7 @@ private fun DevChatPane(
     peerName: String,
     peerAvatar: String?,
     onLocalAdd: (DevMessage) -> Unit,
-    onLocalFail: (DevMessage) -> Unit,
+    onLocalRemove: (DevMessage) -> Unit,
     onSent: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -422,6 +436,8 @@ private fun DevChatPane(
     val draftKey = thread ?: me ?: "me"
     var draft by remember(draftKey) { mutableStateOf(DevDrafts[draftKey].orEmpty()) }
     var sending by remember { mutableStateOf(false) }
+    var lastReply by remember { mutableStateOf<DevMessage?>(null) }
+    if (replyTo != null) lastReply = replyTo
     BackHandler(enabled = fieldFocused) { focusManager.clearFocus() }
     LaunchedEffect(thread) { onReplyTo(null) }
     LaunchedEffect(replyTo?.id) {
@@ -436,16 +452,17 @@ private fun DevChatPane(
             sending = true
             val target = replyTo
             val body = text.take(1000)
+            val quote = target?.body?.take(240)
             val pending = DevMessage(
                 id = -System.nanoTime(),
                 threadUser = (if (isDev) thread else me).orEmpty(),
                 sender = me.orEmpty(),
                 body = body,
-                logs = devChat.logSnapshot(),
+                logs = if (isDev) null else devChat.logSnapshot(),
                 read = false,
                 at = System.currentTimeMillis(),
                 replyToId = target?.id?.takeIf { it > 0 },
-                replyQuote = target?.body,
+                replyQuote = quote,
             )
             draft = ""
             DevDrafts[draftKey] = ""
@@ -455,12 +472,13 @@ private fun DevChatPane(
                 val ok = devChat.send(
                     body, if (isDev) thread else null, attachLogs = !isDev,
                     replyToId = target?.id?.takeIf { it > 0 },
-                    replyQuote = target?.body,
+                    replyQuote = quote,
                 )
+                onLocalRemove(pending)
                 if (ok) {
                     onSent()
                 } else {
-                    onLocalFail(pending)
+                    onReplyTo(target)
                     draft = text
                     DevDrafts[draftKey] = text
                     Toast.makeText(ctx, R.string.dev_chat_failed, Toast.LENGTH_SHORT).show()
@@ -535,7 +553,6 @@ private fun DevChatPane(
                     val newDay = i == rev.size - 1 || (older != null && !sameDay(m.at, older.at))
                     val bigGap = !newDay && older != null &&
                         sameDay(m.at, System.currentTimeMillis()) && m.at - older.at >= 30 * 60_000L
-                    val name = if (m.sender == me) stringResource(R.string.dev_chat_you) else peerName
                     Column(Modifier.fillMaxWidth()) {
                     if (newDay || bigGap) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
@@ -555,7 +572,7 @@ private fun DevChatPane(
                         } else null,
                         isFirst = isFirst,
                         isLast = isLast,
-                        peerName = name,
+                        peerName = peerName,
                         peerIsDev = !isDev,
                         peerAvatar = peerAvatar,
                         expanded = expandedId == m.id,
@@ -594,7 +611,7 @@ private fun DevChatPane(
                         enter = fadeIn() + androidx.compose.animation.expandVertically(),
                         exit = fadeOut() + androidx.compose.animation.shrinkVertically(),
                     ) {
-                        replyTo?.let { q ->
+                        lastReply?.let { q ->
                             ComposerReplyHeader(
                                 title = if (q.sender == me) stringResource(R.string.dev_chat_reply_to_self)
                                 else stringResource(R.string.dev_chat_reply_to_name, peerName),
@@ -635,8 +652,9 @@ private fun DevChatPane(
                             },
                         )
                         val blank = draft.isBlank()
+                        val sendAccent = if (isDev) DevChatCyan else DevSendMuted
                         val bg by androidx.compose.animation.animateColorAsState(
-                            if (blank) Color.Transparent else DevChatCyan, tween(120), label = "sendBg",
+                            if (blank) Color.Transparent else sendAccent, tween(120), label = "sendBg",
                         )
                         val pop by androidx.compose.animation.core.animateFloatAsState(
                             if (blank) 0.9f else 1f,
@@ -680,3 +698,21 @@ private fun DevChatPane(
     }
 }
 
+// local owns my own uid, remote owns everyone else, so a stale poll cannot drop my pick
+private fun mergeReactions(
+    local: Map<Long, Map<String, Set<String>>>,
+    remote: Map<Long, Map<String, Set<String>>>,
+    me: String?,
+): Map<Long, Map<String, Set<String>>> {
+    val out = HashMap<Long, Map<String, Set<String>>>()
+    for (id in local.keys + remote.keys) {
+        val m = HashMap<String, MutableSet<String>>()
+        remote[id]?.forEach { (emoji, users) ->
+            val rest = users.filterTo(HashSet()) { it != me }
+            if (rest.isNotEmpty()) m[emoji] = rest
+        }
+        local[id]?.forEach { (emoji, users) -> m.getOrPut(emoji) { HashSet() }.addAll(users) }
+        if (m.isNotEmpty()) out[id] = m
+    }
+    return out
+}

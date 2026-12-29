@@ -218,6 +218,18 @@ internal class Social(context: Context) : SocialRepository {
         prefs?.edit()?.putString(avatarPref(), key)?.putBoolean(avatarPendingPref(), pending)?.apply()
     }
 
+    fun avatarKeyOf(uid: String): String? = prefs?.getString(avatarPref(uid), null)?.takeIf { it.isNotEmpty() }
+
+    fun cacheAvatarKey(uid: String, key: String) {
+        prefs?.edit()?.putString(avatarPref(uid), key)?.apply()
+    }
+
+    fun chatPeerUid(): String? = prefs?.getString("devchat_peer_uid", null)?.takeIf { it.isNotEmpty() }
+
+    fun setChatPeerUid(uid: String) {
+        prefs?.edit()?.putString("devchat_peer_uid", uid)?.apply()
+    }
+
     // a pick made offline stays on this device until row accepts it, remote must not win
     fun avatarPending(): Boolean = prefs?.getBoolean(avatarPendingPref(), false) == true
 

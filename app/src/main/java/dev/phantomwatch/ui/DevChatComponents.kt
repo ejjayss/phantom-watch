@@ -1,11 +1,16 @@
 package dev.phantomwatch.ui
 
 import android.content.SharedPreferences
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -91,6 +96,7 @@ internal val DevChatBg = Bg
 internal val DevChatBar = SurfaceColor
 internal val DevChatGray = Slate500
 internal val DevChatCyan = Cyan
+internal val DevSendMuted = Color(0xFF0891B2)
 internal val DevChatIn = SurfaceColor
 internal val DevFieldBg = Color(0xFF23262B)
 internal val DevFieldBorder = Color(0x17FFFFFF)

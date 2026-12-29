@@ -175,8 +175,8 @@
 <string name="clips_empty">No clips to show right now.</string>
 <string name="whats_new_okay">Okay</string>
 <string name="dev_chat_title">Message Developer</string>
-    <string name="dev_chat_developer">Developer</string>
-    <string name="dev_chat_dev_replied_me">Developer replied to you</string>
+<string name="dev_chat_developer">Developer</string>
+<string name="dev_chat_dev_replied_me">Developer replied to you</string>
 <string name="dev_chat_inbox">Messages</string>
 <string name="dev_chat_hint">Describe what happened...</string>
 <string name="dev_chat_start">Phantom Watch is in beta, so your report or suggestion will really help. Send a message below.</string>
