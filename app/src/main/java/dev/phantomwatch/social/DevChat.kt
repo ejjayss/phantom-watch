@@ -28,6 +28,8 @@ internal data class DevMessage(
     val read: Boolean,
     val at: Long,
     val senderAvatar: String? = null,
+    val replyToId: Long? = null,
+    val replyQuote: String? = null,
 )
 
 internal object DevChatCache {
@@ -69,7 +71,13 @@ internal class DevChat(private val social: Social) {
         return picked.asReversed().joinToString("\n")
     }
 
-    suspend fun send(body: String, threadUser: String?, attachLogs: Boolean = true): Boolean {
+    suspend fun send(
+        body: String,
+        threadUser: String?,
+        attachLogs: Boolean = true,
+        replyToId: Long? = null,
+        replyQuote: String? = null,
+    ): Boolean {
         val (at, uid) = social.session() ?: return false
         val o = JSONObject()
             .put("sender_id", uid)
@@ -77,6 +85,8 @@ internal class DevChat(private val social: Social) {
         if (attachLogs) o.put("logs", logSnapshot())
         social.avatarKey()?.let { o.put("sender_avatar", it) }
         if (!threadUser.isNullOrBlank()) o.put("thread_user_id", threadUser)
+        replyToId?.let { o.put("reply_to_id", it) }
+        replyQuote?.takeIf { it.isNotBlank() }?.let { o.put("reply_quote", it.take(240)) }
         val r = social.call("/rest/v1/dev_messages", "POST", at, o.toString())
         if (r.code !in 200..299) AppLog.d("dev msg send ${r.code} ${r.body.take(120)}")
         return r.code in 200..299
@@ -150,6 +160,8 @@ internal class DevChat(private val social: Social) {
                 read = !o.isNull("read_at"),
                 at = social.parseTime(o.optString("created_at")),
                 senderAvatar = if (o.isNull("sender_avatar")) null else o.optString("sender_avatar").takeIf { it.isNotEmpty() },
+                replyToId = if (o.isNull("reply_to_id")) null else o.optLong("reply_to_id").takeIf { it > 0 },
+                replyQuote = if (o.isNull("reply_quote")) null else o.optString("reply_quote").takeIf { it.isNotEmpty() },
             )
         }
     }

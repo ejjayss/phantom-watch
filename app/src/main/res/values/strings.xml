@@ -189,5 +189,9 @@
 <string name="dev_chat_hide_logs">Hide logs</string>
 <string name="dev_chat_failed">Could not send</string>
 <string name="dev_chat_reply_to">Replying to</string>
+<string name="dev_chat_reply_to_name">Reply to %1$s</string>
+<string name="dev_chat_reply_to_self">Reply to yourself</string>
+<string name="dev_chat_replied_you">You replied to %1$s</string>
+<string name="dev_chat_replied_me">%1$s replied to you</string>
 <string name="inbox_kind_dev">Developer message</string>
 </resources>

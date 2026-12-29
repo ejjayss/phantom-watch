@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -263,6 +264,58 @@ internal fun ReactionRail(
     }
 }
 
+@Composable
+private fun ReplyHeader(mine: Boolean, peerName: String) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_reply), null,
+            tint = DevChatGray,
+            modifier = Modifier.size(14.dp).graphicsLayer {
+                scaleX = if (mine) 1f else -1f
+                scaleY = 1f
+            },
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            if (mine) stringResource(R.string.dev_chat_replied_you, peerName)
+            else stringResource(R.string.dev_chat_replied_me, peerName),
+            color = DevChatGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun QuoteBubble(quote: String, mine: Boolean, onJump: (() -> Unit)?) {
+    Box(
+        Modifier
+            .clip(
+                RoundedCornerShape(
+                    topStart = 18.dp, topEnd = 18.dp,
+                    bottomStart = if (mine) 18.dp else 8.dp,
+                    bottomEnd = if (mine) 8.dp else 18.dp,
+                ),
+            )
+            .background(DevReaction)
+            .then(
+                if (onJump != null) Modifier.combinedClickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = onJump,
+                ) else Modifier,
+            )
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+    ) {
+        Text(
+            quote, color = DevChatGray, fontSize = 13.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DevBubble(
@@ -279,6 +332,7 @@ internal fun DevBubble(
     onReact: (String) -> Unit,
     onLongPress: (Offset, androidx.compose.ui.unit.IntSize) -> Unit,
     onReply: () -> Unit,
+    onJumpTo: (Long) -> Unit,
 ) {
     val shape = if (mine) RoundedCornerShape(
         topStart = 20.dp,
@@ -302,7 +356,9 @@ internal fun DevBubble(
         ) {
             if (!mine) {
                 if (isLast) {
-                    AvatarImage(peerAvatar ?: ANONYMOUS_AVATAR, peerName, 28.dp)
+                    Box(Modifier.offset(y = if (msg.replyQuote != null) (-8).dp else 0.dp)) {
+                        AvatarImage(peerAvatar ?: ANONYMOUS_AVATAR, peerName, 28.dp)
+                    }
                 } else Spacer(Modifier.width(28.dp))
                 Spacer(Modifier.width(6.dp))
             }
@@ -312,9 +368,20 @@ internal fun DevBubble(
                 modifier = Modifier.fillMaxWidth(0.85f),
             ) {
                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                    val quote = msg.replyQuote
+                    if (quote != null) {
+                        ReplyHeader(mine, peerName)
+                        Spacer(Modifier.height(4.dp))
+                        QuoteBubble(
+                            quote = quote,
+                            mine = mine,
+                            onJump = msg.replyToId?.let { id -> { onJumpTo(id) } },
+                        )
+                    }
                     Box {
                         Box(
                             Modifier
+                                .offset(y = if (quote != null) (-8).dp else 0.dp)
                                 .onGloballyPositioned { coords ->
                                     anchorPos = coords.positionInWindow()
                                     anchorSize = coords.size
@@ -369,24 +436,32 @@ internal fun DevBubble(
 @Composable
 internal fun ComposerReplyHeader(title: String, preview: String, onClose: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, top = 10.dp, end = 4.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(3.dp).height(32.dp).background(DevTeal))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, color = DevTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(preview, color = DevChatGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
         Icon(
-            painterResource(R.drawable.ic_close), null, tint = DevChatGray,
-            modifier = Modifier.size(20.dp).clip(CircleShape)
-                .combinedClickable(
-                    indication = null,
-                    interactionSource = remember { MutableInteractionSource() },
-                    onClick = onClose,
-                )
-                .padding(3.dp),
+            painterResource(R.drawable.ic_reply), null, tint = DevTeal,
+            modifier = Modifier.size(24.dp),
         )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title, color = DevTeal, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                preview, color = DevChatGray, fontSize = 13.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            Modifier.size(32.dp).clip(CircleShape).clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_close), null, tint = DevChatGray,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
