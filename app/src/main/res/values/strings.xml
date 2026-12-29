@@ -177,8 +177,13 @@
 <string name="dev_chat_title">Message Developer</string>
 <string name="dev_chat_developer">Developer</string>
 <string name="dev_chat_dev_replied_me">Developer replied to you</string>
+<string name="dev_chat_photo">Photo</string>
+<string name="dev_chat_slow">Slow down a bit — try again shortly</string>
+<string name="dev_chat_sending">Sending…</string>
+<string name="push_dev_photo">📷 Photo</string>
+<string name="dev_chat_attach">Attach photo</string>
 <string name="dev_chat_inbox">Messages</string>
-<string name="dev_chat_hint">Describe what happened...</string>
+<string name="dev_chat_hint">message...</string>
 <string name="dev_chat_start">Phantom Watch is in beta, so your report or suggestion will really help. Send a message below.</string>
 <string name="dev_chat_empty">No messages yet</string>
 <string name="dev_chat_empty_title">Report a bug or suggest</string>

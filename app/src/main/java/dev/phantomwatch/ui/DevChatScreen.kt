@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,6 +69,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -77,6 +80,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -138,6 +142,9 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
     var reactions by remember { mutableStateOf<Map<Long, Map<String, Set<String>>>>(emptyMap()) }
     var spotlight by remember { mutableStateOf<Pair<DevMessage, Pair<Offset, IntSize>>?>(null) }
     var replyTo by remember { mutableStateOf<DevMessage?>(null) }
+    var viewerId by remember { mutableStateOf<Long?>(null) }
+    var pendingDrop by remember { mutableStateOf<Long?>(null) }
+    var keyAlias by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
     var devAvatar by remember {
         mutableStateOf(container.social.chatPeerUid()?.let { container.social.avatarKeyOf(it) })
     }
@@ -189,7 +196,9 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                 if (cached != null) loaded = true
             }
             val fresh = devChat.messages(thread)
-            messages = fresh + messages.filter { it.id < 0 && it.threadUser == thread }
+            val drop = pendingDrop
+            messages = fresh + messages.filter { it.id < 0 && it.threadUser == thread && it.id != drop }
+            pendingDrop = null
             DevChatCache.messages[thread] = fresh
             loadedThread = thread
             loaded = true
@@ -205,7 +214,7 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
             }
         }
         if (thread == null && isDev) loaded = true
-        if (isDev && thread != null && me != null &&
+        if (thread != null && me != null &&
             messages.any { !it.read && it.sender != me }
         ) devChat.markRead(thread)
     }
@@ -213,12 +222,32 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
         if (isDev && !wide && selected != null) selected = null
         else onBack()
     }
-
     val activeThread = if (!isDev) null else if (wide) selected ?: threads.firstOrNull()?.userId else selected
     val activeAvatar = if (isDev) {
         threads.firstOrNull { it.userId == activeThread }?.avatar
             ?: messages.firstOrNull { it.sender == activeThread }?.senderAvatar
     } else devAvatar
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, activeThread, isDev, me) {
+        val thread = if (isDev) activeThread else me
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> DevChatCache.openThread = thread
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE ->
+                    if (DevChatCache.openThread == thread) DevChatCache.openThread = null
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            DevChatCache.openThread = thread
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(obs)
+            if (DevChatCache.openThread == thread) DevChatCache.openThread = null
+        }
+    }
+
     val peerName = if (isDev) {
         val shown = selected ?: threads.firstOrNull()?.userId
         threads.firstOrNull { it.userId == shown }?.name
@@ -295,7 +324,9 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                     scope, peerName, activeAvatar,
                     { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                     { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
-                ) { tick++ }
+                    onOpenPhoto = { viewerId = it },
+                    keyAlias = keyAlias,
+                ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
                 wide && isDev -> Row(Modifier.fillMaxSize()) {
                     DevChatThreadList(threads, selected, me, loaded, Modifier.width(320.dp).fillMaxHeight()) { selected = it }
                     Box(Modifier.fillMaxHeight().width(1.dp).background(DevChatBar))
@@ -316,7 +347,9 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                             scope, peerName, activeAvatar,
                             { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                             { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
-                        ) { tick++ }
+                            onOpenPhoto = { viewerId = it },
+                            keyAlias = keyAlias,
+                        ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(stringResource(R.string.dev_chat_select), color = DevChatGray, fontSize = 14.sp)
@@ -339,7 +372,9 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                     scope, peerName, activeAvatar,
                     { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                     { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
-                ) { tick++ }
+                    onOpenPhoto = { viewerId = it },
+                    keyAlias = keyAlias,
+                ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
             }
         }
         if (showLogs) {
@@ -347,6 +382,15 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                 lines = threadLogs,
                 title = stringResource(R.string.dev_chat_logs_title),
                 onBack = { showLogs = false },
+            )
+        }
+        viewerId?.let { id ->
+            val youName = stringResource(R.string.dev_chat_you)
+            DevPhotoViewer(
+                photos = messages.filter { it.image != null },
+                initialId = id,
+                nameOf = { m -> if (m.sender == me) youName else peerName },
+                onClose = { viewerId = null },
             )
         }
     }
@@ -424,9 +468,12 @@ private fun DevChatPane(
     peerAvatar: String?,
     onLocalAdd: (DevMessage) -> Unit,
     onLocalRemove: (DevMessage) -> Unit,
-    onSent: () -> Unit,
+    onOpenPhoto: (Long) -> Unit,
+    keyAlias: Map<Long, Long> = emptyMap(),
+    onSent: (Long, Long) -> Unit,
 ) {
     val ctx = LocalContext.current
+    val social = LocalAppContainer.current.social
     val clip = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -436,6 +483,9 @@ private fun DevChatPane(
     val draftKey = thread ?: me ?: "me"
     var draft by remember(draftKey) { mutableStateOf(DevDrafts[draftKey].orEmpty()) }
     var sending by remember { mutableStateOf(false) }
+    var photoBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var photoW by remember { mutableIntStateOf(0) }
+    var photoH by remember { mutableIntStateOf(0) }
     var lastReply by remember { mutableStateOf<DevMessage?>(null) }
     if (replyTo != null) lastReply = replyTo
     BackHandler(enabled = fieldFocused) { focusManager.clearFocus() }
@@ -448,11 +498,16 @@ private fun DevChatPane(
     }
     val send = {
         val text = draft.trim()
-        if (!sending && text.isNotEmpty()) {
+        val photo = photoBytes
+        if (!sending && (text.isNotEmpty() || photo != null)) {
             sending = true
             val target = replyTo
             val body = text.take(1000)
-            val quote = target?.body?.take(240)
+            val quote = target?.let { photoQuote(it, ctx.getString(R.string.dev_chat_photo)) }?.take(240)
+            val local = photo?.let { bytes ->
+                java.io.File(java.io.File(ctx.cacheDir, "devchat").apply { mkdirs() }, "p${System.nanoTime()}.jpg")
+                    .also { f -> runCatching { f.writeBytes(bytes) } }
+            }
             val pending = DevMessage(
                 id = -System.nanoTime(),
                 threadUser = (if (isDev) thread else me).orEmpty(),
@@ -463,32 +518,68 @@ private fun DevChatPane(
                 at = System.currentTimeMillis(),
                 replyToId = target?.id?.takeIf { it > 0 },
                 replyQuote = quote,
+                imageW = photoW,
+                imageH = photoH,
+                localImage = local?.absolutePath?.takeIf { local.isFile },
             )
             draft = ""
             DevDrafts[draftKey] = ""
+            photoBytes = null
             onReplyTo(null)
             onLocalAdd(pending)
             scope.launch {
-                val ok = devChat.send(
-                    body, if (isDev) thread else null, attachLogs = !isDev,
-                    replyToId = target?.id?.takeIf { it > 0 },
-                    replyQuote = quote,
-                )
-                onLocalRemove(pending)
-                if (ok) {
-                    onSent()
-                } else {
+                val path = if (photo != null) devChat.uploadImage(photo) else null
+                if (photo != null && path == null) {
+                    onLocalRemove(pending)
                     onReplyTo(target)
-                    draft = text
-                    DevDrafts[draftKey] = text
-                    Toast.makeText(ctx, R.string.dev_chat_failed, Toast.LENGTH_SHORT).show()
+                    draft = body
+                    DevDrafts[draftKey] = body
+                    photoBytes = photo
+                    Toast.makeText(ctx, if (devChat.throttled) R.string.dev_chat_slow else R.string.dev_chat_failed, Toast.LENGTH_SHORT).show()
+                } else {
+                    if (path != null) {
+                        runCatching {
+                            coil3.SingletonImageLoader.get(ctx).enqueue(
+                                coil3.request.ImageRequest.Builder(ctx)
+                                    .data(social.imageUrl(path))
+                                    .build(),
+                            )
+                        }
+                    }
+                    val sentId = devChat.send(
+                        body, if (isDev) thread else null, attachLogs = !isDev,
+                        replyToId = target?.id?.takeIf { it > 0 },
+                        replyQuote = quote,
+                        image = path,
+                        imageW = photoW,
+                        imageH = photoH,
+                    )
+                    if (sentId != null) {
+                        onSent(pending.id, sentId)
+                    } else {
+                        onLocalRemove(pending)
+                        onReplyTo(target)
+                        draft = body
+                        DevDrafts[draftKey] = body
+                        photoBytes = photo
+                        Toast.makeText(ctx, if (devChat.throttled) R.string.dev_chat_slow else R.string.dev_chat_failed, Toast.LENGTH_SHORT).show()
+                    }
                 }
                 sending = false
             }
         }
     }
+    val pickPhoto = rememberGalleryPick { jpeg ->
+        if (jpeg.isNotEmpty()) {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+            photoBytes = jpeg
+            photoW = bounds.outWidth
+            photoH = bounds.outHeight
+        }
+    }
     val listState = rememberLazyListState()
-    LaunchedEffect(messages.lastOrNull()?.id) {
+    LaunchedEffect(messages.size) {
         if (listState.firstVisibleItemIndex <= 1) {
             runCatching { listState.animateScrollToItem(0) }
         }
@@ -501,6 +592,7 @@ private fun DevChatPane(
     ) {
         Column(Modifier.fillMaxSize()) {
             val rev = messages.asReversed()
+            val myLastId = rev.firstOrNull { it.sender == me }?.id
             LazyColumn(
                 reverseLayout = true,
                 state = listState,
@@ -541,7 +633,7 @@ private fun DevChatPane(
                         }
                     }
                 }
-                items(rev, key = { it.id }) { m ->
+                items(rev, key = { m -> keyAlias[m.id] ?: m.id }) { m ->
                     val i = rev.indexOfFirst { it.id == m.id }
                     val older = rev.getOrNull(i + 1)
                     val newer = rev.getOrNull(i - 1)
@@ -567,9 +659,11 @@ private fun DevChatPane(
                     DevBubble(
                         msg = m,
                         mine = m.sender == me,
-                        receipt = if (i == 0 && m.sender == me && expandedId != m.id) {
-                            formatMessageStatus(m.at, delivered = true, seen = m.read)
-                        } else null,
+                        receipt = when {
+                            m.id == myLastId && m.id < 0 -> stringResource(R.string.dev_chat_sending)
+                            m.id == myLastId && expandedId != m.id -> formatMessageStatus(m.at, seen = m.read)
+                            else -> null
+                        },
                         isFirst = isFirst,
                         isLast = isLast,
                         peerName = peerName,
@@ -585,6 +679,7 @@ private fun DevChatPane(
                             onSpotlight(m to (pos to size))
                         },
                         onReply = { onReplyTo(m) },
+                        onOpenPhoto = onOpenPhoto,
                         onJumpTo = { id ->
                             val idx = rev.indexOfFirst { it.id == id }
                             if (idx >= 0) scope.launch { listState.animateScrollToItem(idx) }
@@ -606,6 +701,38 @@ private fun DevChatPane(
                         .background(DevFieldBg)
                         .padding(4.dp),
                 ) {
+                    photoBytes?.let { bytes ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 10.dp, top = 10.dp, end = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))) {
+                                val bmp = remember(bytes) {
+                                    runCatching {
+                                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                    }.getOrNull()
+                                }
+                                if (bmp != null) {
+                                    Image(
+                                        bmp, null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(64.dp),
+                                    )
+                                }
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape)
+                                        .background(Color(0xCC000000))
+                                        .clickable { photoBytes = null },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_close), null,
+                                        tint = Color.White, modifier = Modifier.size(12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     AnimatedVisibility(
                         visible = replyTo != null,
                         enter = fadeIn() + androidx.compose.animation.expandVertically(),
@@ -615,7 +742,7 @@ private fun DevChatPane(
                             ComposerReplyHeader(
                                 title = if (q.sender == me) stringResource(R.string.dev_chat_reply_to_self)
                                 else stringResource(R.string.dev_chat_reply_to_name, peerName),
-                                preview = q.body,
+                                preview = photoQuote(q, stringResource(R.string.dev_chat_photo)),
                                 onClose = { onReplyTo(null) },
                             )
                         }
@@ -651,7 +778,18 @@ private fun DevChatPane(
                                 inner()
                             },
                         )
-                        val blank = draft.isBlank()
+                        if (draft.isEmpty() && photoBytes == null) {
+                            Box(
+                                Modifier.size(48.dp).clip(CircleShape).clickable { pickPhoto() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_gallery), stringResource(R.string.dev_chat_attach),
+                                    tint = DevIcon, modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+                        val blank = draft.isBlank() && photoBytes == null
                         val sendAccent = if (isDev) DevChatCyan else DevSendMuted
                         val bg by androidx.compose.animation.animateColorAsState(
                             if (blank) Color.Transparent else sendAccent, tween(120), label = "sendBg",
@@ -697,6 +835,9 @@ private fun DevChatPane(
         }
     }
 }
+
+private fun photoQuote(msg: DevMessage, photo: String): String =
+    msg.body.ifEmpty { if (msg.image != null) photo else "" }
 
 // local owns my own uid, remote owns everyone else, so a stale poll cannot drop my pick
 private fun mergeReactions(

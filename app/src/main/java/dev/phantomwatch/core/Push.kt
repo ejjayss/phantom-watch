@@ -24,6 +24,7 @@ import dev.phantomwatch.R
 import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.di.appContainer
+import dev.phantomwatch.social.DevChatCache
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.social.registerPushToken
 import dev.phantomwatch.ui.Cyan
@@ -339,11 +340,13 @@ object Push {
     fun handleDevMessage(context: Context, data: Map<String, String>) {
         val ctx = context.applicationContext
         if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
+        val viewing = DevChatCache.openThread
+        if (viewing != null && (DevChatCache.isDev != true || viewing == data["sender_id"])) return
         scope.launch {
             val avatar = runCatching { PushArt.avatarFor(ctx, data["avatar"].orEmpty()) }.getOrNull()
             withContext(Dispatchers.Main) {
                 val title = data["title"].orEmpty().ifBlank { ctx.getString(R.string.push_reply_title) }
-                val body = data["body"].orEmpty()
+                val body = data["body"].orEmpty().ifBlank { ctx.getString(R.string.push_dev_photo) }
                 val rootId = data["root_id"]?.toLongOrNull() ?: 9001L
                 val nid = rootId.toInt()
                 val sender = data["sender_id"].orEmpty()

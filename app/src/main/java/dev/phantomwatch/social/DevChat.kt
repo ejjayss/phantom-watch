@@ -30,10 +30,15 @@ internal data class DevMessage(
     val senderAvatar: String? = null,
     val replyToId: Long? = null,
     val replyQuote: String? = null,
+    val image: String? = null,
+    val imageW: Int = 0,
+    val imageH: Int = 0,
+    val localImage: String? = null,
 )
 
 internal object DevChatCache {
     var isDev: Boolean? = null
+    var openThread: String? = null
     var threads: List<DevThread> = emptyList()
     val messages = HashMap<String, List<DevMessage>>()
 }
@@ -71,14 +76,25 @@ internal class DevChat(private val social: Social) {
         return picked.asReversed().joinToString("\n")
     }
 
+    var throttled: Boolean = false
+        private set
+
+    suspend fun uploadImage(jpeg: ByteArray): String? {
+        throttled = false
+        return social.uploadImage(jpeg)
+    }
+
     suspend fun send(
         body: String,
         threadUser: String?,
         attachLogs: Boolean = true,
         replyToId: Long? = null,
         replyQuote: String? = null,
-    ): Boolean {
-        val (at, uid) = social.session() ?: return false
+        image: String? = null,
+        imageW: Int = 0,
+        imageH: Int = 0,
+    ): Long? {
+        val (at, uid) = social.session() ?: return null
         val o = JSONObject()
             .put("sender_id", uid)
             .put("body", body.trim())
@@ -87,9 +103,17 @@ internal class DevChat(private val social: Social) {
         if (!threadUser.isNullOrBlank()) o.put("thread_user_id", threadUser)
         replyToId?.let { o.put("reply_to_id", it) }
         replyQuote?.takeIf { it.isNotBlank() }?.let { o.put("reply_quote", it.take(240)) }
-        val r = social.call("/rest/v1/dev_messages", "POST", at, o.toString())
-        if (r.code !in 200..299) AppLog.d("dev msg send ${r.code} ${r.body.take(120)}")
-        return r.code in 200..299
+        image?.let { o.put("image_path", it).put("image_w", imageW).put("image_h", imageH) }
+        val r = social.call(
+            "/rest/v1/dev_messages", "POST", at, o.toString(),
+            mapOf("Prefer" to "return=representation"),
+        )
+        throttled = r.code >= 400 && r.body.contains("slow down")
+        if (r.code !in 200..299) {
+            AppLog.d("dev msg send ${r.code} ${r.body.take(120)}")
+            return null
+        }
+        return runCatching { JSONArray(r.body).optJSONObject(0)?.optLong("id") }.getOrNull()?.takeIf { it > 0 }
     }
 
     suspend fun avatarOf(uid: String): String? =
@@ -163,6 +187,9 @@ internal class DevChat(private val social: Social) {
                 senderAvatar = if (o.isNull("sender_avatar")) null else o.optString("sender_avatar").takeIf { it.isNotEmpty() },
                 replyToId = if (o.isNull("reply_to_id")) null else o.optLong("reply_to_id").takeIf { it > 0 },
                 replyQuote = if (o.isNull("reply_quote")) null else o.optString("reply_quote").takeIf { it.isNotEmpty() },
+                image = if (o.isNull("image_path")) null else o.optString("image_path").takeIf { it.isNotEmpty() },
+                imageW = o.optInt("image_w"),
+                imageH = o.optInt("image_h"),
             )
         }
     }
@@ -193,7 +220,13 @@ internal class DevChat(private val social: Social) {
                 DevThread(
                     userId = uid,
                     name = infos[uid]?.first ?: AnonNames.forId(uid),
-                    preview = o.optString("body").ifEmpty { if (o.isNull("logs")) "" else "logs" },
+                    preview = o.optString("body").ifEmpty {
+                        when {
+                            !o.isNull("image_path") -> "Photo"
+                            o.isNull("logs") -> ""
+                            else -> "logs"
+                        }
+                    },
                     at = social.parseTime(o.optString("created_at")),
                     unread = unread,
                     avatar = (infos[uid]?.second ?: rowAvatar[uid])?.also { social.cacheAvatarKey(uid, it) }

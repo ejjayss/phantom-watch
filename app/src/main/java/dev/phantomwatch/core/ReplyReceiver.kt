@@ -36,7 +36,7 @@ class ReplyReceiver : BroadcastReceiver() {
                             text,
                             threadUser = if (isDev) sender else null,
                             attachLogs = !isDev,
-                        )
+                        ) != null
                 } else {
                     text.isNotEmpty() &&
                         tmdb > 0 &&

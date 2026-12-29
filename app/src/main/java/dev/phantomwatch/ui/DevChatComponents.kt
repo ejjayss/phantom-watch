@@ -196,12 +196,8 @@ internal fun formatDaySeparator(timestamp: Long): String =
         "$dayLabel AT $hourStr:${minute.toString().padStart(2, '0')} $amPm"
     }
 
-internal fun formatMessageStatus(timestamp: Long, delivered: Boolean = true, seen: Boolean = false, withStatus: Boolean = true, statusOnly: Boolean = false): String {
-    val status = when {
-        seen -> "Seen"
-        delivered -> "Delivered"
-        else -> "Sent"
-    }
+internal fun formatMessageStatus(timestamp: Long, seen: Boolean = false, withStatus: Boolean = true, statusOnly: Boolean = false): String {
+    val status = if (seen) "Seen" else "Sent"
     if (statusOnly) return status
     val now = System.currentTimeMillis()
     val diff = now - timestamp
@@ -421,6 +417,7 @@ internal fun DevBubble(
     onLongPress: (Offset, androidx.compose.ui.unit.IntSize) -> Unit,
     onReply: () -> Unit,
     onJumpTo: (Long) -> Unit,
+    onOpenPhoto: (Long) -> Unit = {},
     receipt: String? = null,
     peerIsDev: Boolean = false,
 ) {
@@ -486,6 +483,7 @@ internal fun DevBubble(
                             onJump = msg.replyToId?.let { id -> { onJumpTo(id) } },
                         )
                     }
+                    val hasImage = msg.image != null || msg.localImage != null
                     Box {
                         Box(
                             Modifier
@@ -496,25 +494,45 @@ internal fun DevBubble(
                                 }
                                 .shadow(2.dp, shape)
                                 .clip(shape)
-                                .background(if (mine) DevChatCyan else DevChatIn)
+                                .background(
+                                    when {
+                                        hasImage -> Color(0xFF1B1D21)
+                                        mine -> DevChatCyan
+                                        else -> DevChatIn
+                                    },
+                                )
+                                .then(
+                                    if (hasImage) Modifier.border(1.dp, DevChatGray.copy(alpha = 0.2f), shape)
+                                    else Modifier,
+                                )
                                 .combinedClickable(
                                     indication = null,
                                     interactionSource = remember { MutableInteractionSource() },
-                                    onClick = onToggleExpand,
+                                    onClick = { if (hasImage) onOpenPhoto(msg.id) else onToggleExpand() },
                                     onLongClick = { onLongPress(anchorPos, anchorSize) },
                                 )
                                 .padding(
-                                    start = 14.dp, end = 14.dp,
-                                    top = 10.dp,
-                                    bottom = if (reactions.isNotEmpty()) 16.dp else 10.dp,
+                                    start = if (hasImage) 4.dp else 14.dp,
+                                    end = if (hasImage) 4.dp else 14.dp,
+                                    top = if (hasImage) 4.dp else 10.dp,
+                                    bottom = when {
+                                        hasImage -> 4.dp
+                                        reactions.isNotEmpty() -> 16.dp
+                                        else -> 10.dp
+                                    },
                                 ),
                         ) {
                             Column {
-                                Text(
-                                    msg.body,
-                                    color = if (mine) Color.Black else Color(0xFFE8EAED),
-                                    fontSize = 14.sp, lineHeight = 20.sp,
-                                )
+                                if (hasImage) DevPhoto(msg.image, msg.localImage, msg.imageW, msg.imageH)
+                                if (msg.body.isNotEmpty()) {
+                                    if (hasImage) Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        msg.body,
+                                        color = if (hasImage) Color(0xFFE8EAED) else if (mine) Color.Black else Color(0xFFE8EAED),
+                                        fontSize = 14.sp, lineHeight = 20.sp,
+                                        modifier = if (hasImage) Modifier.padding(horizontal = 10.dp) else Modifier,
+                                    )
+                                }
                             }
                         }
                         if (reactions.isNotEmpty()) {
@@ -530,29 +548,19 @@ internal fun DevBubble(
                 }
             }
         }
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            Column {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    formatMessageStatus(msg.at, statusOnly = true),
-                    color = DevChatGray.copy(alpha = 0.75f),
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
+        val status = when {
+            expanded -> formatMessageStatus(msg.at, seen = msg.read, statusOnly = true)
+            receipt != null -> receipt
+            else -> null
         }
-        if (receipt != null) {
+        if (status != null) {
             Spacer(Modifier.height(3.dp))
             Text(
-                receipt,
+                status,
                 color = DevChatGray,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier.padding(start = if (mine) 4.dp else 34.dp, end = 4.dp),
             )
         }
         Spacer(Modifier.height(if (isLast) 12.dp else 2.dp))
