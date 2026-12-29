@@ -210,7 +210,7 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
     val peerName = if (isDev) {
         val shown = selected ?: threads.firstOrNull()?.userId
         threads.firstOrNull { it.userId == shown }?.name ?: stringResource(R.string.dev_chat_title)
-    } else stringResource(R.string.dev_chat_title)
+    } else stringResource(R.string.dev_chat_developer)
     Box(Modifier.fillMaxSize().background(DevChatBg).windowInsetsPadding(WindowInsets.statusBars)) {
         Column(Modifier.fillMaxSize()) {
             Row(
