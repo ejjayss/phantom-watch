@@ -344,7 +344,7 @@ private fun DevChatThreadList(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AvatarImage(t.avatar, t.name, 40.dp)
+                AvatarImage(t.avatar ?: ANONYMOUS_AVATAR, t.name, 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(

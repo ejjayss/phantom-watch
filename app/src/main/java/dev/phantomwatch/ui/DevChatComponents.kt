@@ -302,7 +302,7 @@ internal fun DevBubble(
         ) {
             if (!mine) {
                 if (isLast) {
-                    AvatarImage(peerAvatar, peerName, 28.dp)
+                    AvatarImage(peerAvatar ?: ANONYMOUS_AVATAR, peerName, 28.dp)
                 } else Spacer(Modifier.width(28.dp))
                 Spacer(Modifier.width(6.dp))
             }
