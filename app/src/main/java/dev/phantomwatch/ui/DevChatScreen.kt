@@ -556,6 +556,7 @@ private fun DevChatPane(
                         isFirst = isFirst,
                         isLast = isLast,
                         peerName = name,
+                        peerIsDev = !isDev,
                         peerAvatar = peerAvatar,
                         expanded = expandedId == m.id,
                         reactions = reactions[m.id].orEmpty(),

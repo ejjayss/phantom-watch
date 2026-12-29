@@ -344,7 +344,7 @@ internal fun ReactionRail(
 }
 
 @Composable
-private fun ReplyHeader(mine: Boolean, peerName: String) {
+private fun ReplyHeader(mine: Boolean, peerName: String, peerIsDev: Boolean = false) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -360,8 +360,11 @@ private fun ReplyHeader(mine: Boolean, peerName: String) {
         )
         Spacer(Modifier.width(4.dp))
         Text(
-            if (mine) stringResource(R.string.dev_chat_replied_you, peerName)
-            else stringResource(R.string.dev_chat_replied_me, peerName),
+            when {
+                mine -> stringResource(R.string.dev_chat_replied_you, peerName)
+                peerIsDev -> stringResource(R.string.dev_chat_dev_replied_me)
+                else -> stringResource(R.string.dev_chat_replied_me, peerName)
+            },
             color = DevChatGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -413,6 +416,7 @@ internal fun DevBubble(
     onReply: () -> Unit,
     onJumpTo: (Long) -> Unit,
     receipt: String? = null,
+    peerIsDev: Boolean = false,
 ) {
     val shape = if (mine) RoundedCornerShape(
         topStart = 20.dp,
@@ -468,7 +472,7 @@ internal fun DevBubble(
                 Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                     val quote = msg.replyQuote
                     if (quote != null) {
-                        ReplyHeader(mine, peerName)
+                        ReplyHeader(mine, peerName, peerIsDev)
                         Spacer(Modifier.height(4.dp))
                         QuoteBubble(
                             quote = quote,
