@@ -229,7 +229,8 @@ internal fun ReactionRail(
     val first = sorted.first().first
     val total = sorted.sumOf { it.second }
     val isMineReact = me != null && sorted.any { me in reactions[it.first].orEmpty() }
-    val shape = if (summary || total > 1) RoundedCornerShape(14.dp) else CircleShape
+    val single = !summary && total == 1
+    val shape = if (single) CircleShape else RoundedCornerShape(14.dp)
     Row(
         horizontalArrangement = Arrangement.spacedBy(3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -240,12 +241,13 @@ internal fun ReactionRail(
                 .shadow(1.5.dp, shape)
                 .clip(shape)
                 .background(DevReaction)
+                .border(1.5.dp, DevChatBg, shape)
                 .combinedClickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
                     onClick = { onToggle(if (summary) first else first) },
                 )
-                .padding(horizontal = if (summary || total > 1) 7.dp else 4.dp),
+                .then(if (single) Modifier.width(28.dp) else Modifier.padding(horizontal = 7.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {

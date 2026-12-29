@@ -165,8 +165,10 @@ internal fun DevChatScreen(onBack: () -> Unit) {
             loaded = true
         }
         if (!isDev && me != null) {
-            val devId = messages.firstOrNull { it.sender != me }?.sender
-            if (!devId.isNullOrEmpty()) devAvatar = devChat.avatarOf(devId)
+            val devMsg = messages.firstOrNull { it.sender != me }
+            devMsg?.senderAvatar?.let { devAvatar = it }
+            val devId = devMsg?.sender
+            if (devAvatar == null && !devId.isNullOrEmpty()) devAvatar = devChat.avatarOf(devId)
         }
         if (thread == null && isDev) loaded = true
         if (isDev && thread != null && me != null &&
@@ -179,7 +181,10 @@ internal fun DevChatScreen(onBack: () -> Unit) {
     }
 
     val activeThread = if (!isDev) null else if (wide) selected ?: threads.firstOrNull()?.userId else selected
-    val activeAvatar = if (isDev) threads.firstOrNull { it.userId == activeThread }?.avatar else devAvatar
+    val activeAvatar = if (isDev) {
+        threads.firstOrNull { it.userId == activeThread }?.avatar
+            ?: messages.firstOrNull { it.sender == activeThread }?.senderAvatar
+    } else devAvatar
     val peerName = if (isDev) {
         val shown = selected ?: threads.firstOrNull()?.userId
         threads.firstOrNull { it.userId == shown }?.name ?: stringResource(R.string.dev_chat_title)

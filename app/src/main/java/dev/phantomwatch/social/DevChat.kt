@@ -27,6 +27,7 @@ internal data class DevMessage(
     val logs: String?,
     val read: Boolean,
     val at: Long,
+    val senderAvatar: String? = null,
 )
 
 internal object DevChatCache {
@@ -74,6 +75,7 @@ internal class DevChat(private val social: Social) {
             .put("sender_id", uid)
             .put("body", body.trim())
         if (attachLogs) o.put("logs", logSnapshot())
+        social.avatarKey()?.let { o.put("sender_avatar", it) }
         if (!threadUser.isNullOrBlank()) o.put("thread_user_id", threadUser)
         val r = social.call("/rest/v1/dev_messages", "POST", at, o.toString())
         if (r.code !in 200..299) AppLog.d("dev msg send ${r.code} ${r.body.take(120)}")
@@ -147,6 +149,7 @@ internal class DevChat(private val social: Social) {
                 logs = if (o.isNull("logs")) null else o.optString("logs").takeIf { it.isNotEmpty() },
                 read = !o.isNull("read_at"),
                 at = social.parseTime(o.optString("created_at")),
+                senderAvatar = if (o.isNull("sender_avatar")) null else o.optString("sender_avatar").takeIf { it.isNotEmpty() },
             )
         }
     }
@@ -159,6 +162,13 @@ internal class DevChat(private val social: Social) {
         val rows = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }
         val infos = profiles(rows.mapNotNull { it.optString("thread_user_id").takeIf { s -> s.isNotEmpty() } }.toSet())
         val seen = LinkedHashSet<String>()
+        val rowAvatar = HashMap<String, String?>()
+        for (o in rows) {
+            val uid = o.optString("thread_user_id")
+            if (uid.isNotEmpty() && o.optString("sender_id") == uid && !rowAvatar.containsKey(uid)) {
+                rowAvatar[uid] = if (o.isNull("sender_avatar")) null else o.optString("sender_avatar").takeIf { it.isNotEmpty() }
+            }
+        }
         val out = ArrayList<DevThread>()
         for (o in rows) {
             val uid = o.optString("thread_user_id")
@@ -173,7 +183,7 @@ internal class DevChat(private val social: Social) {
                     preview = o.optString("body").ifEmpty { if (o.isNull("logs")) "" else "logs" },
                     at = social.parseTime(o.optString("created_at")),
                     unread = unread,
-                    avatar = infos[uid]?.second,
+                    avatar = infos[uid]?.second ?: rowAvatar[uid],
                 ),
             )
         }
@@ -183,6 +193,7 @@ internal class DevChat(private val social: Social) {
     private suspend fun profiles(ids: Set<String>): Map<String, Pair<String?, String?>> {
         if (ids.isEmpty()) return emptyMap()
         val bits = social.profileBits(ids.toList())
+        AppLog.d("devchat profiles ids=${ids.size} avatars=${bits.avatars.size} names=${bits.names.size}")
         val out = HashMap<String, Pair<String?, String?>>()
         for (uid in ids) {
             val name = bits.names[uid] ?: bits.handles[uid]
