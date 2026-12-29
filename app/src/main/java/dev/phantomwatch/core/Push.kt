@@ -309,20 +309,32 @@ object Push {
     fun handleDevMessage(context: Context, data: Map<String, String>) {
         val ctx = context.applicationContext
         if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
-        val title = data["title"].orEmpty().ifBlank { ctx.getString(R.string.push_reply_title) }
-        val body = data["body"].orEmpty()
-        val rootId = data["root_id"]?.toLongOrNull() ?: 9001L
-        val nid = rootId.toInt()
-        val tap = openTap(ctx, PushOpen.CommentTarget("dev", 0, 0), rootId, nid)
-        val builder = NotificationCompat.Builder(ctx, CHANNEL_COMMENTS)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setColor(Cyan.toArgb())
-            .setContentIntent(tap)
-            .setAutoCancel(true)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-        runCatching { NotificationManagerCompat.from(ctx).notify(TAG_COMMENT, nid, builder.build()) }
+        scope.launch {
+            val avatar = runCatching { PushArt.avatarFor(ctx, data["avatar"].orEmpty()) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                val title = data["title"].orEmpty().ifBlank { ctx.getString(R.string.push_reply_title) }
+                val body = data["body"].orEmpty()
+                val rootId = data["root_id"]?.toLongOrNull() ?: 9001L
+                val nid = rootId.toInt()
+                val tap = openTap(ctx, PushOpen.CommentTarget("dev", 0, 0), rootId, nid)
+                val builder = NotificationCompat.Builder(ctx, CHANNEL_COMMENTS)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setColor(Cyan.toArgb())
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                    .setStyle(
+                        NotificationCompat.BigTextStyle()
+                            .bigText(body)
+                            .setBigContentTitle(title),
+                    )
+                if (avatar != null) builder.setLargeIcon(avatar)
+                runCatching {
+                    NotificationManagerCompat.from(ctx).notify(TAG_COMMENT, nid, builder.build())
+                }
+            }
+        }
     }
 
     fun handleAnnouncement(context: Context, data: Map<String, String>) {
