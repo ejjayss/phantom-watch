@@ -429,7 +429,11 @@ internal fun DevBubble(
     var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        if (expanded) {
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
             Box(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -516,14 +520,20 @@ internal fun DevBubble(
                 }
             }
         }
-        if (expanded) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                formatMessageStatus(msg.at, statusOnly = true),
-                color = DevChatGray.copy(alpha = 0.75f),
-                fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    formatMessageStatus(msg.at, statusOnly = true),
+                    color = DevChatGray.copy(alpha = 0.75f),
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
         }
         if (receipt != null) {
             Spacer(Modifier.height(3.dp))
