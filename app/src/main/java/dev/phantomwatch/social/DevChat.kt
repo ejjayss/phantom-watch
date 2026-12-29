@@ -193,11 +193,30 @@ internal class DevChat(private val social: Social) {
     private suspend fun profiles(ids: Set<String>): Map<String, Pair<String?, String?>> {
         if (ids.isEmpty()) return emptyMap()
         val bits = social.profileBits(ids.toList())
-        AppLog.d("devchat profiles ids=${ids.size} avatars=${bits.avatars.size} names=${bits.names.size}")
+        val avatars = HashMap(bits.avatars)
+        val missing = ids.filter { it !in avatars }
+        if (missing.isNotEmpty()) {
+            val (at, _) = social.session() ?: return emptyMap()
+            val csv = missing.joinToString(",") { "\"$it\"" }
+            val r = social.call(
+                "/rest/v1/notifications?actor_id=in.($csv)&actor_avatar=not.is.null&select=actor_id,actor_avatar&order=created_at.desc",
+                "GET", at,
+            )
+            if (r.code in 200..299) {
+                val a = runCatching { JSONArray(r.body) }.getOrDefault(JSONArray())
+                for (i in 0 until a.length()) {
+                    val o = a.optJSONObject(i) ?: continue
+                    val uid = o.optString("actor_id")
+                    if (uid.isNotEmpty() && uid !in avatars) {
+                        o.optString("actor_avatar").takeIf { it.isNotEmpty() }?.let { avatars[uid] = it }
+                    }
+                }
+            }
+        }
         val out = HashMap<String, Pair<String?, String?>>()
         for (uid in ids) {
             val name = bits.names[uid] ?: bits.handles[uid]
-            val avatar = bits.avatars[uid]
+            val avatar = avatars[uid]
             if (name != null || avatar != null) out[uid] = name to avatar
         }
         return out
