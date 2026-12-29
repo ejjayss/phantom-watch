@@ -79,10 +79,12 @@ import dev.phantomwatch.social.DevMessage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 internal val DevChatBg = Bg
@@ -127,23 +129,100 @@ internal class ReactionStore(private val prefs: SharedPreferences) {
     }
 }
 
-internal fun formatDaySeparator(at: Long): String {
-    val dt = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
-    val today = LocalDate.now(ZoneId.systemDefault())
-    return when (dt) {
-        today -> "TODAY"
-        today.minusDays(1) -> "YESTERDAY"
-        else -> dt.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
-    }.uppercase()
+private val LocalTz = TimeZone.getDefault()
+private val TimeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
+private val MonthDayFormat = SimpleDateFormat("MMM d", Locale.getDefault())
+private val MonthDayYearFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+private val DaysOfWeekUpper = arrayOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
+private val DaysOfWeekTitle = arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+private val timeLabelCache = ConcurrentHashMap<Long, String>()
+private val dayLabelCache = ConcurrentHashMap<Long, String>()
+private val daySeparatorCache = ConcurrentHashMap<Long, String>()
+
+private fun isSameDay(t1: Long, t2: Long): Boolean {
+    val off1 = LocalTz.getOffset(t1)
+    val off2 = LocalTz.getOffset(t2)
+    return (t1 + off1) / 86_400_000L == (t2 + off2) / 86_400_000L
 }
 
-internal fun sameDay(a: Long, b: Long): Boolean =
-    Instant.ofEpochMilli(a).atZone(ZoneId.systemDefault()).toLocalDate() ==
-        Instant.ofEpochMilli(b).atZone(ZoneId.systemDefault()).toLocalDate()
+internal fun sameDay(a: Long, b: Long): Boolean = isSameDay(a, b)
 
-internal fun formatMessageTime(at: Long): String =
-    Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofPattern("HH:mm"))
+internal fun formatTimeLabel(timestamp: Long): String =
+    timeLabelCache.getOrPut(timestamp) {
+        synchronized(TimeFormat) { TimeFormat.format(Date(timestamp)) }
+    }
+
+internal fun formatDayLabel(timestamp: Long): String =
+    dayLabelCache.getOrPut(timestamp) {
+        val now = System.currentTimeMillis()
+        val yesterday = now - 86_400_000L
+        when {
+            isSameDay(timestamp, now) -> "TODAY"
+            isSameDay(timestamp, yesterday) -> "YESTERDAY"
+            else -> {
+                val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
+                val todayCal = Calendar.getInstance().apply { timeInMillis = now }
+                if (now - timestamp < 7 * 24 * 3600 * 1000L) {
+                    DaysOfWeekUpper[cal.get(Calendar.DAY_OF_WEEK) - 1]
+                } else if (cal.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR)) {
+                    synchronized(MonthDayFormat) { MonthDayFormat.format(Date(timestamp)).uppercase() }
+                } else {
+                    synchronized(MonthDayYearFormat) { MonthDayYearFormat.format(Date(timestamp)).uppercase() }
+                }
+            }
+        }
+    }
+
+internal fun formatDaySeparator(timestamp: Long): String =
+    daySeparatorCache.getOrPut(timestamp) {
+        val now = System.currentTimeMillis()
+        val yesterday = now - 86_400_000L
+        val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
+        val dayLabel = when {
+            isSameDay(timestamp, now) -> "TODAY"
+            isSameDay(timestamp, yesterday) -> "YESTERDAY"
+            else -> DaysOfWeekUpper[cal.get(Calendar.DAY_OF_WEEK) - 1]
+        }
+        val hour = cal.get(Calendar.HOUR)
+        val minute = cal.get(Calendar.MINUTE)
+        val amPm = if (cal.get(Calendar.AM_PM) == Calendar.AM) "AM" else "PM"
+        val hourStr = if (hour == 0) "12" else hour.toString()
+        "$dayLabel AT $hourStr:${minute.toString().padStart(2, '0')} $amPm"
+    }
+
+internal fun formatMessageStatus(timestamp: Long, delivered: Boolean = true, seen: Boolean = false, withStatus: Boolean = true, statusOnly: Boolean = false): String {
+    val status = when {
+        seen -> "Seen"
+        delivered -> "Delivered"
+        else -> "Sent"
+    }
+    if (statusOnly) return status
+    val now = System.currentTimeMillis()
+    val diff = now - timestamp
+    val hoursAgo = diff / (1000 * 60 * 60)
+    if (hoursAgo < 24) {
+        if (!withStatus) {
+            if (hoursAgo < 1) return "${diff / (1000 * 60)}m ago"
+            return "${hoursAgo}h ago"
+        }
+        return if (hoursAgo < 1) {
+            val minutesAgo = diff / (1000 * 60)
+            if (minutesAgo < 1) "$status just now" else "$status ${minutesAgo}m ago"
+        } else {
+            "$status ${hoursAgo}h ago"
+        }
+    }
+    val yesterday = now - 86_400_000L
+    val dayLabel = when {
+        isSameDay(timestamp, now) -> "today"
+        isSameDay(timestamp, yesterday) -> "yesterday"
+        else -> {
+            val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
+            DaysOfWeekTitle[cal.get(Calendar.DAY_OF_WEEK) - 1]
+        }
+    }
+    return if (withStatus) "$status $dayLabel" else dayLabel
+}
 
 @Composable
 internal fun SwipeToReplyBox(
@@ -333,6 +412,7 @@ internal fun DevBubble(
     onLongPress: (Offset, androidx.compose.ui.unit.IntSize) -> Unit,
     onReply: () -> Unit,
     onJumpTo: (Long) -> Unit,
+    receipt: String? = null,
 ) {
     val shape = if (mine) RoundedCornerShape(
         topStart = 20.dp,
@@ -349,6 +429,20 @@ internal fun DevBubble(
     var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
 
     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        if (expanded) {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    formatDaySeparator(msg.at),
+                    color = DevChatGray.copy(alpha = 0.6f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 0.3.sp,
+                )
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
@@ -423,10 +517,22 @@ internal fun DevBubble(
             }
         }
         if (expanded) {
+            Spacer(Modifier.height(4.dp))
             Text(
-                formatDaySeparator(msg.at) + " · " + formatMessageTime(msg.at),
-                color = DevChatGray, fontSize = 11.sp,
-                modifier = Modifier.padding(top = 4.dp),
+                formatMessageStatus(msg.at, statusOnly = true),
+                color = DevChatGray.copy(alpha = 0.75f),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+        if (receipt != null) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                receipt,
+                color = DevChatGray,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
         Spacer(Modifier.height(if (isLast) 12.dp else 2.dp))

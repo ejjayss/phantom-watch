@@ -82,6 +82,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -537,17 +538,21 @@ private fun DevChatPane(
                     val name = if (m.sender == me) stringResource(R.string.dev_chat_you) else peerName
                     Column(Modifier.fillMaxWidth()) {
                     if (newDay || bigGap) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                             Text(
-                                if (newDay) formatDaySeparator(m.at) else formatMessageTime(m.at),
+                                if (newDay) formatDayLabel(m.at) else formatTimeLabel(m.at),
                                 color = DevChatGray.copy(alpha = 0.6f), fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
                     DevBubble(
                         msg = m,
                         mine = m.sender == me,
+                        receipt = if (i == 0 && m.sender == me && expandedId != m.id) {
+                            formatMessageStatus(m.at, delivered = true, seen = m.read)
+                        } else null,
                         isFirst = isFirst,
                         isLast = isLast,
                         peerName = name,
@@ -630,7 +635,7 @@ private fun DevChatPane(
                         )
                         val blank = draft.isBlank()
                         val bg by androidx.compose.animation.animateColorAsState(
-                            if (blank) Color.Transparent else DevAccent, tween(120), label = "sendBg",
+                            if (blank) Color.Transparent else DevChatCyan, tween(120), label = "sendBg",
                         )
                         val pop by androidx.compose.animation.core.animateFloatAsState(
                             if (blank) 0.9f else 1f,
