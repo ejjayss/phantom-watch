@@ -2,9 +2,22 @@ package dev.phantomwatch.ui
 
 import android.content.Context
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import dev.phantomwatch.R
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -138,4 +151,29 @@ private fun monoFilter(tint: Color): ColorFilter {
         ),
     )
     return ColorFilter.colorMatrix(matrix)
+}
+
+@Composable
+internal fun ReactionRow(onPick: (Int) -> Unit, showLabel: Boolean = true, modifier: Modifier = Modifier) {
+    Row(
+        modifier.padding(start = 25.dp, top = 14.dp, end = 25.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ReactionFiles.forEachIndexed { index, file ->
+            Box(
+                Modifier.size(36.dp).clip(CircleShape).clickable { onPick(index) },
+                contentAlignment = Alignment.Center,
+            ) {
+                ReactionArt(file, 36.dp)
+            }
+        }
+    }
+    if (showLabel) {
+        Text(
+            stringResource(R.string.comments_react), color = MetaInk, fontSize = 16.sp,
+            fontFamily = WorkSans, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+        )
+    }
 }

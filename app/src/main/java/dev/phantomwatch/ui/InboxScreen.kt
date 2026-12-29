@@ -147,7 +147,11 @@ private fun InboxRow(vm: InboxViewModel, item: InboxItem, onOpen: () -> Unit) {
             )
             val ago = vm.ago(item.at)
             val kindLabel = stringResource(
-                if (item.kind == "mention") R.string.inbox_kind_mention else R.string.inbox_kind_reply,
+                when (item.kind) {
+                    "mention" -> R.string.inbox_kind_mention
+                    "dev_message" -> R.string.inbox_kind_dev
+                    else -> R.string.inbox_kind_reply
+                },
             )
             Text(
                 if (ago.isNotEmpty()) "$kindLabel · $ago" else kindLabel,

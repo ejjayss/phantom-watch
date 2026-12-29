@@ -278,6 +278,8 @@ string|you_subs_style_sample|U3VidGl0bGU=
 string|you_subs_style|U3R5bGU=
 string|you_support_get_phantom_note|Q29tcGFuaW9uIGFwcCBmb3IgZG93bmxvYWRz
 string|you_support_get_phantom|UGhhbnRvbSBETA==
+string|you_support_message_dev_note|UmVwb3J0IGJ1Z3Mgb3IgYSBzdWdnZXN0aW9u
+string|you_support_message_dev|8J+TjSBNZXNzYWdlIERldmVsb3Blcg==
 string|you_support_open_phantom|T3BlbiBQaGFudG9tIERM
 string|you_support_privacy_note|V2hhdCB0aGUgYXBwIHN0b3JlcyBhbmQgc2VuZHM=
 string|you_support_privacy|UHJpdmFjeSBwb2xpY3k=

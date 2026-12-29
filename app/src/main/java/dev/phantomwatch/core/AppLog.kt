@@ -1,39 +1,52 @@
 package dev.phantomwatch.core
 
 import android.content.Context
-import dev.phantomwatch.BuildConfig
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.Executors
 
 object AppLog {
     private val buf = ArrayDeque<String>()
     private val fmt = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
+    private val writer = Executors.newSingleThreadExecutor()
     private var sink: File? = null
+    private val MaxLines = 500
+    private val MaxBytes = 200_000L
 
-    // plain buffer not state, every thread logs, state off main thread
-    // conflicts with composition that logs too, trailer logs inside remember
     fun snapshot(): List<String> = synchronized(buf) { buf.toList() }
 
-    // debug only, file lets adb read buffer without opening log sheet
     fun init(ctx: Context) {
-        if (!BuildConfig.DEBUG) return
-        sink = File(ctx.filesDir, "applog.txt").also { runCatching { it.writeText("") } }
+        val f = File(ctx.filesDir, "applog.txt")
+        sink = f
+        val kept = runCatching { f.readLines() }.getOrDefault(emptyList()).takeLast(MaxLines)
+        synchronized(buf) {
+            buf.clear()
+            kept.forEach { buf.addLast(it) }
+        }
     }
 
     fun d(msg: String) {
+        val line = "${fmt.format(LocalTime.now())} $msg"
         synchronized(buf) {
-            val line = "${fmt.format(LocalTime.now())} $msg"
             buf.addLast(line)
             while (buf.size > 300) buf.removeFirst()
-            sink?.let { f -> runCatching { f.appendText("$line\n") } }
+        }
+        val f = sink ?: return
+        writer.execute {
+            runCatching {
+                f.appendText("$line\n")
+                if (f.length() > MaxBytes) {
+                    val keep = f.readLines().takeLast(MaxLines)
+                    f.writeText(keep.joinToString("\n") + "\n")
+                }
+            }
         }
     }
 
     fun clear() {
-        synchronized(buf) {
-            buf.clear()
-            sink?.let { f -> runCatching { f.writeText("") } }
-        }
+        synchronized(buf) { buf.clear() }
+        val f = sink ?: return
+        writer.execute { runCatching { f.writeText("") } }
     }
 }

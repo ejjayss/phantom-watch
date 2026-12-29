@@ -101,6 +101,7 @@ import dev.phantomwatch.ui.HomeLiquidTabs
 import dev.phantomwatch.ui.HomeScreen
 import dev.phantomwatch.ui.HomeViewModel
 import dev.phantomwatch.ui.InboxScreen
+import dev.phantomwatch.ui.DevChatScreen
 import dev.phantomwatch.ui.LogsScreen
 import dev.phantomwatch.ui.PhantomInstallDialog
 import dev.phantomwatch.ui.Route
@@ -188,6 +189,7 @@ internal fun AppRoot() {
     var showInbox by remember { mutableStateOf(false) }
     var showAnnounce by remember { mutableStateOf(false) }
     var showLogs by remember { mutableStateOf(false) }
+    var showDevChat by remember { mutableStateOf(false) }
     val pickDevImage = dev.phantomwatch.ui.rememberGalleryPick { bytes ->
         accountVm.uploadDeveloperImage(bytes)
     }
@@ -422,6 +424,7 @@ internal fun AppRoot() {
                                                     else toast(context, R.string.you_about_up_to_date)
                                                 }
                                                 SettingsAction.Logs -> showLogs = true
+                                                SettingsAction.MessageDeveloper -> showDevChat = true
                                                 SettingsAction.Licences -> openUrl(context, RELEASE_URL + "#licence")
                                                 SettingsAction.Privacy -> openUrl(context, RELEASE_URL + "#privacy")
                                                 SettingsAction.ReportProblem -> {
@@ -576,6 +579,11 @@ internal fun AppRoot() {
                     enter = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 20 },
                     exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 24 },
                 ) { LogsScreen(onBack = { showLogs = false }) }
+                AnimatedVisibility(
+                    visible = showDevChat,
+                    enter = fadeIn(tween(180)) + slideInHorizontally(tween(220)) { it / 20 },
+                    exit = fadeOut(tween(140)) + slideOutHorizontally(tween(220)) { it / 24 },
+                ) { DevChatScreen(onBack = { showDevChat = false }) }
             }
         }
     }

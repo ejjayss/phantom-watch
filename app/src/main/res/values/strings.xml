@@ -174,4 +174,20 @@
 <string name="you_about_up_to_date">Phantom Watch is up to date</string>
 <string name="clips_empty">No clips to show right now.</string>
 <string name="whats_new_okay">Okay</string>
+<string name="dev_chat_title">Message Developer</string>
+<string name="dev_chat_inbox">Messages</string>
+<string name="dev_chat_hint">Describe what happened...</string>
+<string name="dev_chat_start">Phantom Watch is in beta, so your report or suggestion will really help. Send a message below.</string>
+<string name="dev_chat_empty">No messages yet</string>
+<string name="dev_chat_empty_title">Report a bug or suggest</string>
+<string name="dev_chat_empty_body">Our app is currently on beta so your report will help a lot</string>
+<string name="dev_chat_select">Select a conversation</string>
+<string name="dev_chat_you">you</string>
+<string name="dev_chat_logs_attached">Logs attached</string>
+<string name="dev_chat_logs_title">User logs</string>
+<string name="dev_chat_view_logs">View logs</string>
+<string name="dev_chat_hide_logs">Hide logs</string>
+<string name="dev_chat_failed">Could not send</string>
+<string name="dev_chat_reply_to">Replying to</string>
+<string name="inbox_kind_dev">Developer message</string>
 </resources>

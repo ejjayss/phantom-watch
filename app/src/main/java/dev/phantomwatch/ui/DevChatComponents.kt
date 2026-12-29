@@ -1,0 +1,399 @@
+package dev.phantomwatch.ui
+
+import android.content.SharedPreferences
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import dev.phantomwatch.R
+import dev.phantomwatch.social.DevMessage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
+
+internal val DevChatBg = Bg
+internal val DevChatBar = SurfaceColor
+internal val DevChatGray = Slate500
+internal val DevChatCyan = Cyan
+internal val DevChatIn = SurfaceColor
+internal val DevFieldBg = Color(0xFF23262B)
+internal val DevFieldBorder = Color(0x17FFFFFF)
+internal val DevHint = Color(0x6EDBEFFF)
+internal val DevIcon = Color(0xB8E0F0FF)
+internal val DevAccent = Color(0xFF229AF0)
+internal val DevTeal = Cyan
+internal val DevReaction = SurfaceColor
+internal val DevReactionMine = Slate600
+
+
+
+internal class ReactionStore(private val prefs: SharedPreferences) {
+    fun load(id: Long): Map<String, Set<String>> {
+        val raw = prefs.getString("r$id", null) ?: return emptyMap()
+        return runCatching {
+            val o = JSONObject(raw)
+            o.keys().asSequence().associate { emoji ->
+                val arr = o.getJSONArray(emoji)
+                emoji to (0 until arr.length()).map { arr.getString(it) }.toSet()
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    fun toggle(id: Long, emoji: String, uid: String): Map<String, Set<String>> {
+        val cur = HashMap<String, MutableSet<String>>()
+        load(id).forEach { (k, v) -> cur[k] = v.toMutableSet() }
+        val set = cur.getOrPut(emoji) { HashSet() }
+        if (!set.add(uid)) {
+            set.remove(uid)
+            if (set.isEmpty()) cur.remove(emoji)
+        }
+        val o = JSONObject()
+        cur.forEach { (k, v) -> o.put(k, org.json.JSONArray(v.toList())) }
+        prefs.edit().putString("r$id", o.toString()).apply()
+        return cur
+    }
+}
+
+internal fun formatDaySeparator(at: Long): String {
+    val dt = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
+    val today = LocalDate.now(ZoneId.systemDefault())
+    return when (dt) {
+        today -> "TODAY"
+        today.minusDays(1) -> "YESTERDAY"
+        else -> dt.format(DateTimeFormatter.ofPattern("EEEE, MMM d"))
+    }.uppercase()
+}
+
+internal fun sameDay(a: Long, b: Long): Boolean =
+    Instant.ofEpochMilli(a).atZone(ZoneId.systemDefault()).toLocalDate() ==
+        Instant.ofEpochMilli(b).atZone(ZoneId.systemDefault()).toLocalDate()
+
+internal fun formatMessageTime(at: Long): String =
+    Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("HH:mm"))
+
+@Composable
+internal fun SwipeToReplyBox(
+    isMine: Boolean,
+    onReply: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val thresholdPx = with(density) { 46.dp.toPx() }
+    val offsetX = remember(isMine) { Animatable(0f) }
+    var ticked by remember(isMine) { mutableStateOf(false) }
+    val progress = (kotlin.math.abs(offsetX.value) / thresholdPx).coerceIn(0f, 1f)
+
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = if (isMine) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        if (progress > 0f) {
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                contentAlignment = if (isMine) Alignment.CenterEnd else Alignment.CenterStart,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_reply), null,
+                    tint = DevTeal,
+                    modifier = Modifier.size(26.dp)
+                        .graphicsLayer {
+                            scaleX = (0.6f + 0.4f * progress) * if (isMine) 1f else -1f
+                            scaleY = 0.6f + 0.4f * progress
+                            alpha = progress
+                        },
+                )
+            }
+        }
+        Box(
+            Modifier.offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { delta ->
+                        scope.launch {
+                            val here = offsetX.value
+                            val next = here + delta * (0.6f / (1f + kotlin.math.abs(here) / 170f))
+                            offsetX.snapTo(if (isMine) next.coerceAtMost(0f) else next.coerceAtLeast(0f))
+                            val over = kotlin.math.abs(next) >= thresholdPx
+                            if (over && !ticked) {
+                                ticked = true
+                                runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                            } else if (!over) ticked = false
+                        }
+                    },
+                    onDragStopped = { velocity ->
+                        val passed = kotlin.math.abs(offsetX.value) >= thresholdPx
+                        val fling = if (isMine) velocity < -1200f else velocity > 1200f
+                        if (passed || fling && kotlin.math.abs(offsetX.value) > thresholdPx / 2) {
+                            runCatching { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+                            onReply()
+                        }
+                        ticked = false
+                        scope.launch { offsetX.animateTo(0f, spring(stiffness = 900f, dampingRatio = 0.8f)) }
+                    },
+                ),
+        ) { content() }
+    }
+}
+
+@Composable
+internal fun ReactionRail(
+    reactions: Map<String, Set<String>>,
+    me: String?,
+    mine: Boolean,
+    onToggle: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val sorted = remember(reactions, me) {
+        reactions.entries.filter { it.value.isNotEmpty() }
+            .map { it.key to it.value.size }
+            .sortedByDescending { it.second }
+    }
+    if (sorted.isEmpty()) return
+    val summary = sorted.size > 1
+    val first = sorted.first().first
+    val total = sorted.sumOf { it.second }
+    val isMineReact = me != null && sorted.any { me in reactions[it.first].orEmpty() }
+    val shape = if (summary || total > 1) RoundedCornerShape(14.dp) else CircleShape
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        Box(
+            Modifier.height(28.dp)
+                .shadow(1.5.dp, shape)
+                .clip(shape)
+                .background(if (isMineReact) DevReactionMine else DevReaction)
+                .border(1.5.dp, DevChatBg, shape)
+                .combinedClickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = { onToggle(if (summary) first else first) },
+                )
+                .padding(horizontal = if (summary || total > 1) 7.dp else 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                val files = if (summary) sorted.take(3).map { it.first } else listOf(first)
+                files.forEach { key ->
+                    ReactionFiles.getOrNull(key.toIntOrNull() ?: -1)?.let { ReactionArt(it, 18.dp, static = true) }
+                }
+                if (total > 1) {
+                    Text("$total", color = Color.White, fontSize = 13.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun DevBubble(
+    msg: DevMessage,
+    mine: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    peerName: String,
+    expanded: Boolean,
+    reactions: Map<String, Set<String>>,
+    me: String?,
+    onToggleExpand: () -> Unit,
+    onReact: (String) -> Unit,
+    onLongPress: (Offset, androidx.compose.ui.unit.IntSize) -> Unit,
+    onReply: () -> Unit,
+) {
+    val shape = if (mine) RoundedCornerShape(
+        topStart = 20.dp,
+        topEnd = if (isFirst) 20.dp else 6.dp,
+        bottomStart = 20.dp,
+        bottomEnd = if (isLast) 20.dp else 6.dp,
+    ) else RoundedCornerShape(
+        topStart = if (isFirst) 20.dp else 6.dp,
+        topEnd = 20.dp,
+        bottomStart = if (isLast) 20.dp else 6.dp,
+        bottomEnd = 20.dp,
+    )
+    var anchorPos by remember { mutableStateOf(Offset.Zero) }
+    var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+
+    Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            if (!mine) {
+                if (isLast) {
+                    Box(
+                        Modifier.size(28.dp).clip(CircleShape).background(DevChatCyan.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            peerName.take(1).uppercase(), color = DevChatCyan,
+                            fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                } else Spacer(Modifier.width(28.dp))
+                Spacer(Modifier.width(6.dp))
+            }
+            SwipeToReplyBox(
+                isMine = mine,
+                onReply = onReply,
+                modifier = Modifier.fillMaxWidth(0.85f),
+            ) {
+                Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+                    Box {
+                        Box(
+                            Modifier
+                                .onGloballyPositioned { coords ->
+                                    anchorPos = coords.positionInWindow()
+                                    anchorSize = coords.size
+                                }
+                                .shadow(2.dp, shape)
+                                .clip(shape)
+                                .background(if (mine) DevChatCyan else DevChatIn)
+                                .combinedClickable(
+                                    indication = null,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    onClick = onToggleExpand,
+                                    onLongClick = { onLongPress(anchorPos, anchorSize) },
+                                )
+                                .padding(
+                                    start = 14.dp, end = 14.dp,
+                                    top = 10.dp,
+                                    bottom = if (reactions.isNotEmpty()) 16.dp else 10.dp,
+                                ),
+                        ) {
+                            Column {
+                                Text(
+                                    msg.body,
+                                    color = if (mine) Color.Black else Color(0xFFE8EAED),
+                                    fontSize = 14.sp, lineHeight = 20.sp,
+                                )
+                            }
+                        }
+                        if (reactions.isNotEmpty()) {
+                            ReactionRail(
+                                reactions, me, mine, onReact,
+                                modifier = Modifier
+                                    .align(if (mine) Alignment.BottomEnd else Alignment.BottomStart)
+                                    .offset(x = if (mine) 2.dp else (-2).dp, y = 12.dp),
+                            )
+                            Spacer(Modifier.height(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+        if (expanded) {
+            Text(
+                formatDaySeparator(msg.at) + " · " + formatMessageTime(msg.at),
+                color = DevChatGray, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Spacer(Modifier.height(if (isLast) 12.dp else 2.dp))
+    }
+}
+
+@Composable
+internal fun ComposerReplyHeader(title: String, preview: String, onClose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(3.dp).height(32.dp).background(DevTeal))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = DevTeal, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(preview, color = DevChatGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(
+            painterResource(R.drawable.ic_close), null, tint = DevChatGray,
+            modifier = Modifier.size(20.dp).clip(CircleShape)
+                .combinedClickable(
+                    indication = null,
+                    interactionSource = remember { MutableInteractionSource() },
+                    onClick = onClose,
+                )
+                .padding(3.dp),
+        )
+    }
+}
