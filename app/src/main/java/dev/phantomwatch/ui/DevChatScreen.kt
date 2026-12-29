@@ -144,7 +144,7 @@ internal fun DevChatScreen(onBack: () -> Unit) {
             tick++
         }
     }
-    LaunchedEffect(messages) {
+    LaunchedEffect(messages, tick) {
         val ids = messages.map { it.id }.filter { it > 0 }
         val remote = devChat.reactions(ids)
         val local = messages.associate { it.id to store.load(it.id) }
