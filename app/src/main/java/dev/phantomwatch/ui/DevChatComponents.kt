@@ -440,13 +440,13 @@ internal fun ComposerReplyHeader(title: String, preview: String, onClose: () -> 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painterResource(R.drawable.ic_reply), null, tint = DevTeal,
+            painterResource(R.drawable.ic_reply), null, tint = DevAccent,
             modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                title, color = DevTeal, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                title, color = DevAccent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(

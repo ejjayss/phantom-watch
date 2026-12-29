@@ -483,7 +483,7 @@ private fun DevChatPane(
                 reverseLayout = true,
                 state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 60.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 60.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (rev.isEmpty()) {
@@ -595,8 +595,8 @@ private fun DevChatPane(
                         }
                     }
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         val fieldStyle = TextStyle(color = Color.White, fontSize = 18.sp, lineHeight = 24.sp)
                         BasicTextField(
