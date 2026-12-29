@@ -95,8 +95,8 @@ internal val DevHint = Color(0x6EDBEFFF)
 internal val DevIcon = Color(0xB8E0F0FF)
 internal val DevAccent = Color(0xFF229AF0)
 internal val DevTeal = Cyan
-internal val DevReaction = SurfaceColor
-internal val DevReactionMine = Slate600
+internal val DevReaction = Color(0xFF26262A)
+internal val DevReactionMine = Color(0xFF17323A)
 
 
 
@@ -115,11 +115,10 @@ internal class ReactionStore(private val prefs: SharedPreferences) {
     fun toggle(id: Long, emoji: String, uid: String): Map<String, Set<String>> {
         val cur = HashMap<String, MutableSet<String>>()
         load(id).forEach { (k, v) -> cur[k] = v.toMutableSet() }
-        val set = cur.getOrPut(emoji) { HashSet() }
-        if (!set.add(uid)) {
-            set.remove(uid)
-            if (set.isEmpty()) cur.remove(emoji)
-        }
+        val had = cur[emoji]?.contains(uid) == true
+        cur.values.forEach { it.remove(uid) }
+        cur.entries.removeAll { it.value.isEmpty() }
+        if (!had) cur.getOrPut(emoji) { HashSet() }.add(uid)
         val o = JSONObject()
         cur.forEach { (k, v) -> o.put(k, org.json.JSONArray(v.toList())) }
         prefs.edit().putString("r$id", o.toString()).apply()
@@ -271,6 +270,7 @@ internal fun DevBubble(
     isFirst: Boolean,
     isLast: Boolean,
     peerName: String,
+    peerAvatar: String?,
     expanded: Boolean,
     reactions: Map<String, Set<String>>,
     me: String?,
@@ -301,15 +301,7 @@ internal fun DevBubble(
         ) {
             if (!mine) {
                 if (isLast) {
-                    Box(
-                        Modifier.size(28.dp).clip(CircleShape).background(DevChatCyan.copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            peerName.take(1).uppercase(), color = DevChatCyan,
-                            fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
-                        )
-                    }
+                    AvatarImage(peerAvatar, peerName, 28.dp)
                 } else Spacer(Modifier.width(28.dp))
                 Spacer(Modifier.width(6.dp))
             }

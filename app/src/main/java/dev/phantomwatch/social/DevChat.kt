@@ -41,6 +41,7 @@ internal data class DevThread(
     val preview: String,
     val at: Long,
     val unread: Int,
+    val avatar: String? = null,
 )
 
 internal class DevChat(private val social: Social) {
@@ -118,7 +119,7 @@ internal class DevChat(private val social: Social) {
         if (r.code !in 200..299) return emptyList()
         val a = runCatching { JSONArray(r.body) }.getOrDefault(JSONArray())
         val rows = (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }
-        val names = names(rows.mapNotNull { it.optString("thread_user_id").takeIf { s -> s.isNotEmpty() } }.toSet())
+        val infos = profiles(rows.mapNotNull { it.optString("thread_user_id").takeIf { s -> s.isNotEmpty() } }.toSet())
         val seen = LinkedHashSet<String>()
         val out = ArrayList<DevThread>()
         for (o in rows) {
@@ -130,32 +131,34 @@ internal class DevChat(private val social: Social) {
             out.add(
                 DevThread(
                     userId = uid,
-                    name = names[uid] ?: AnonNames.forId(uid),
+                    name = infos[uid]?.first ?: AnonNames.forId(uid),
                     preview = o.optString("body").ifEmpty { if (o.isNull("logs")) "" else "logs" },
                     at = social.parseTime(o.optString("created_at")),
                     unread = unread,
+                    avatar = infos[uid]?.second,
                 ),
             )
         }
         return out
     }
 
-    private suspend fun names(ids: Set<String>): Map<String, String> {
+    private suspend fun profiles(ids: Set<String>): Map<String, Pair<String?, String?>> {
         if (ids.isEmpty()) return emptyMap()
         val (at, _) = social.session() ?: return emptyMap()
         val r = social.call(
-            "/rest/v1/profiles?select=user_id,display_name,handle&user_id=in.(${ids.joinToString(",")})",
+            "/rest/v1/profiles?select=user_id,display_name,handle,avatar_key&user_id=in.(${ids.joinToString(",")})",
             "GET", at,
         )
         if (r.code !in 200..299) return emptyMap()
         val a = runCatching { JSONArray(r.body) }.getOrDefault(JSONArray())
-        val out = HashMap<String, String>()
+        val out = HashMap<String, Pair<String?, String?>>()
         for (i in 0 until a.length()) {
             val o = a.optJSONObject(i) ?: continue
             val uid = o.optString("user_id")
             val name = (if (o.isNull("display_name")) null else o.optString("display_name").trim())
                 ?: (if (o.isNull("handle")) null else o.optString("handle").trim())
-            if (uid.isNotEmpty() && !name.isNullOrEmpty()) out[uid] = name
+            val avatar = if (o.isNull("avatar_key")) null else o.optString("avatar_key").takeIf { it.isNotEmpty() }
+            if (uid.isNotEmpty()) out[uid] = name to avatar
         }
         return out
     }

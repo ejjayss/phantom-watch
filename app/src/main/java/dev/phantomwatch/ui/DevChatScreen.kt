@@ -136,6 +136,9 @@ internal fun DevChatScreen(onBack: () -> Unit) {
     LaunchedEffect(ready) {
         if (ready) devChat.watch { tick++ }
     }
+    LaunchedEffect(messages) {
+        reactions = messages.associate { it.id to store.load(it.id) }.filterValues { it.isNotEmpty() }
+    }
     LaunchedEffect(ready, isDev, me, selected, wide, tick) {
         if (!ready) return@LaunchedEffect
         val fetchedThreads = if (isDev) devChat.threads(me) else emptyList()
@@ -168,6 +171,7 @@ internal fun DevChatScreen(onBack: () -> Unit) {
     }
 
     val activeThread = if (!isDev) null else if (wide) selected ?: threads.firstOrNull()?.userId else selected
+    val activeAvatar = threads.firstOrNull { it.userId == activeThread }?.avatar
     val peerName = if (isDev) {
         val shown = selected ?: threads.firstOrNull()?.userId
         threads.firstOrNull { it.userId == shown }?.name ?: stringResource(R.string.dev_chat_title)
@@ -236,7 +240,7 @@ internal fun DevChatScreen(onBack: () -> Unit) {
                     },
                     replyTo, { replyTo = it },
                     spotlight, { spotlight = it },
-                    scope, peerName,
+                    scope, peerName, activeAvatar,
                     { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                     { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
                 ) { tick++ }
@@ -254,7 +258,7 @@ internal fun DevChatScreen(onBack: () -> Unit) {
                             },
                             replyTo, { replyTo = it },
                             spotlight, { spotlight = it },
-                            scope, peerName,
+                            scope, peerName, activeAvatar,
                             { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                             { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
                         ) { tick++ }
@@ -274,7 +278,7 @@ internal fun DevChatScreen(onBack: () -> Unit) {
                     },
                     replyTo, { replyTo = it },
                     spotlight, { spotlight = it },
-                    scope, peerName,
+                    scope, peerName, activeAvatar,
                     { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                     { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
                 ) { tick++ }
@@ -318,12 +322,7 @@ private fun DevChatThreadList(
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(DevChatCyan.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(t.name.take(1).uppercase(), color = DevChatCyan, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
-                }
+                AvatarImage(t.avatar, t.name, 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -364,6 +363,7 @@ private fun DevChatPane(
     onSpotlight: (Pair<DevMessage, Pair<Offset, IntSize>>?) -> Unit,
     scope: CoroutineScope,
     peerName: String,
+    peerAvatar: String?,
     onLocalAdd: (DevMessage) -> Unit,
     onLocalFail: (DevMessage) -> Unit,
     onSent: () -> Unit,
@@ -476,6 +476,7 @@ private fun DevChatPane(
                         isFirst = isFirst,
                         isLast = isLast,
                         peerName = name,
+                        peerAvatar = peerAvatar,
                         expanded = expandedId == m.id,
                         reactions = reactions[m.id].orEmpty(),
                         me = me,
