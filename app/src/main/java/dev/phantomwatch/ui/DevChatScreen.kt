@@ -100,7 +100,7 @@ import kotlinx.coroutines.launch
 private val DevDrafts = HashMap<String, String>()
 
 @Composable
-internal fun DevChatScreen(onBack: () -> Unit) {
+internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
     val scope = rememberCoroutineScope()
     val container = LocalAppContainer.current
     val devChat = remember(container.social) { DevChat(container.social) }
@@ -129,6 +129,9 @@ internal fun DevChatScreen(onBack: () -> Unit) {
         mutableStateOf(me?.takeIf { DevChatCache.messages.containsKey(it) })
     }
     var selected by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openThread) {
+        if (!openThread.isNullOrBlank()) selected = openThread
+    }
     var expandedId by remember { mutableStateOf<Long?>(null) }
     var reactions by remember { mutableStateOf<Map<Long, Map<String, Set<String>>>>(emptyMap()) }
     var spotlight by remember { mutableStateOf<Pair<DevMessage, Pair<Offset, IntSize>>?>(null) }

@@ -205,6 +205,7 @@ object Push {
             .putExtra(PushOpen.KIND, target.kind)
             .putExtra(PushOpen.TMDB, target.tmdbId)
             .putExtra(PushOpen.COMMENT_ID, target.commentId.toString())
+            .putExtra(PushOpen.DEV_THREAD, target.threadId.orEmpty())
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
             context,
@@ -345,14 +346,15 @@ object Push {
                 val body = data["body"].orEmpty()
                 val rootId = data["root_id"]?.toLongOrNull() ?: 9001L
                 val nid = rootId.toInt()
-                val tap = openTap(ctx, PushOpen.CommentTarget("dev", 0, 0), rootId, nid)
+                val sender = data["sender_id"].orEmpty()
+                val tap = openTap(ctx, PushOpen.CommentTarget("dev", 0, 0, sender.takeIf { it.isNotBlank() }), rootId, nid)
                 val builder = NotificationCompat.Builder(ctx, CHANNEL_COMMENTS)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(title)
                     .setContentText(body)
                     .setColor(Cyan.toArgb())
                     .setContentIntent(tap)
-                    .addAction(devReplyAction(ctx, rootId, title, nid, data["sender_id"].orEmpty()))
+                    .addAction(devReplyAction(ctx, rootId, title, nid, sender))
                     .setAutoCancel(true)
                     .setStyle(
                         NotificationCompat.BigTextStyle()
@@ -443,8 +445,9 @@ object PushOpen {
     const val KIND = "pw_kind"
     const val TMDB = "pw_tmdb"
     const val COMMENT_ID = "pw_comment"
+    const val DEV_THREAD = "pw_dev_thread"
 
-    data class CommentTarget(val kind: String, val tmdbId: Int, val commentId: Long)
+    data class CommentTarget(val kind: String, val tmdbId: Int, val commentId: Long, val threadId: String? = null)
 
     var about by mutableStateOf(false)
     var comment by mutableStateOf<CommentTarget?>(null)
@@ -459,8 +462,9 @@ object PushOpen {
                 val tmdb = intent.getIntExtra(TMDB, 0)
                 val cid = intent.getStringExtra(COMMENT_ID)?.toLongOrNull() ?: 0L
                 val kind = intent.getStringExtra(KIND).orEmpty()
+                val thread = intent.getStringExtra(DEV_THREAD)?.takeIf { it.isNotBlank() }
                 if (kind.isNotEmpty() && (tmdb > 0 || kind == "dev")) {
-                    comment = CommentTarget(kind, tmdb, cid)
+                    comment = CommentTarget(kind, tmdb, cid, thread)
                 }
                 intent.removeExtra(EXTRA)
             }
@@ -488,7 +492,7 @@ class PushService : FirebaseMessagingService() {
             Push.handleComment(this, data)
             return
         }
-        if (data["kind"] == "dev_message") {
+        if (data["kind"] == "dev_message" || data["kind"] == "dev_reaction") {
             Push.handleDevMessage(this, data)
             return
         }
