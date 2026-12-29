@@ -95,8 +95,8 @@ internal val DevHint = Color(0x6EDBEFFF)
 internal val DevIcon = Color(0xB8E0F0FF)
 internal val DevAccent = Color(0xFF229AF0)
 internal val DevTeal = Cyan
-internal val DevReaction = Color(0xFF1E1E1E)
-internal val DevReactionMine = Color(0xFF1E1E1E)
+internal val DevReaction = Color(0xFF2A2A2A)
+internal val DevReactionMine = Color(0xFF2A2A2A)
 
 
 
@@ -240,7 +240,6 @@ internal fun ReactionRail(
                 .shadow(1.5.dp, shape)
                 .clip(shape)
                 .background(DevReaction)
-                .border(1.5.dp, if (isMineReact) DevChatCyan.copy(alpha = 0.5f) else DevChatBg, shape)
                 .combinedClickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },

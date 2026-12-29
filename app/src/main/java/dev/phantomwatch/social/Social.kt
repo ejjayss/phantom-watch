@@ -600,7 +600,7 @@ internal class Social(context: Context) : SocialRepository {
         val handles: Map<String, String> = emptyMap(),
     )
 
-    private suspend fun profileBits(ids: List<String>): ProfileBits {
+    internal suspend fun profileBits(ids: List<String>): ProfileBits {
         if (ids.isEmpty()) return ProfileBits()
         val (at, _) = session() ?: return ProfileBits()
         val csv = ids.joinToString(",") { "\"$it\"" }
