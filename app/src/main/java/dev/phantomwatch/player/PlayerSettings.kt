@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -141,46 +142,48 @@ internal fun filterDubs(dubs: List<Dub>, langs: List<String>): List<Dub> {
 
 internal fun speedLabel(s: Float): String = if (s == s.toInt().toFloat()) "${s.toInt()}×" else "$s×"
 
+internal data class SettingsMenu(
+    val topPad: Dp,
+    val paneH: Dp? = null,
+    val qualities: List<Rung>,
+    val quality: Int,
+    val qualityNow: String?,
+    val onPickQuality: (Int) -> Unit,
+    val speed: Float,
+    val onPickSpeed: (Float) -> Unit,
+    val dubs: List<Dub>,
+    val current: String?,
+    val onPick: (Dub) -> Unit,
+    val onDismiss: () -> Unit,
+    val bottomPad: Dp = 0.dp,
+    val subs: List<String> = emptyList(),
+    val currentSub: String? = null,
+    val subsOff: Boolean = false,
+    val onPickSub: (String?) -> Unit = {},
+    val providers: List<ProviderChoice> = emptyList(),
+)
+
 @Composable
-internal fun PlayerSettingsMenu(
-    topPad: Dp,
-    paneH: Dp? = null,
-    qualities: List<Rung>,
-    quality: Int,
-    qualityNow: String?,
-    onPickQuality: (Int) -> Unit,
-    speed: Float,
-    onPickSpeed: (Float) -> Unit,
-    dubs: List<Dub>,
-    current: String?,
-    onPick: (Dub) -> Unit,
-    onDismiss: () -> Unit,
-    bottomPad: Dp = 0.dp,
-    subs: List<String> = emptyList(),
-    currentSub: String? = null,
-    subsOff: Boolean = false,
-    onPickSub: (String?) -> Unit = {},
-    providers: List<ProviderChoice> = emptyList(),
-) {
+internal fun PlayerSettingsMenu(m: SettingsMenu) {
     var page by remember { mutableStateOf(0) }
     var shown by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
     val prefAudio = remember(ctx) { Settings.audioLangNames(ctx) }
-    val shownDubs = remember(dubs, prefAudio) { filterDubs(dubs, prefAudio) }
+    val shownDubs = remember(m.dubs, prefAudio) { filterDubs(m.dubs, prefAudio) }
     val prefSubs = remember(ctx) { Settings.subLangCodes(ctx) }
-    val shownSubs = remember(subs, prefSubs) { filterSubs(subs, prefSubs) }
+    val shownSubs = remember(m.subs, prefSubs) { filterSubs(m.subs, prefSubs) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { shown = true }
 
     fun close() {
         if (!shown) {
-            onDismiss()
+            m.onDismiss()
             return
         }
         shown = false
         scope.launch {
             delay(CLOSE_MS)
-            onDismiss()
+            m.onDismiss()
         }
     }
     val enter by animateFloatAsState(
@@ -203,164 +206,254 @@ internal fun PlayerSettingsMenu(
                 onClick = { close() },
             ),
     ) {
-        val corner = if (floating) 16.dp else 12.dp
-        val shell = if (floating) {
-            Modifier.align(Alignment.BottomCenter)
-                .padding(start = 20.dp, end = 20.dp, bottom = 12.dp + bottomPad)
-                .fillMaxWidth()
-                .heightIn(max = (maxHeight - bottomPad).coerceAtLeast(96.dp))
-        } else {
-            Modifier.align(Alignment.TopEnd).padding(top = topPad, end = 12.dp)
-                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                .widthIn(max = minOf(maxWidth * 0.55f, 232.dp))
-                .heightIn(max = paneH?.minus(topPad)?.coerceAtLeast(96.dp) ?: (maxHeight * 0.55f))
+        SettingsMenuShell(ShellSpec(m, floating, enter, first, page)) {
+            SettingsMenuPages(page, m, PageSpec(shownSubs, shownDubs, phone, { page = it }, ::close))
         }
-        Column(
-            shell
-                .graphicsLayer {
-                    alpha = enter
-                    translationY = (1f - enter) * 18.dp.toPx()
-                }
-                .clip(RoundedCornerShape(corner))
-                .background(if (floating) SurfaceColor else Color.Black.copy(alpha = 0.92f))
-                .focusRequester(first)
-                .focusRing(RoundedCornerShape(corner))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                ) {}
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 4.dp),
-        ) {
-            AnimatedContent(
-                targetState = page,
-                transitionSpec = {
-                    (fadeIn(tween(150, easing = FastOutSlowInEasing)) +
-                        slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 32 })
-                        .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
-                },
-                label = "settingsPage",
-            ) { p ->
-                Column(Modifier.fillMaxWidth()) {
-                    when (p) {
-                        1 -> {
-                            SettingsHeader(stringResource(R.string.player_settings_quality)) { page = 0 }
-                            // one rung means auto and that rung are the same choice, so auto is noise
-                            if (qualities.size > 1) {
-                                SettingsRow(stringResource(R.string.player_settings_auto), if (quality <=
-                                    0) qualityNow else null, 0, chevron = false, selected = quality <= 0) {
-                                    AppLog.d("quality auto")
-                                    onPickQuality(0)
-                                    close()
-                                }
-                            }
-                            qualities.forEach { r ->
-                                val only = qualities.size == 1 && quality <= 0
-                                SettingsRow(r.label, null, 0, chevron = false, selected = only || r.height == quality) {
-                                    AppLog.d("quality ${r.label} h=${r.height}")
-                                    onPickQuality(r.height)
-                                    close()
-                                }
-                            }
-                        }
-                        3 -> {
-                            SettingsHeader(stringResource(R.string.player_settings_speed)) { page = 0 }
-                            SPEEDS.forEach { s ->
-                                SettingsRow(
-                                    speedLabel(s), null, 0, chevron = false, selected = s == speed,
-                                    note = if (s == 1f) stringResource(R.string.player_settings_normal) else null,
-                                ) {
-                                    AppLog.d("speed ${speedLabel(s)}")
-                                    onPickSpeed(s)
-                                    close()
-                                }
-                            }
-                        }
-                        5 -> {
-                            SettingsHeader(stringResource(R.string.player_settings_providers)) { page = 0 }
-                            providers.forEach { p ->
-                                val badge = qualityBadge("${p.height}p") ?: if (p.height > 0) "${p.height}p" else null
-                                SettingsRow(p.name, null, 0, chevron = false, selected = p.selected, badge = badge) {
-                                    AppLog.d("settings provider ${p.name} h=${p.height}")
-                                    p.onPick()
-                                    close()
-                                }
-                            }
-                        }
-                        4 -> {
-                            SettingsHeader(stringResource(R.string.player_settings_subs)) { page = 0 }
-                            shownSubs.forEach { label ->
-                                val sdh = label.contains("sdh", true)
-                                SettingsRow(
-                                    label, null, 0, chevron = false, selected = !subsOff && label == currentSub,
-                                    info = if (sdh) stringResource(R.string.player_settings_sdh_info) else null,
-                                ) {
-                                    onPickSub(label)
-                                    close()
-                                }
-                            }
-                        }
-                        2 -> {
-                            SettingsHeader(stringResource(R.string.player_settings_dubs)) { page = 0 }
-                            shownDubs.forEach { d ->
-                                val playing = if (d.base) current == null else d.label == current
-                                SettingsRow(dubLabel(d.label), null, 0, chevron = false, selected = playing, badge = subBadge(d.subs, d.enSubs)) {
-                                    AppLog.d("settings pick ${d.label}")
-                                    onPick(d)
-                                    close()
-                                }
-                            }
-                        }
-                        else -> {
-                            if (qualities.isNotEmpty()) {
-                                val pinned = if (quality > 0) qualities.firstOrNull { it.height == quality }?.label else null
-                                val autoLabel = if (qualityNow != null && !phone) {
-                                    stringResource(R.string.player_settings_auto_now, qualityNow)
-                                } else {
-                                    stringResource(R.string.player_settings_auto)
-                                }
-                                val qVal = pinned ?: qualities.singleOrNull()?.label ?: autoLabel
-                                SettingsRow(stringResource(R.string.player_settings_quality), qVal, R.drawable.ic_quality, chevron = true) {
-                                    page = 1
-                                    AppLog.d("settings quality ${qualities.joinToString { it.label }}")
-                                }
-                            }
-                            SettingsRow(stringResource(R.string.player_settings_speed), speedLabel(speed), R.drawable.ic_speed, chevron = true) {
-                                page = 3
-                                AppLog.d("settings speed ${speedLabel(speed)}")
-                            }
-                            if (providers.size > 1) {
-                                val cur = providers.firstOrNull { it.selected }?.name ?: stringResource(R.string.player_settings_auto)
-                                SettingsRow(stringResource(R.string.player_settings_providers), cur, R.drawable.ic_providers, chevron = true) {
-                                    page = 5
-                                    AppLog.d("settings providers=${providers.size} cur=$cur")
-                                }
-                            }
-                            if (subs.isNotEmpty() || subsOff) {
-                                SettingsRow(
-                                    stringResource(R.string.player_settings_subs),
-                                    if (subsOff) stringResource(R.string.player_settings_off)
-                                    else (currentSub ?: stringResource(R.string.player_settings_auto)),
-                                    R.drawable.ic_cc_off,
-                                    chevron = true,
-                                ) {
-                                    page = 4
-                                    AppLog.d("settings subs=${subs.size} cur=${currentSub ?: "auto"}")
-                                }
-                            }
-                            if (shownDubs.isNotEmpty()) {
-                                val base = shownDubs.firstOrNull { it.base }?.let { dubLabel(it.label) }
-                                    ?: stringResource(R.string.player_settings_sub)
-                                SettingsRow(stringResource(R.string.player_settings_dubs), current?.let(::dubLabel) ?: base, R.drawable.ic_dubs,
-                                    chevron = true,) {
-                                    page = 2
-                                    AppLog.d("settings dubs=${dubs.size} current=${current ?: "sub"}")
-                                }
-                            }
-                        }
-                    }
-                }
+    }
+}
+
+private data class ShellSpec(
+    val m: SettingsMenu,
+    val floating: Boolean,
+    val enter: Float,
+    val first: FocusRequester,
+    val page: Int,
+)
+
+private data class PageSpec(
+    val shownSubs: List<String>,
+    val shownDubs: List<Dub>,
+    val phone: Boolean,
+    val onPage: (Int) -> Unit,
+    val close: () -> Unit,
+)
+
+@Composable
+private fun BoxWithConstraintsScope.SettingsMenuShell(
+    spec: ShellSpec,
+    content: @Composable () -> Unit,
+) {
+    val m = spec.m
+    val floating = spec.floating
+    val enter = spec.enter
+    val first = spec.first
+    val page = spec.page
+    val corner = if (floating) 16.dp else 12.dp
+    val shell = if (floating) {
+        Modifier.align(Alignment.BottomCenter)
+            .padding(start = 20.dp, end = 20.dp, bottom = 12.dp + m.bottomPad)
+            .fillMaxWidth()
+            .heightIn(max = (maxHeight - m.bottomPad).coerceAtLeast(96.dp))
+    } else {
+        Modifier.align(Alignment.TopEnd).padding(top = m.topPad, end = 12.dp)
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+            .widthIn(max = minOf(maxWidth * 0.55f, 232.dp))
+            .heightIn(max = m.paneH?.minus(m.topPad)?.coerceAtLeast(96.dp) ?: (maxHeight * 0.55f))
+    }
+    Column(
+        shell
+            .graphicsLayer {
+                alpha = enter
+                translationY = (1f - enter) * 18.dp.toPx()
             }
+            .clip(RoundedCornerShape(corner))
+            .background(if (floating) SurfaceColor else Color.Black.copy(alpha = 0.92f))
+            .focusRequester(first)
+            .focusRing(RoundedCornerShape(corner))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {}
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 4.dp),
+    ) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                (fadeIn(tween(150, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 32 })
+                    .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
+            },
+            label = "settingsPage",
+        ) { _ ->
+            Column(Modifier.fillMaxWidth()) { content() }
+        }
+    }
+}
+
+@Composable
+private fun SettingsMenuPages(page: Int, m: SettingsMenu, p: PageSpec) {
+    when (page) {
+        1 -> QualityPage(m, p)
+        3 -> SpeedPage(m, p)
+        5 -> ProvidersPage(m, p)
+        4 -> SubsPage(m, p)
+        2 -> DubsPage(m, p)
+        else -> RootPage(m, p)
+    }
+}
+
+@Composable
+private fun QualityPage(m: SettingsMenu, p: PageSpec) {
+    val onPage = p.onPage
+    val close = p.close
+    SettingsHeader(stringResource(R.string.player_settings_quality)) { onPage(0) }
+    // one rung means auto and that rung are the same choice, so auto is noise
+    if (m.qualities.size > 1) {
+        SettingsRow(RowSpec(
+            stringResource(R.string.player_settings_auto),
+            if (m.quality <= 0) m.qualityNow else null, 0, chevron = false,
+            extra = RowExtra(selected = m.quality <= 0),
+        )) {
+            AppLog.d("quality auto")
+            m.onPickQuality(0)
+            close()
+        }
+    }
+    m.qualities.forEach { r ->
+        val only = m.qualities.size == 1 && m.quality <= 0
+        SettingsRow(RowSpec(r.label, null, 0, chevron = false, extra = RowExtra(selected = only || r.height == m.quality))) {
+            AppLog.d("quality ${r.label} h=${r.height}")
+            m.onPickQuality(r.height)
+            close()
+        }
+    }
+}
+
+@Composable
+private fun SpeedPage(m: SettingsMenu, p: PageSpec) {
+    val onPage = p.onPage
+    val close = p.close
+    SettingsHeader(stringResource(R.string.player_settings_speed)) { onPage(0) }
+    SPEEDS.forEach { s ->
+        SettingsRow(RowSpec(
+            speedLabel(s), null, 0, chevron = false,
+            extra = RowExtra(
+                selected = s == m.speed,
+                note = if (s == 1f) stringResource(R.string.player_settings_normal) else null,
+            ),
+        )) {
+            AppLog.d("speed ${speedLabel(s)}")
+            m.onPickSpeed(s)
+            close()
+        }
+    }
+}
+
+@Composable
+private fun ProvidersPage(m: SettingsMenu, p: PageSpec) {
+    val onPage = p.onPage
+    val close = p.close
+    SettingsHeader(stringResource(R.string.player_settings_providers)) { onPage(0) }
+    m.providers.forEach { p ->
+        val badge = qualityBadge("${p.height}p") ?: if (p.height > 0) "${p.height}p" else null
+        SettingsRow(RowSpec(p.name, null, 0, chevron = false, extra = RowExtra(selected = p.selected, badge = badge))) {
+            AppLog.d("settings provider ${p.name} h=${p.height}")
+            p.onPick()
+            close()
+        }
+    }
+}
+
+@Composable
+private fun SubsPage(m: SettingsMenu, p: PageSpec) {
+    val onPage = p.onPage
+    val close = p.close
+    val shownSubs = p.shownSubs
+    SettingsHeader(stringResource(R.string.player_settings_subs)) { onPage(0) }
+    shownSubs.forEach { label ->
+        val sdh = label.contains("sdh", true)
+        SettingsRow(RowSpec(
+            label, null, 0, chevron = false,
+            extra = RowExtra(
+                selected = !m.subsOff && label == m.currentSub,
+                info = if (sdh) stringResource(R.string.player_settings_sdh_info) else null,
+            ),
+        )) {
+            m.onPickSub(label)
+            close()
+        }
+    }
+}
+
+@Composable
+private fun DubsPage(m: SettingsMenu, p: PageSpec) {
+    val onPage = p.onPage
+    val close = p.close
+    val shownDubs = p.shownDubs
+    SettingsHeader(stringResource(R.string.player_settings_dubs)) { onPage(0) }
+    shownDubs.forEach { d ->
+        val playing = if (d.base) m.current == null else d.label == m.current
+        SettingsRow(RowSpec(
+            dubLabel(d.label), null, 0, chevron = false,
+            extra = RowExtra(selected = playing, badge = subBadge(d.subs, d.enSubs)),
+        )) {
+            AppLog.d("settings pick ${d.label}")
+            m.onPick(d)
+            close()
+        }
+    }
+}
+
+@Composable
+private fun RootPage(m: SettingsMenu, p: PageSpec) {
+    val shownDubs = p.shownDubs
+    val phone = p.phone
+    val onPage = p.onPage
+    if (m.qualities.isNotEmpty()) {
+        val pinned = if (m.quality > 0) m.qualities.firstOrNull { it.height == m.quality }?.label else null
+        val autoLabel = if (m.qualityNow != null && !phone) {
+            stringResource(R.string.player_settings_auto_now, m.qualityNow)
+        } else {
+            stringResource(R.string.player_settings_auto)
+        }
+        val qVal = pinned ?: m.qualities.singleOrNull()?.label ?: autoLabel
+        SettingsRow(RowSpec(stringResource(R.string.player_settings_quality), qVal, R.drawable.ic_quality, chevron = true)) {
+            onPage(1)
+            AppLog.d("settings quality ${m.qualities.joinToString { it.label }}")
+        }
+    }
+    SettingsRow(RowSpec(stringResource(R.string.player_settings_speed), speedLabel(m.speed), R.drawable.ic_speed, chevron = true)) {
+        onPage(3)
+        AppLog.d("settings speed ${speedLabel(m.speed)}")
+    }
+    if (m.providers.size > 1) {
+        val cur = m.providers.firstOrNull { it.selected }?.name ?: stringResource(R.string.player_settings_auto)
+        SettingsRow(RowSpec(stringResource(R.string.player_settings_providers), cur, R.drawable.ic_providers, chevron = true)) {
+            onPage(5)
+            AppLog.d("settings providers=${m.providers.size} cur=$cur")
+        }
+    }
+    RootTrackRows(m, p)
+}
+
+@Composable
+private fun RootTrackRows(m: SettingsMenu, p: PageSpec) {
+    val shownDubs = p.shownDubs
+    val onPage = p.onPage
+    if (m.subs.isNotEmpty() || m.subsOff) {
+        SettingsRow(RowSpec(
+            stringResource(R.string.player_settings_subs),
+            if (m.subsOff) stringResource(R.string.player_settings_off)
+            else (m.currentSub ?: stringResource(R.string.player_settings_auto)),
+            R.drawable.ic_cc_off,
+            chevron = true,
+        )) {
+            onPage(4)
+            AppLog.d("settings subs=${m.subs.size} cur=${m.currentSub ?: "auto"}")
+        }
+    }
+    if (shownDubs.isNotEmpty()) {
+        val base = shownDubs.firstOrNull { it.base }?.let { dubLabel(it.label) }
+            ?: stringResource(R.string.player_settings_sub)
+        SettingsRow(RowSpec(
+            stringResource(R.string.player_settings_dubs),
+            m.current?.let(::dubLabel) ?: base,
+            R.drawable.ic_dubs,
+            chevron = true,
+        )) {
+            onPage(2)
+            AppLog.d("settings dubs=${m.dubs.size} current=${m.current ?: "sub"}")
         }
     }
 }
@@ -431,40 +524,58 @@ private fun SettingsHeader(title: String, onBack: () -> Unit) {
     }
 }
 
+private data class RowExtra(
+    val selected: Boolean = false,
+    val note: String? = null,
+    val badge: String? = null,
+    val info: String? = null,
+)
+
 @Composable
-private fun SettingsRow(
-    label: String,
-    value: String?,
-    icon: Int,
-    chevron: Boolean,
-    selected: Boolean = false,
-    note: String? = null,
-    badge: String? = null,
-    info: String? = null,
-    onClick: () -> Unit,
-) {
+private fun RowLeading(spec: RowSpec) {
+    if (!spec.chevron) {
+        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+            if (spec.extra.selected) {
+                Icon(
+                    painterResource(R.drawable.ic_check),
+                    contentDescription = stringResource(R.string.player_settings_selected),
+                    tint = Cyan, modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+    }
+    if (spec.icon != 0) {
+        Icon(painterResource(spec.icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(12.dp))
+    }
+}
+
+private data class RowSpec(
+    val label: String,
+    val value: String?,
+    val icon: Int,
+    val chevron: Boolean,
+    val extra: RowExtra = RowExtra(),
+)
+
+@Composable
+private fun SettingsRow(spec: RowSpec, onClick: () -> Unit) {
+    val label = spec.label
+    val value = spec.value
+    val icon = spec.icon
+    val chevron = spec.chevron
+    val selected = spec.extra.selected
+    val note = spec.extra.note
+    val badge = spec.extra.badge
+    val info = spec.extra.info
     val pill = badge ?: qualityBadge(label)
     Row(
         Modifier.fillMaxWidth().focusRing(RoundedCornerShape(8.dp)).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (!chevron) {
-            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                if (selected) {
-                    Icon(
-                        painterResource(R.drawable.ic_check),
-                        contentDescription = stringResource(R.string.player_settings_selected),
-                        tint = Cyan, modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.width(10.dp))
-        }
-        if (icon != 0) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(12.dp))
-        }
+        RowLeading(spec)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 buildAnnotatedString {

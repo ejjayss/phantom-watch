@@ -494,15 +494,18 @@ internal class PlayerViewModel(
     }
 
     // tmdb original language labels a dubbed file wrong, the audio track is the truth
+    private fun audioLangCode(tracks: Tracks): String? {
+        val g = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return null
+        val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
+        val code = g.getTrackFormat(i).language ?: return null
+        return code.takeIf { it.isNotBlank() && it != "und" }
+    }
+
     private fun fixBaseLang(tracks: Tracks) {
         val cur0 = live ?: resolved ?: return
         // dub cut carries its own language, relabelling base from it names the wrong row
         if (cur0.dub != null) return
-        val g = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return
-        val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
-        val code = g.getTrackFormat(i).language ?: return
-        if (code.isBlank() || code == "und") return
-        val name = Providers.langName(code) ?: return
+        val name = Providers.langName(audioLangCode(tracks) ?: return) ?: return
         val cur = live ?: resolved ?: return
         val base = cur.dubs.firstOrNull { it.base } ?: return
         if (base.label.substringBefore(" · ") == name) return
