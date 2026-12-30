@@ -17,6 +17,7 @@ import dev.phantomwatch.social.DevChatCache
 import dev.phantomwatch.social.DevMessage
 import dev.phantomwatch.social.DevThread
 import dev.phantomwatch.social.loadRole
+import dev.phantomwatch.social.markDevNotificationsRead
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -26,10 +27,11 @@ internal class DevChatUi(
     val scope: CoroutineScope,
     val ctx: Context,
     val store: ReactionStore,
-    val wide: Boolean,
+    wide: Boolean,
 ) {
     val devChat = DevChat(container.social)
-    val me: String? = container.social.me()
+    var me by mutableStateOf(container.social.me())
+    var wide by mutableStateOf(wide)
 
     var isDev by mutableStateOf(DevChatCache.isDev == true)
     var ready by mutableStateOf(DevChatCache.isDev != null)
@@ -73,6 +75,7 @@ internal class DevChatUi(
 
     suspend fun loadRole() {
         val dev = container.social.loadRole()
+        me = container.social.me()
         isDev = dev
         DevChatCache.isDev = dev
         ready = true
@@ -109,7 +112,10 @@ internal class DevChatUi(
         if (thread != null) syncMessages(thread)
         if (!isDev) syncPeer()
         if (thread == null && isDev) loaded = true
-        if (thread != null && hasUnread()) devChat.markRead(thread)
+        if (thread != null && hasUnread()) {
+            devChat.markRead(thread)
+            if (!isDev) container.social.markDevNotificationsRead()
+        }
     }
 
     private fun hasUnread(): Boolean {
@@ -162,30 +168,46 @@ internal class DevChatUi(
 
     fun react(id: Long, emoji: String) {
         val uid = me ?: return
+        val before = store.load(id)
         val prev = reactions[id]?.entries?.firstOrNull { uid in it.value }?.key
         val next = store.toggle(id, emoji, uid)
         reactions = reactions + (id to next)
-        if (id > 0) scope.launch { devChat.setReaction(id, uid, emoji, prev) }
+        if (id <= 0) return
+        scope.launch {
+            if (!devChat.setReaction(id, uid, emoji, prev)) {
+                store.save(id, before)
+                reactions = reactions + (id to before)
+            }
+        }
     }
 
     fun localAdd(m: DevMessage) {
-        messages = messages + m
-        DevChatCache.messages[m.threadUser] = messages
+        changeThread(m.threadUser) { it + m }
     }
 
     fun localRemove(m: DevMessage) {
-        messages = messages.filter { it.id != m.id }
-        DevChatCache.messages[m.threadUser] = messages
+        changeThread(m.threadUser) { list -> list.filter { it.id != m.id } }
     }
 
     fun localEdit(m: DevMessage) {
-        messages = messages.map { if (it.id == m.id) m else it }
-        DevChatCache.messages[m.threadUser] = messages
+        changeThread(m.threadUser) { list -> list.map { if (it.id == m.id) m else it } }
+    }
+
+    // a late result belongs to its own thread, not to whatever is on screen now
+    private fun changeThread(thread: String, change: (List<DevMessage>) -> List<DevMessage>) {
+        val base = if (messages.firstOrNull()?.threadUser == thread) messages else DevChatCache.messages[thread].orEmpty()
+        val next = change(base)
+        DevChatCache.messages[thread] = next
+        if (messages.firstOrNull()?.threadUser == thread) messages = next
     }
 
     fun sent(pendingId: Long, sentId: Long) {
-        pendingDrop = pendingId
+        val thread = messages.firstOrNull { it.id == pendingId }?.threadUser
+        if (thread != null) {
+            changeThread(thread) { list -> list.map { if (it.id == pendingId) it.copy(id = sentId) else it } }
+        }
         keyAlias = keyAlias + (sentId to pendingId)
+        pendingDrop = pendingId
         tick++
     }
 }

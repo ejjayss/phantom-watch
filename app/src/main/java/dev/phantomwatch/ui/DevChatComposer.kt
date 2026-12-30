@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.phantomwatch.R
+import dev.phantomwatch.social.DevChatCache
 import dev.phantomwatch.social.DevDraft
 import dev.phantomwatch.social.DevMessage
 import kotlinx.coroutines.launch
@@ -58,12 +59,12 @@ internal class DevChatComposer(val ui: DevChatUi, val thread: String?) {
         clearDraft()
         editing = null
         ui.localEdit(target.copy(body = body, edited = true))
-        ui.scope.launch {
+        DevChatCache.sendScope.launch {
             val ok = ui.devChat.edit(target.id, body)
             if (!ok) {
                 ui.localEdit(target)
                 editing = target
-                updateDraft(body)
+                if (draft.isBlank() || draft == body) updateDraft(body)
                 toast(R.string.dev_chat_failed)
             }
             sending = false
@@ -94,7 +95,7 @@ internal class DevChatComposer(val ui: DevChatUi, val thread: String?) {
         photoBytes = null
         ui.replyWith(null)
         ui.localAdd(pending)
-        ui.scope.launch { deliver(pending, body, photo, target, quote) }
+        DevChatCache.sendScope.launch { deliver(pending, body, photo, target, quote) }
     }
 
     private suspend fun deliver(
@@ -122,14 +123,19 @@ internal class DevChatComposer(val ui: DevChatUi, val thread: String?) {
                 imageH = photoH,
             ),
         )
-        if (sentId != null) ui.sent(pending.id, sentId) else fail(pending, body, photo, target)
+        if (sentId != null) {
+            ui.sent(pending.id, sentId)
+        } else {
+            if (path != null) runCatching { ui.container.social.deleteImage(path) }
+            fail(pending, body, photo, target)
+        }
         sending = false
     }
 
     private fun fail(pending: DevMessage, body: String, photo: ByteArray?, target: DevMessage?) {
         ui.localRemove(pending)
         ui.replyWith(target)
-        updateDraft(body)
+        if (draft.isBlank() || draft == body) updateDraft(body)
         photoBytes = photo
         toast(if (ui.devChat.throttled) R.string.dev_chat_slow else R.string.dev_chat_failed)
         sending = false

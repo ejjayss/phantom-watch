@@ -2,20 +2,11 @@ package dev.phantomwatch.social
 
 import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.core.AppLog
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.concurrent.atomic.AtomicLong
 
 internal data class DevMessage(
     val id: Long,
@@ -54,6 +45,9 @@ internal object DevChatCache {
     var logsPushAt: Long = 0
     var threads: List<DevThread> = emptyList()
     val messages = HashMap<String, List<DevMessage>>()
+
+    // survives the chat screen so a send in flight is not cancelled by back
+    val sendScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 }
 
 internal data class DevThread(

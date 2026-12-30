@@ -58,6 +58,7 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
     }
     val wide = LocalConfiguration.current.screenWidthDp >= 840
     val ui = remember(container.social) { DevChatUi(container, scope, ctx, store, wide) }
+    ui.wide = wide
     LaunchedEffect(openThread) {
         if (!openThread.isNullOrBlank()) ui.selected = openThread
     }
@@ -187,7 +188,7 @@ private fun DevChatPhotoViewer(ui: DevChatUi, id: Long) {
     val youName = stringResource(R.string.dev_chat_you)
     val peerName = devChatPeerName(ui)
     DevPhotoViewer(
-        photos = ui.messages.filter { it.image != null },
+        photos = ui.messages.filter { it.image != null || it.localImage != null },
         initialId = id,
         nameOf = { m -> if (m.sender == ui.me) youName else peerName },
         onClose = { ui.viewerId = null },

@@ -126,7 +126,8 @@ internal fun DevPhotoViewer(
 
 @Composable
 private fun DevPhotoPage(photo: DevMessage, onBars: () -> Unit, onZoom: (Boolean) -> Unit) {
-    val url = photo.image?.let { LocalAppContainer.current.social.imageUrl(it) }.orEmpty()
+    val model: Any? = photo.localImage?.let { java.io.File(it) }
+        ?: photo.image?.let { LocalAppContainer.current.social.imageUrl(it) }
     var scale by remember(photo.id) { mutableStateOf(1f) }
     var dx by remember(photo.id) { mutableStateOf(0f) }
     var dy by remember(photo.id) { mutableStateOf(0f) }
@@ -165,7 +166,7 @@ private fun DevPhotoPage(photo: DevMessage, onBars: () -> Unit, onZoom: (Boolean
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(
-            model = url,
+            model = model,
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize().graphicsLayer {

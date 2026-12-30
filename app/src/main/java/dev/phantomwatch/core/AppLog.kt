@@ -15,6 +15,8 @@ object AppLog {
     private var sink: File? = null
     private const val MAX_LINES = 500
     private const val MAX_BYTES = 200_000L
+    private const val MAX_LINE = 2_000
+    private val URL_RE = Regex("https?://\\S+")
 
     fun snapshot(): List<String> = synchronized(buf) { buf.toList() }
 
@@ -38,17 +40,29 @@ object AppLog {
             buf.addLast(line)
             while (buf.size > 300) buf.removeFirst()
         }
-        runCatching { FirebaseCrashlytics.getInstance().log(line) }
+        runCatching { FirebaseCrashlytics.getInstance().log(safe(line)) }
         val f = sink ?: return
         writer.execute {
             runCatching {
-                f.appendText("$line\n")
-                if (f.length() > MAX_BYTES) {
-                    val keep = f.readLines().takeLast(MAX_LINES)
-                    f.writeText(keep.joinToString("\n") + "\n")
-                }
+                f.appendText("${safe(line)}\n")
+                if (f.length() > MAX_BYTES) trim(f)
             }
         }
+    }
+
+    private fun safe(line: String): String = URL_RE.replace(line, "<url>").take(MAX_LINE)
+
+    // a line budget is not a byte budget, 500 fat lines still blow the cap
+    private fun trim(f: File) {
+        val keep = ArrayList<String>()
+        var size = 0L
+        for (line in f.readLines().asReversed()) {
+            if (keep.size >= MAX_LINES) break
+            size += line.length + 1
+            if (size > MAX_BYTES) break
+            keep.add(line)
+        }
+        f.writeText(keep.asReversed().joinToString("\n") + "\n")
     }
 
     fun clear() {

@@ -43,6 +43,7 @@ object Push {
     private const val ID = 7
     private const val TAG_RELEASE = "release"
     private const val TAG_COMMENT = "comment"
+    private const val TAG_DEV = "dev"
     private const val TAG_ANNOUNCE = "announce"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -181,6 +182,7 @@ object Push {
     fun dismissThread(context: Context, rootId: Long) {
         if (rootId <= 0L) return
         runCatching { NotificationManagerCompat.from(context).cancel(TAG_COMMENT, rootId.toInt()) }
+        runCatching { NotificationManagerCompat.from(context).cancel(TAG_DEV, rootId.toInt()) }
         clearCount(context, rootId)
     }
 
@@ -200,8 +202,9 @@ object Push {
     }
 
     private fun openTap(context: Context, target: PushOpen.CommentTarget, rootId: Long, nid: Int): PendingIntent {
+        // dev message ids share a number space with comments, so the uri has to differ too
         val open = Intent(context, MainActivity::class.java)
-            .setData(Uri.parse("pw://comment/$rootId"))
+            .setData(Uri.parse(if (target.kind == "dev") "pw://dev/$rootId" else "pw://comment/$rootId"))
             .putExtra(PushOpen.EXTRA, PushOpen.COMMENT)
             .putExtra(PushOpen.KIND, target.kind)
             .putExtra(PushOpen.TMDB, target.tmdbId)
@@ -366,7 +369,7 @@ object Push {
                     )
                 if (avatar != null) builder.setLargeIcon(avatar)
                 runCatching {
-                    NotificationManagerCompat.from(ctx).notify(TAG_COMMENT, nid, builder.build())
+                    NotificationManagerCompat.from(ctx).notify(TAG_DEV, nid, builder.build())
                 }
             }
         }

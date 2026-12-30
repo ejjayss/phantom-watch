@@ -380,6 +380,11 @@ internal class Social(context: Context) : SocialRepository {
         countFetchedAt.clear()
         pageCache.clear()
         StatsCodec.clearReactors()
+        DevChatCache.isDev = null
+        DevChatCache.openThread = null
+        DevChatCache.threads = emptyList()
+        DevChatCache.messages.clear()
+        DevChatCache.logsPushAt = 0
         prefs?.edit()?.apply {
             prefs?.all?.keys?.filter {
                 it.startsWith("stats_") || it.startsWith("reactors_") || it.startsWith("page_")

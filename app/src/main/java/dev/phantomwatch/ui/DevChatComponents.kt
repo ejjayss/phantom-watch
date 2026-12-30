@@ -130,10 +130,14 @@ internal class ReactionStore(private val prefs: SharedPreferences) {
         cur.values.forEach { it.remove(uid) }
         cur.entries.removeAll { it.value.isEmpty() }
         if (!had) cur.getOrPut(emoji) { HashSet() }.add(uid)
-        val o = JSONObject()
-        cur.forEach { (k, v) -> o.put(k, org.json.JSONArray(v.toList())) }
-        prefs.edit().putString("r$id", o.toString()).apply()
+        save(id, cur)
         return cur
+    }
+
+    fun save(id: Long, map: Map<String, Set<String>>) {
+        val o = JSONObject()
+        map.forEach { (k, v) -> o.put(k, org.json.JSONArray(v.toList())) }
+        prefs.edit().putString("r$id", o.toString()).apply()
     }
 }
 
@@ -144,8 +148,10 @@ private val MonthDayYearFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefau
 private val DaysOfWeekUpper = arrayOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
 private val DaysOfWeekTitle = arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 private val timeLabelCache = ConcurrentHashMap<Long, String>()
-private val dayLabelCache = ConcurrentHashMap<Long, String>()
-private val daySeparatorCache = ConcurrentHashMap<Long, String>()
+private val dayLabelCache = ConcurrentHashMap<Pair<Long, Long>, String>()
+private val daySeparatorCache = ConcurrentHashMap<Pair<Long, Long>, String>()
+
+private fun todayIndex(): Long = System.currentTimeMillis() / 86_400_000L
 
 private fun isSameDay(t1: Long, t2: Long): Boolean {
     val off1 = LocalTz.getOffset(t1)
@@ -161,7 +167,7 @@ internal fun formatTimeLabel(timestamp: Long): String =
     }
 
 internal fun formatDayLabel(timestamp: Long): String =
-    dayLabelCache.getOrPut(timestamp) {
+    dayLabelCache.getOrPut(timestamp to todayIndex()) {
         val now = System.currentTimeMillis()
         val yesterday = now - 86_400_000L
         when {
@@ -182,7 +188,7 @@ internal fun formatDayLabel(timestamp: Long): String =
     }
 
 internal fun formatDaySeparator(timestamp: Long): String =
-    daySeparatorCache.getOrPut(timestamp) {
+    daySeparatorCache.getOrPut(timestamp to todayIndex()) {
         val now = System.currentTimeMillis()
         val yesterday = now - 86_400_000L
         val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
@@ -679,8 +685,9 @@ internal fun mergeReactions(
     val out = HashMap<Long, Map<String, Set<String>>>()
     for (id in local.keys + remote.keys) {
         val m = HashMap<String, MutableSet<String>>()
+        val mine = local.containsKey(id)
         remote[id]?.forEach { (emoji, users) ->
-            val rest = users.filterTo(HashSet()) { it != me }
+            val rest = if (mine) users.filterTo(HashSet()) { it != me } else users.toMutableSet()
             if (rest.isNotEmpty()) m[emoji] = rest
         }
         local[id]?.forEach { (emoji, users) -> m.getOrPut(emoji) { HashSet() }.addAll(users) }

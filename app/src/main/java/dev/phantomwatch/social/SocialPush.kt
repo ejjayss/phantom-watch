@@ -192,6 +192,14 @@ internal suspend fun Social.markNotificationReadForComment(commentId: Long) {
     )
 }
 
+internal suspend fun Social.markDevNotificationsRead() {
+    val (at, _) = session() ?: return
+    call(
+        "/rest/v1/notifications?kind=in.(dev_message,dev_reaction)&read_at=is.null", "PATCH", at,
+        JSONObject().put("read_at", java.time.Instant.now().toString()).toString(),
+    )
+}
+
 internal suspend fun Social.markAllNotificationsReadRemote() {
     val (at, uid) = session() ?: return
     call(

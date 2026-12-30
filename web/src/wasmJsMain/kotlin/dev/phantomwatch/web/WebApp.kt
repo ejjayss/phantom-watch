@@ -161,7 +161,7 @@ fun WebApp() {
                                             SettingsAction.Licences -> window.open("$REPO#licence", "_blank")
                                             SettingsAction.Privacy -> window.open("$REPO#privacy", "_blank")
                                             SettingsAction.ReportProblem -> window.open("$REPO/issues/new", "_blank")
-                                            SettingsAction.MessageDeveloper -> {}
+                                            SettingsAction.MessageDeveloper -> window.open("$REPO/issues/new", "_blank")
                                             SettingsAction.GetPhantom -> window.open("$PHANTOM/releases/latest", "_blank")
                                             SettingsAction.Announcements -> {}
                                             SettingsAction.PreferredLanguage -> {}
