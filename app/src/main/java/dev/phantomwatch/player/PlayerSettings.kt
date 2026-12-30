@@ -361,10 +361,10 @@ private fun ProvidersPage(m: SettingsMenu, p: PageSpec) {
     val close = p.close
     SettingsHeader(stringResource(R.string.player_settings_providers)) { onPage(0) }
     m.providers.forEach { p ->
-        val badge = qualityBadge("${p.height}p") ?: if (p.height > 0) "${p.height}p" else null
+        val res = qualityBadge("${p.height}p") ?: if (p.height > 0) "${p.height}p" else null
         SettingsRow(RowSpec(
-            p.name, p.hint, 0, chevron = false,
-            extra = RowExtra(selected = p.selected, badge = badge),
+            p.name, res, 0, chevron = false,
+            extra = RowExtra(selected = p.selected, badge = p.hint),
         )) {
             AppLog.d("settings provider ${p.name} h=${p.height}")
             p.onPick()
