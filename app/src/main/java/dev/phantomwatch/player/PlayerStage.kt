@@ -204,21 +204,33 @@ data class StageSpec(
     val video: @Composable (Modifier) -> Unit,
 )
 
+internal class StageState {
+    var headerH by mutableFloatStateOf(0f)
+    var ownSettings by mutableStateOf(false)
+    var seekSwipe by mutableStateOf<Float?>(null)
+    var scrubbing by mutableStateOf(false)
+    var swipeShown by mutableStateOf(0f)
+    var seekHold by mutableStateOf<Float?>(null)
+    var seekBack by mutableStateOf<Long?>(null)
+    var seekBackJob by mutableStateOf<Job?>(null)
+    val pinch = intArrayOf(0)
+    var longStall by mutableStateOf(false)
+}
+
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PlayerStage(spec: StageSpec) {
     with(spec) {
+        val st = remember { StageState() }
         val chromeState = LocalPlayerChrome.current
         val controlsEnabled = chromeState.controlsEnabled
         val controlsAlpha = chromeState.controlsAlpha
         val zone = rememberUpdatedState(sheetZoneTopPx)
-        var headerH by remember { mutableFloatStateOf(0f) }
-        var ownSettings by remember { mutableStateOf(false) }
-        val settings = settingsOpen ?: ownSettings
+        val settings = settingsOpen ?: st.ownSettings
         val hostedSettings = settingsOpen != null
 
         fun setSettings(open: Boolean) {
-            if (!hostedSettings) ownSettings = open
+            if (!hostedSettings) st.ownSettings = open
             onSettingsOpenChange(open)
         }
         val keys = onKeySeek
@@ -247,48 +259,41 @@ fun PlayerStage(spec: StageSpec) {
         val liveDur = rememberUpdatedState(durationMs)
         val liveControls = rememberUpdatedState(controlsVisible)
         // fraction swipe is previewing, null when finger is off picture
-        var seekSwipe by remember { mutableStateOf<Float?>(null) }
-        var scrubbing by remember { mutableStateOf(false) }
         // held after release so readout fades on frame finger left it on
-        var swipeShown by remember { mutableStateOf(0f) }
         // frame kept up until picture lands on new position, seek moves clock at once but
         // decoder lags and old frame flashes in gap
-        var seekHold by remember { mutableStateOf<Float?>(null) }
-        LaunchedEffect(seekHold) {
-            val h = seekHold ?: return@LaunchedEffect
+        LaunchedEffect(st.seekHold) {
+            val h = st.seekHold ?: return@LaunchedEffect
             val target = (h * liveDur.value).toLong()
             delay(200)
             repeat(20) { if (abs(livePos.value - target) > 900) delay(60) }
-            if (seekHold == h) seekHold = null
+            if (st.seekHold == h) st.seekHold = null
         }
-        var seekBack by remember { mutableStateOf<Long?>(null) }
-        var seekBackJob by remember { mutableStateOf<Job?>(null) }
         val scope = rememberCoroutineScope()
 
         fun seekBarTo(f: Float) {
-            if (durationMs > 0) seekBack = positionMs
-            seekBackJob?.cancel()
-            seekBackJob = scope.launch {
+            if (durationMs > 0) st.seekBack = positionMs
+            st.seekBackJob?.cancel()
+            st.seekBackJob = scope.launch {
                 delay(4000)
-                seekBack = null
+                st.seekBack = null
             }
             onSeek(f)
         }
 
         fun endSeekSwipe() {
-            val f = seekSwipe
-            seekSwipe = null
+            val f = st.seekSwipe
+            st.seekSwipe = null
             onScrub(null)
             if (f != null) {
-                seekHold = f
+                st.seekHold = f
                 seekBarTo(f)
             }
         }
-        // second finger makes pinch, first finger drag would seek under it or change brightness
-        val pinch = remember { intArrayOf(0) }
+        // second finger makes st.pinch, first finger drag would seek under it or change brightness
 
         fun dropSeekSwipe() {
-            seekSwipe = null
+            st.seekSwipe = null
             onScrub(null)
         }
         BoxWithConstraints(
@@ -298,10 +303,10 @@ fun PlayerStage(spec: StageSpec) {
                         while (true) {
                             val down = awaitPointerEvent(PointerEventPass.Initial).changes.count { it.pressed }
                             if (down > 1) {
-                                pinch[0] = 1
-                                if (seekSwipe != null) dropSeekSwipe()
+                                st.pinch[0] = 1
+                                if (st.seekSwipe != null) dropSeekSwipe()
                             } else if (down == 0) {
-                                pinch[0] = 0
+                                st.pinch[0] = 0
                             }
                         }
                     }
@@ -347,7 +352,7 @@ fun PlayerStage(spec: StageSpec) {
                             vel.resetTracking()
                         },
                         onDragEnd = {
-                            if (pinch[0] != 0) {
+                            if (st.pinch[0] != 0) {
                                 dropSeekSwipe()
                                 onSwipeEnd()
                             } else if (sheetZone) onSheetDragEnd(vel.calculateVelocity().y)
@@ -355,7 +360,7 @@ fun PlayerStage(spec: StageSpec) {
                             else if (vertical) onSwipeEnd()
                         },
                         onDragCancel = {
-                            if (pinch[0] != 0) {
+                            if (st.pinch[0] != 0) {
                                 dropSeekSwipe()
                                 onSwipeEnd()
                             } else if (sheetZone) onSheetDragEnd(0f)
@@ -368,7 +373,7 @@ fun PlayerStage(spec: StageSpec) {
                                     vel.addPointerInputChange(change)
                                     change.consume()
                                     onSheetDrag(drag.y)
-                                } else if (!seekZone && !locked && pinch[0] == 0) {
+                                } else if (!seekZone && !locked && st.pinch[0] == 0) {
                                     accX += drag.x
                                     accY += drag.y
                                     if (!vertical && !horizontal) {
@@ -388,8 +393,8 @@ fun PlayerStage(spec: StageSpec) {
                                             // full stage width is fixed span, predictable at any length
                                             val span = size.width.toFloat().coerceAtLeast(1f)
                                             val f = (seekFrom + accX / span * SEEK_SWIPE_MS / dur).coerceIn(0f, 1f)
-                                            seekSwipe = f
-                                            swipeShown = f
+                                            st.seekSwipe = f
+                                            st.swipeShown = f
                                             onScrub(f)
                                         }
                                     }
@@ -453,21 +458,21 @@ fun PlayerStage(spec: StageSpec) {
                     }
                 },
         ) {
-            val seeking = seekSwipe != null || seekHold != null
+            val seeking = st.seekSwipe != null || st.seekHold != null
             Box(Modifier.zIndex(if (seeking) 1f else 0f)) {
-                CompositionLocalProvider(LocalSeekSwipe provides (seekSwipe ?: seekHold)) {
+                CompositionLocalProvider(LocalSeekSwipe provides (st.seekSwipe ?: st.seekHold)) {
                     video(Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) })
                 }
             }
-            // frame painted by video, only place that knows where pinch zoom put picture,
+            // frame painted by video, only place that knows where st.pinch zoom put picture,
             // this layer is bar and clock
             AnimatedVisibility(
-                visible = seekSwipe != null,
+                visible = st.seekSwipe != null,
                 enter = fadeIn(tween(120, easing = FastOutSlowInEasing)),
                 exit = fadeOut(tween(220, easing = FastOutSlowInEasing)),
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().zIndex(2f),
             ) {
-                val at = (swipeShown * liveDur.value).toLong()
+                val at = (st.swipeShown * liveDur.value).toLong()
                 // bar keeps shape its mode rests on, chrome bar above button row in fullscreen,
                 // slim edge bar everywhere else
                 Column(
@@ -521,16 +526,15 @@ fun PlayerStage(spec: StageSpec) {
                     )
                 }
             }
-            var longStall by remember { mutableStateOf(false) }
             LaunchedEffect(stalled) {
                 if (stalled) {
                     delay(3000)
-                    longStall = true
+                    st.longStall = true
                 } else {
-                    longStall = false
+                    st.longStall = false
                 }
             }
-            val chrome = controlsVisible && !locked && swipeHud == null && seekSwipe == null
+            val chrome = controlsVisible && !locked && swipeHud == null && st.seekSwipe == null
             val controlAlpha = 0.4f + 0.6f * controlsAlpha.coerceIn(0f, 1f)
             val controlTint = Color.White.copy(alpha = controlAlpha)
             AnimatedVisibility(
@@ -541,7 +545,7 @@ fun PlayerStage(spec: StageSpec) {
                 Box(Modifier.fillMaxSize()) {
                     Box(
                         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
-                            .offset { IntOffset(0, headerH.roundToInt()) },
+                            .offset { IntOffset(0, st.headerH.roundToInt()) },
                     )
                     Column(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth()
@@ -559,7 +563,7 @@ fun PlayerStage(spec: StageSpec) {
                                 thumb = true,
                                 onSeek = ::seekBarTo,
                                 onInteract = onInteract,
-                                onScrub = { f -> scrubbing = f != null
+                                onScrub = { f -> st.scrubbing = f != null
                                     onScrub(f) },
                                 preview = preview,
                                 modifier = Modifier.zIndex(1f),
@@ -636,7 +640,7 @@ fun PlayerStage(spec: StageSpec) {
                 }
             }
             AnimatedVisibility(
-                visible = chrome && !stalled && !scrubbing,
+                visible = chrome && !stalled && !st.scrubbing,
                 enter = fadeIn(tween(250, easing = FastOutSlowInEasing)) + scaleIn(
                     tween(300, easing = FastOutSlowInEasing), initialScale = 0.85f,
                 ),
@@ -716,7 +720,7 @@ fun PlayerStage(spec: StageSpec) {
             ) {
                 Column(
                     Modifier.fillMaxWidth()
-                        .onGloballyPositioned { headerH = it.size.height.toFloat() }
+                        .onGloballyPositioned { st.headerH = it.size.height.toFloat() }
                         .then(
                             when {
                                 topPad != null -> Modifier.padding(top = topPad)
@@ -829,7 +833,7 @@ fun PlayerStage(spec: StageSpec) {
                         .windowInsetsPadding(edgeSides),
                 ) { if (at.inIntro || at.inRecap) onSkipIntro() else onNextEpisode?.invoke() }
             }
-            seekBack?.let { back ->
+            st.seekBack?.let { back ->
                 if (durationMs > 0) {
                     PlayerPill(
                         text = stringResource(R.string.player_seek_back),
@@ -842,8 +846,8 @@ fun PlayerStage(spec: StageSpec) {
                             .padding(end = 16.dp, bottom = maxOf(seekInset, bottomPad) + pillLift)
                             .windowInsetsPadding(edgeSides),
                     ) {
-                        seekBackJob?.cancel()
-                        seekBack = null
+                        st.seekBackJob?.cancel()
+                        st.seekBack = null
                         onSeek(back.toFloat() / durationMs)
                     }
                 }
@@ -856,7 +860,7 @@ fun PlayerStage(spec: StageSpec) {
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     if (chromeState.torrentStarted) {
-                        if (longStall) {
+                        if (st.longStall) {
                             CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
                         }
                     } else {
@@ -873,7 +877,7 @@ fun PlayerStage(spec: StageSpec) {
             if (settings && !hostedSettings) {
                 PlayerSettingsMenu(
                     SettingsMenu(
-                        topPad = with(LocalDensity.current) { headerH.toDp() } + 4.dp,
+                        topPad = with(LocalDensity.current) { st.headerH.toDp() } + 4.dp,
                         paneH = paneH,
                         qualities = qualities,
                         quality = quality,
