@@ -122,13 +122,14 @@ data class InboxItem(
     val at: Long,
     val read: Boolean,
     val actorId: String? = null,
+    val threadUser: String? = null,
 )
 
 internal suspend fun Social.fetchNotificationsRemote(limit: Int = 60): List<InboxItem> {
     val (at, _) = session() ?: return emptyList()
     val r = call(
         "/rest/v1/notifications?select=id,kind,title,body,actor_id,actor_avatar,media_kind,tmdb_id,comment_id" +
-            ",root_id,created_at,read_at&order=created_at.desc&limit=$limit",
+            ",root_id,created_at,read_at,thread_user_id&order=created_at.desc&limit=$limit",
         "GET", at,
     )
     if (r.code !in 200..299) return emptyList()
@@ -149,6 +150,7 @@ internal suspend fun Social.fetchNotificationsRemote(limit: Int = 60): List<Inbo
             at = parseTime(o.optString("created_at")),
             read = !o.isNull("read_at"),
             actorId = o.optString("actor_id").takeIf { it.isNotBlank() && it != "null" },
+            threadUser = o.optString("thread_user_id").takeIf { it.isNotBlank() && it != "null" },
         )
     }
 }

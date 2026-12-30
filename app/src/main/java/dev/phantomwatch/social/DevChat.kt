@@ -197,10 +197,11 @@ internal class DevChat(private val social: Social) {
         return DevThreadLogs(o.optString("logs").orEmpty(), social.parseTime(o.optString("updated_at")))
     }
 
-    suspend fun messages(threadUser: String): List<DevMessage> {
+    suspend fun messages(threadUser: String, beforeId: Long? = null): List<DevMessage> {
         val (at, _) = social.session() ?: return emptyList()
+        val cursor = if (beforeId != null && beforeId > 0) "&id=lt.$beforeId" else ""
         val r = social.call(
-            "/rest/v1/dev_messages?thread_user_id=eq.$threadUser&order=created_at.desc&limit=200",
+            "/rest/v1/dev_messages?thread_user_id=eq.$threadUser$cursor&order=id.desc&limit=200",
             "GET", at,
         )
         if (r.code !in 200..299) return emptyList()
@@ -226,70 +227,37 @@ internal class DevChat(private val social: Social) {
         }
     }
 
-    suspend fun threads(me: String?): List<DevThread> {
-        val rows = threadRows() ?: return emptyList()
-        val ids = rows.mapNotNull { it.optString("thread_user_id").takeIf { s -> s.isNotEmpty() } }.toSet()
-        val infos = profiles(ids)
-        val rowAvatar = rowAvatars(rows)
-        val unread = unreadCounts(rows, me)
-        val seen = LinkedHashSet<String>()
-        return rows.mapNotNull { o ->
-            val uid = o.optString("thread_user_id")
-            if (uid.isEmpty() || !seen.add(uid)) return@mapNotNull null
-            threadOf(o, uid, infos[uid], rowAvatar[uid], unread[uid] ?: 0)
-        }
-    }
-
-    private suspend fun threadRows(): List<JSONObject>? {
-        val (at, _) = social.session() ?: return null
-        val r = social.call("/rest/v1/dev_messages?order=created_at.desc&limit=1000", "GET", at)
-        if (r.code !in 200..299) return null
+    suspend fun threads(): List<DevThread> {
+        val (at, _) = social.session() ?: return emptyList()
+        val r = social.call("/rest/v1/rpc/dev_threads", "POST", at, "{}")
+        if (r.code !in 200..299) return emptyList()
         val a = runCatching { JSONArray(r.body) }.getOrDefault(JSONArray())
-        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i) }
+        return (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.toThread() }
     }
 
-    private fun rowAvatars(rows: List<JSONObject>): Map<String, String?> {
-        val out = HashMap<String, String?>()
-        for (o in rows) {
-            val uid = o.optString("thread_user_id")
-            if (uid.isEmpty() || o.optString("sender_id") != uid || out.containsKey(uid)) continue
-            out[uid] = o.optString("sender_avatar").takeIf { it.isNotEmpty() }
-        }
-        return out
-    }
+    private fun JSONObject.text(key: String): String? =
+        if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
-    private fun unreadCounts(rows: List<JSONObject>, me: String?): Map<String, Int> {
-        val out = HashMap<String, Int>()
-        for (o in rows) {
-            if (!o.isNull("read_at") || o.optString("sender_id") == me) continue
-            val uid = o.optString("thread_user_id")
-            if (uid.isNotEmpty()) out[uid] = (out[uid] ?: 0) + 1
-        }
-        return out
-    }
-
-    private fun threadOf(
-        o: JSONObject,
-        uid: String,
-        info: Pair<String?, String?>?,
-        rowAvatar: String?,
-        unread: Int,
-    ): DevThread =
-        DevThread(
+    private fun JSONObject.toThread(): DevThread? {
+        val uid = optString("thread_user_id")
+        if (uid.isEmpty()) return null
+        val avatar = optString("avatar_key").takeIf { it.isNotEmpty() }?.also { social.cacheAvatarKey(uid, it) }
+            ?: social.avatarKeyOf(uid)
+        return DevThread(
             userId = uid,
-            name = info?.first ?: AnonNames.forId(uid),
-            preview = o.optString("body").ifEmpty {
+            name = text("display_name") ?: text("handle") ?: AnonNames.forId(uid),
+            preview = optString("body").ifEmpty {
                 when {
-                    !o.isNull("image_path") -> "Photo"
-                    o.isNull("logs") -> ""
-                    else -> "logs"
+                    optBoolean("has_image") -> "Photo"
+                    optBoolean("has_logs") -> "logs"
+                    else -> ""
                 }
             },
-            at = social.parseTime(o.optString("created_at")),
-            unread = unread,
-            avatar = (info?.second ?: rowAvatar)?.also { social.cacheAvatarKey(uid, it) }
-                ?: social.avatarKeyOf(uid),
+            at = social.parseTime(optString("last_at")),
+            unread = optInt("unread"),
+            avatar = avatar,
         )
+    }
 
     private suspend fun profiles(ids: Set<String>): Map<String, Pair<String?, String?>> {
         if (ids.isEmpty()) return emptyMap()

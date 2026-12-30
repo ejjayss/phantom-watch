@@ -170,6 +170,16 @@ private fun DevMessageList(ui: DevChatUi, listState: LazyListState, modifier: Mo
         items(rev, key = { m -> ui.keyAlias[m.id] ?: m.id }) { m ->
             DevMessageItem(ui, m, rev, listState, myLastId)
         }
+        if (ui.hasOlder && rev.isNotEmpty()) {
+            item {
+                LaunchedEffect(ui.older.size) { ui.loadOlder() }
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        color = DevChatCyan, strokeWidth = 2.dp, modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

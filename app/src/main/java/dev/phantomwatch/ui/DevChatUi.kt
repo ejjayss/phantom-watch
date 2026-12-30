@@ -22,6 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val PAGE = 200
+
 internal class DevChatUi(
     val container: AppContainer,
     val scope: CoroutineScope,
@@ -49,6 +51,8 @@ internal class DevChatUi(
     var pendingDrop by mutableStateOf<Long?>(null)
     var keyAlias by mutableStateOf<Map<Long, Long>>(emptyMap())
     var showLogs by mutableStateOf(false)
+    var older by mutableStateOf<List<DevMessage>>(emptyList())
+    var hasOlder by mutableStateOf(false)
     var devAvatar by mutableStateOf(container.social.chatPeerUid()?.let { container.social.avatarKeyOf(it) })
 
     private fun initialLoaded(): Boolean =
@@ -103,7 +107,7 @@ internal class DevChatUi(
 
     suspend fun sync() {
         if (!ready) return
-        val fetched = if (isDev) devChat.threads(me) else emptyList()
+        val fetched = if (isDev) devChat.threads() else emptyList()
         if (isDev) {
             threads = fetched
             DevChatCache.threads = fetched
@@ -127,16 +131,36 @@ internal class DevChatUi(
         val cached = DevChatCache.messages[thread]
         if (messages.firstOrNull()?.threadUser != thread) {
             messages = cached ?: emptyList()
+            older = emptyList()
+            hasOlder = false
             loadedThread = if (cached != null) thread else null
             if (cached != null) loaded = true
         }
         val fresh = devChat.messages(thread)
         val drop = pendingDrop
-        messages = fresh + messages.filter { it.id < 0 && it.threadUser == thread && it.id != drop }
+        val oldest = fresh.firstOrNull()?.id ?: Long.MAX_VALUE
+        older = older.filter { it.id < oldest && it.threadUser == thread }
+        hasOlder = fresh.size >= PAGE || older.isNotEmpty()
+        messages = fresh + older +
+            messages.filter { it.id < 0 && it.threadUser == thread && it.id != drop }
         pendingDrop = null
         DevChatCache.messages[thread] = fresh
         loadedThread = thread
         loaded = true
+    }
+
+    suspend fun loadOlder() {
+        val thread = messages.firstOrNull()?.threadUser ?: return
+        val cursor = (older.lastOrNull() ?: messages.firstOrNull())?.id ?: return
+        if (cursor < 0) return
+        val page = devChat.messages(thread, beforeId = cursor)
+        if (page.isEmpty()) {
+            hasOlder = false
+            return
+        }
+        older = page + older
+        hasOlder = page.size >= PAGE
+        messages = page + messages
     }
 
     private suspend fun syncPeer() {

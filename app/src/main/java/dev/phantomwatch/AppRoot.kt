@@ -525,7 +525,7 @@ internal fun AppRoot() {
                         onClose = { showInbox = false },
                         onOpen = { item ->
                             if (item.kind == "dev_message" || item.kind == "dev_reaction") {
-                                devThread = if (item.kind == "dev_reaction" || item.kind == "dev_message") item.actorId else null
+                                devThread = item.threadUser ?: item.actorId
                                 showDevChat = true
                             } else {
                                 PushOpen.comment = PushOpen.CommentTarget(item.mediaKind, item.tmdbId, item.commentId)

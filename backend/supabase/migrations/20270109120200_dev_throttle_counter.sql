@@ -1,10 +1,10 @@
 -- server owns created_at and the send counter no longer resets when rows are deleted
 create table if not exists public.dev_send_quota (
   user_id uuid not null references auth.users (id) on delete cascade,
-  window text not null,
+  win text not null,
   window_start timestamptz not null,
   sent int not null default 0,
-  primary key (user_id, window, window_start)
+  primary key (user_id, win, window_start)
 );
 
 alter table public.dev_send_quota enable row level security;
@@ -21,16 +21,16 @@ begin
   new.created_at := now();
   if public.is_developer() then return new; end if;
 
-  insert into public.dev_send_quota (user_id, window, window_start, sent)
+  insert into public.dev_send_quota (user_id, win, window_start, sent)
     values (new.sender_id, 'minute', m_start, 1)
-    on conflict (user_id, window, window_start) do update
+    on conflict (user_id, win, window_start) do update
       set sent = public.dev_send_quota.sent + 1
     returning sent into m_count;
   if m_count > 30 then raise exception 'slow down'; end if;
 
-  insert into public.dev_send_quota (user_id, window, window_start, sent)
+  insert into public.dev_send_quota (user_id, win, window_start, sent)
     values (new.sender_id, 'hour', h_start, 1)
-    on conflict (user_id, window, window_start) do update
+    on conflict (user_id, win, window_start) do update
       set sent = public.dev_send_quota.sent + 1
     returning sent into h_count;
   if h_count > 600 then raise exception 'slow down'; end if;
