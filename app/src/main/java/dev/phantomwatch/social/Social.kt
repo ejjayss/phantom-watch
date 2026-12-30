@@ -670,6 +670,52 @@ internal class Social(context: Context) : SocialRepository {
         }
     }
 
+    suspend fun uploadChatImage(jpeg: ByteArray): String? {
+        val (at, uid) = session() ?: return null
+        val path = "$uid/${java.util.UUID.randomUUID()}.jpg"
+        return uploadTo("dev-chat-photos", path, at, jpeg)
+    }
+
+    suspend fun deleteChatImage(path: String): Boolean {
+        val (at, _) = session() ?: return false
+        val r = call("/storage/v1/object/dev-chat-photos/$path", "DELETE", at)
+        return r.code in 200..299
+    }
+
+    suspend fun signedChatImageUrl(path: String): String? {
+        val (at, _) = session() ?: return null
+        val r = call(
+            "/storage/v1/object/sign/dev-chat-photos/$path", "POST", at,
+            JSONObject().put("expiresIn", 3600).toString(),
+        )
+        if (r.code !in 200..299) return null
+        val signed = runCatching { JSONObject(r.body).optString("signedURL") }.getOrNull().orEmpty()
+        if (signed.isEmpty()) return null
+        return BuildConfig.SUPABASE_URL.trimEnd('/') + (if (signed.startsWith("/")) "" else "/") + signed
+    }
+
+    private suspend fun uploadTo(bucket: String, path: String, at: String, jpeg: ByteArray): String? =
+        withContext(Dispatchers.IO) {
+            repeat(2) { attempt ->
+                try {
+                    val req = Request.Builder()
+                        .url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/$bucket/$path")
+                        .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                        .header("Authorization", "Bearer $at")
+                        .post(jpeg.toRequestBody("image/jpeg".toMediaType()))
+                        .build()
+                    val ok = Http.client.newCall(req).execute().use { it.isSuccessful }
+                    if (ok) return@withContext path
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.d("community upload ${e.javaClass.simpleName}")
+                }
+                if (attempt == 0) delay(600)
+            }
+            null
+        }
+
     override suspend fun deleteImage(path: String): Boolean {
         val (at, _) = session() ?: return false
         val r = call("/storage/v1/object/comment-images/$path", "DELETE", at)

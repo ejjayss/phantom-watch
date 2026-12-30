@@ -63,9 +63,19 @@ private fun photoBox(w: Int, h: Int): Pair<androidx.compose.ui.unit.Dp, androidx
 }
 
 @Composable
+internal fun rememberChatImageUrl(path: String?): String? {
+    val social = LocalAppContainer.current.social
+    var url by remember(path) { mutableStateOf<String?>(null) }
+    LaunchedEffect(path) {
+        url = if (path == null) null else social.signedChatImageUrl(path)
+    }
+    return url
+}
+
+@Composable
 internal fun DevPhoto(path: String?, local: String?, w: Int, h: Int, modifier: Modifier = Modifier) {
-    val model: Any? = local?.let { java.io.File(it) }
-        ?: path?.let { LocalAppContainer.current.social.imageUrl(it) }
+    val signed = rememberChatImageUrl(path)
+    val model: Any? = local?.let { java.io.File(it) } ?: signed
     val (wd, hd) = remember(w, h) { photoBox(w, h) }
     Box(
         modifier.size(wd, hd).clip(RoundedCornerShape(16.dp)).background(Color(0xFF2B2D33)),
@@ -126,8 +136,8 @@ internal fun DevPhotoViewer(
 
 @Composable
 private fun DevPhotoPage(photo: DevMessage, onBars: () -> Unit, onZoom: (Boolean) -> Unit) {
-    val model: Any? = photo.localImage?.let { java.io.File(it) }
-        ?: photo.image?.let { LocalAppContainer.current.social.imageUrl(it) }
+    val signed = rememberChatImageUrl(photo.image)
+    val model: Any? = photo.localImage?.let { java.io.File(it) } ?: signed
     var scale by remember(photo.id) { mutableStateOf(1f) }
     var dx by remember(photo.id) { mutableStateOf(0f) }
     var dy by remember(photo.id) { mutableStateOf(0f) }

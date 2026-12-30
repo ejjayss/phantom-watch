@@ -129,7 +129,7 @@ internal class DevChatComposer(val ui: DevChatUi, val thread: String?) {
         // the account that typed it has to still be the one posting
         if (ui.container.social.me() != owner || pending.id in DevChatCache.cancelled) {
             ui.localRemove(pending)
-            if (path != null) runCatching { ui.container.social.deleteImage(path) }
+            if (path != null) runCatching { ui.container.social.deleteChatImage(path) }
             sending = false
             return
         }
@@ -148,7 +148,7 @@ internal class DevChatComposer(val ui: DevChatUi, val thread: String?) {
         if (sentId != null) {
             ui.sent(pending.id, sentId)
         } else {
-            if (path != null) runCatching { ui.container.social.deleteImage(path) }
+            if (path != null) runCatching { ui.container.social.deleteChatImage(path) }
             fail(pending, body, photo, target)
         }
         sending = false
@@ -170,13 +170,12 @@ internal class DevChatComposer(val ui: DevChatUi, val thread: String?) {
         return f
     }
 
-    private fun preload(path: String) {
+    private suspend fun preload(path: String) {
+        val url = ui.container.social.signedChatImageUrl(path) ?: return
         val ctx = ui.ctx
         runCatching {
             coil3.SingletonImageLoader.get(ctx).enqueue(
-                coil3.request.ImageRequest.Builder(ctx)
-                    .data(ui.container.social.imageUrl(path))
-                    .build(),
+                coil3.request.ImageRequest.Builder(ctx).data(url).build(),
             )
         }
     }

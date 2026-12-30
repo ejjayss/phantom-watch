@@ -103,7 +103,7 @@ internal class DevChat(private val social: Social) {
 
     suspend fun uploadImage(jpeg: ByteArray): String? {
         throttled = false
-        return social.uploadImage(jpeg)
+        return social.uploadChatImage(jpeg)
     }
 
     suspend fun send(draft: DevDraft): Long? {
