@@ -364,7 +364,7 @@ private fun ProvidersPage(m: SettingsMenu, p: PageSpec) {
         val badge = qualityBadge("${p.height}p") ?: if (p.height > 0) "${p.height}p" else null
         SettingsRow(RowSpec(
             p.name, null, 0, chevron = false,
-            extra = RowExtra(selected = p.selected, badge = badge, note = p.hint),
+            extra = RowExtra(selected = p.selected, badge = badge, extraBadge = p.hint),
         )) {
             AppLog.d("settings provider ${p.name} h=${p.height}")
             p.onPick()
@@ -556,6 +556,7 @@ private data class RowExtra(
     val selected: Boolean = false,
     val note: String? = null,
     val badge: String? = null,
+    val extraBadge: String? = null,
     val info: String? = null,
 )
 
@@ -596,6 +597,7 @@ private fun SettingsRow(spec: RowSpec, onClick: () -> Unit) {
     val selected = spec.extra.selected
     val note = spec.extra.note
     val badge = spec.extra.badge
+    val extraBadge = spec.extra.extraBadge
     val info = spec.extra.info
     val pill = badge ?: qualityBadge(label)
     Row(
@@ -612,7 +614,7 @@ private fun SettingsRow(spec: RowSpec, onClick: () -> Unit) {
                 },
                 fontSize = 14.sp, fontFamily = WorkSans,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = if (info != null) Modifier.weight(1f, fill = false) else Modifier.weight(1f, fill = pill == null),
+                modifier = if (info != null) Modifier.weight(1f, fill = false) else Modifier.weight(1f, fill = pill == null && extraBadge == null),
             )
             if (info != null) {
                 Spacer(Modifier.width(4.dp))
@@ -621,6 +623,10 @@ private fun SettingsRow(spec: RowSpec, onClick: () -> Unit) {
             if (pill != null) {
                 Spacer(Modifier.width(6.dp))
                 QualityBadge(pill)
+            }
+            if (extraBadge != null) {
+                Spacer(Modifier.width(6.dp))
+                QualityBadge(extraBadge)
             }
         }
         if (value != null) {
