@@ -258,6 +258,9 @@ internal data class StageMetrics(
     val seekBarTo: (Float) -> Unit,
     val endSeekSwipe: () -> Unit,
     val dropSeekSwipe: () -> Unit,
+    val chrome: Boolean,
+    val controlAlpha: Float,
+    val controlTint: Color,
 )
 
 internal data class StageLayout(
@@ -319,34 +322,64 @@ internal fun stageInsets(spec: StageSpec, atEdge: Boolean): StageInsets {
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+internal data class StageHandles(
+    val chromeState: PlayerChrome,
+    val controlsEnabled: Boolean,
+    val controlsAlpha: Float,
+    val zone: State<() -> Float>,
+    val settings: Boolean,
+    val hostedSettings: Boolean,
+    val setSettings: (Boolean) -> Unit,
+    val keys: ((SeekSide) -> Unit)?,
+    val at: StageAt,
+    val stageFocus: FocusRequester,
+)
+
+internal data class StageLive(
+    val liveMode: State<Int>,
+    val liveSafe: State<Boolean>,
+    val livePos: State<Long>,
+    val liveDur: State<Long>,
+    val liveControls: State<Boolean>,
+    val scope: CoroutineScope,
+    val seekBarTo: (Float) -> Unit,
+    val endSeekSwipe: () -> Unit,
+    val dropSeekSwipe: () -> Unit,
+)
+
 @Composable
-internal fun rememberStageMetrics(spec: StageSpec, st: StageState): StageMetrics {
+private fun rememberStageHandles(spec: StageSpec, st: StageState): StageHandles {
     with(spec) {
         val chromeState = LocalPlayerChrome.current
-        val controlsEnabled = chromeState.controlsEnabled
-        val controlsAlpha = chromeState.controlsAlpha
-        val zone = rememberUpdatedState(sheetZoneTopPx)
         val settings = settingsOpen ?: st.ownSettings
         val hostedSettings = settingsOpen != null
-
-        fun setSettings(open: Boolean) {
+        val setSettings: (Boolean) -> Unit = { open ->
             if (!hostedSettings) st.ownSettings = open
             onSettingsOpenChange(open)
         }
         val keys = onKeySeek
-        val at = StageAt(intro, recap, outro, durationMs, positionMs)
         val stageFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { if (keys != null) stageFocus.requestFocus() }
-        val lay = stageLayout(spec)
-        val ins = stageInsets(spec, lay.atEdge)
-        val liveMode = rememberUpdatedState(mode)
-        val liveSafe = rememberUpdatedState(safe)
+        return StageHandles(
+            chromeState = chromeState,
+            controlsEnabled = chromeState.controlsEnabled,
+            controlsAlpha = chromeState.controlsAlpha,
+            zone = rememberUpdatedState(sheetZoneTopPx),
+            settings = settings,
+            hostedSettings = hostedSettings,
+            setSettings = setSettings,
+            keys = keys,
+            at = StageAt(intro, recap, outro, durationMs, positionMs),
+            stageFocus = stageFocus,
+        )
+    }
+}
+
+@Composable
+private fun rememberStageLive(spec: StageSpec, st: StageState): StageLive {
+    with(spec) {
         val livePos = rememberUpdatedState(positionMs)
         val liveDur = rememberUpdatedState(durationMs)
-        val liveControls = rememberUpdatedState(controlsVisible)
-        // fraction swipe is previewing, null when finger is off picture
-        // held after release so readout fades on frame finger left it on
         // frame kept up until picture lands on new position, seek moves clock at once but
         // decoder lags and old frame flashes in gap
         LaunchedEffect(st.seekHold) {
@@ -357,20 +390,38 @@ internal fun rememberStageMetrics(spec: StageSpec, st: StageState): StageMetrics
             if (st.seekHold == h) st.seekHold = null
         }
         val scope = rememberCoroutineScope()
+        return StageLive(
+            liveMode = rememberUpdatedState(mode),
+            liveSafe = rememberUpdatedState(safe),
+            livePos = livePos,
+            liveDur = liveDur,
+            liveControls = rememberUpdatedState(controlsVisible),
+            scope = scope,
+            seekBarTo = { f -> st.seekBarTo(spec, scope, f) },
+            endSeekSwipe = { st.endSeekSwipe(spec, scope) },
+            dropSeekSwipe = { st.dropSeekSwipe(spec) },
+        )
+    }
+}
 
-        val seekBarTo: (Float) -> Unit = { f -> st.seekBarTo(spec, scope, f) }
-        val endSeekSwipe: () -> Unit = { st.endSeekSwipe(spec, scope) }
-        val dropSeekSwipe: () -> Unit = { st.dropSeekSwipe(spec) }
-
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun rememberStageMetrics(spec: StageSpec, st: StageState): StageMetrics {
+    with(spec) {
+        val h = rememberStageHandles(spec, st)
+        val live = rememberStageLive(spec, st)
+        val lay = stageLayout(spec)
+        val ins = stageInsets(spec, lay.atEdge)
+        val controlAlpha = 0.4f + 0.6f * h.controlsAlpha.coerceIn(0f, 1f)
         return StageMetrics(
-            controlsEnabled = controlsEnabled,
-            controlsAlpha = controlsAlpha,
-            zone = zone,
-            settings = settings,
-            hostedSettings = hostedSettings,
-            keys = keys,
-            at = at,
-            stageFocus = stageFocus,
+            controlsEnabled = h.controlsEnabled,
+            controlsAlpha = h.controlsAlpha,
+            zone = h.zone,
+            settings = h.settings,
+            hostedSettings = h.hostedSettings,
+            keys = h.keys,
+            at = h.at,
+            stageFocus = h.stageFocus,
             landscapePhone = lay.landscapePhone,
             portrait = lay.portrait,
             atEdge = lay.atEdge,
@@ -383,17 +434,20 @@ internal fun rememberStageMetrics(spec: StageSpec, st: StageState): StageMetrics
             navPad = ins.navPad,
             bottomPad = ins.bottomPad,
             edgeSides = ins.edgeSides,
-            liveMode = liveMode,
-            liveSafe = liveSafe,
-            livePos = livePos,
-            liveDur = liveDur,
-            liveControls = liveControls,
-            scope = scope,
-            chromeState = chromeState,
-            setSettings = ::setSettings,
-            seekBarTo = seekBarTo,
-            endSeekSwipe = endSeekSwipe,
-            dropSeekSwipe = dropSeekSwipe,
+            liveMode = live.liveMode,
+            liveSafe = live.liveSafe,
+            livePos = live.livePos,
+            liveDur = live.liveDur,
+            liveControls = live.liveControls,
+            scope = live.scope,
+            chromeState = h.chromeState,
+            setSettings = h.setSettings,
+            seekBarTo = live.seekBarTo,
+            endSeekSwipe = live.endSeekSwipe,
+            dropSeekSwipe = live.dropSeekSwipe,
+            chrome = controlsVisible && !locked && swipeHud == null && st.seekSwipe == null,
+            controlAlpha = controlAlpha,
+            controlTint = Color.White.copy(alpha = controlAlpha),
         )
     }
 }
