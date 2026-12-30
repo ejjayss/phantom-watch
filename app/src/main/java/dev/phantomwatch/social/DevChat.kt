@@ -34,6 +34,7 @@ internal data class DevMessage(
     val imageW: Int = 0,
     val imageH: Int = 0,
     val localImage: String? = null,
+    val edited: Boolean = false,
 )
 
 internal object DevChatCache {
@@ -116,6 +117,24 @@ internal class DevChat(private val social: Social) {
         return runCatching { JSONArray(r.body).optJSONObject(0)?.optLong("id") }.getOrNull()?.takeIf { it > 0 }
     }
 
+    suspend fun edit(id: Long, body: String): Boolean {
+        val (at, uid) = social.session() ?: return false
+        val r = social.call(
+            "/rest/v1/dev_messages?id=eq.$id&sender_id=eq.$uid", "PATCH", at,
+            JSONObject().put("body", body.trim()).toString(),
+            mapOf("Prefer" to "return=minimal"),
+        )
+        if (r.code !in 200..299) AppLog.d("dev msg edit ${r.code} ${r.body.take(120)}")
+        return r.code in 200..299
+    }
+
+    suspend fun delete(id: Long): Boolean {
+        val (at, _) = social.session() ?: return false
+        val r = social.call("/rest/v1/dev_messages?id=eq.$id", "DELETE", at)
+        if (r.code !in 200..299) AppLog.d("dev msg del ${r.code} ${r.body.take(120)}")
+        return r.code in 200..299
+    }
+
     suspend fun avatarOf(uid: String): String? =
         social.avatarKeyOf(uid) ?: profiles(setOf(uid))[uid]?.second?.also { social.cacheAvatarKey(uid, it) }
 
@@ -190,6 +209,7 @@ internal class DevChat(private val social: Social) {
                 image = if (o.isNull("image_path")) null else o.optString("image_path").takeIf { it.isNotEmpty() },
                 imageW = o.optInt("image_w"),
                 imageH = o.optInt("image_h"),
+                edited = !o.isNull("edited_at"),
             )
         }
     }

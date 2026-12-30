@@ -535,6 +535,26 @@ internal fun DevBubble(
                                 }
                             }
                         }
+                        if (msg.edited) {
+                            Box(
+                                Modifier
+                                    .align(if (mine) Alignment.TopEnd else Alignment.TopStart)
+                                    .offset(x = if (mine) 5.dp else (-5).dp, y = (-5).dp)
+                                    .size(18.dp)
+                                    .shadow(1.5.dp, CircleShape)
+                                    .clip(CircleShape)
+                                    .background(DevChatBg)
+                                    .border(1.5.dp, DevChatBg, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_edit),
+                                    stringResource(R.string.dev_chat_edited),
+                                    tint = DevChatCyan,
+                                    modifier = Modifier.size(11.dp),
+                                )
+                            }
+                        }
                         if (reactions.isNotEmpty()) {
                             ReactionRail(
                                 reactions, me, mine, onReact,
@@ -598,4 +618,26 @@ internal fun ComposerReplyHeader(title: String, preview: String, onClose: () -> 
             )
         }
     }
+}
+
+internal fun photoQuote(msg: DevMessage, photo: String): String =
+    msg.body.ifEmpty { if (msg.image != null) photo else "" }
+
+// local owns my own uid, remote owns everyone else, so a stale poll cannot drop my pick
+internal fun mergeReactions(
+    local: Map<Long, Map<String, Set<String>>>,
+    remote: Map<Long, Map<String, Set<String>>>,
+    me: String?,
+): Map<Long, Map<String, Set<String>>> {
+    val out = HashMap<Long, Map<String, Set<String>>>()
+    for (id in local.keys + remote.keys) {
+        val m = HashMap<String, MutableSet<String>>()
+        remote[id]?.forEach { (emoji, users) ->
+            val rest = users.filterTo(HashSet()) { it != me }
+            if (rest.isNotEmpty()) m[emoji] = rest
+        }
+        local[id]?.forEach { (emoji, users) -> m.getOrPut(emoji) { HashSet() }.addAll(users) }
+        if (m.isNotEmpty()) out[id] = m
+    }
+    return out
 }

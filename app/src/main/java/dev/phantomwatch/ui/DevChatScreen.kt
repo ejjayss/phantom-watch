@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -62,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
@@ -99,7 +101,6 @@ import dev.phantomwatch.social.DevChatCache
 import dev.phantomwatch.social.DevMessage
 import dev.phantomwatch.social.DevThread
 import dev.phantomwatch.social.loadRole
-import dev.phantomwatch.player.ReactionPill
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -325,6 +326,10 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                     { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                     { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
                     onOpenPhoto = { viewerId = it },
+                    onLocalEdit = { m ->
+                        messages = messages.map { if (it.id == m.id) m else it }
+                        DevChatCache.messages[m.threadUser] = messages
+                    },
                     keyAlias = keyAlias,
                 ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
                 wide && isDev -> Row(Modifier.fillMaxSize()) {
@@ -348,6 +353,10 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                             { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                             { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
                             onOpenPhoto = { viewerId = it },
+                            onLocalEdit = { m ->
+                                messages = messages.map { if (it.id == m.id) m else it }
+                                DevChatCache.messages[m.threadUser] = messages
+                            },
                             keyAlias = keyAlias,
                         ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
                     } else {
@@ -373,6 +382,10 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                     { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
                     { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
                     onOpenPhoto = { viewerId = it },
+                    onLocalEdit = { m ->
+                        messages = messages.map { if (it.id == m.id) m else it }
+                        DevChatCache.messages[m.threadUser] = messages
+                    },
                     keyAlias = keyAlias,
                 ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
             }
@@ -468,6 +481,7 @@ private fun DevChatPane(
     peerAvatar: String?,
     onLocalAdd: (DevMessage) -> Unit,
     onLocalRemove: (DevMessage) -> Unit,
+    onLocalEdit: (DevMessage) -> Unit,
     onOpenPhoto: (Long) -> Unit,
     keyAlias: Map<Long, Long> = emptyMap(),
     onSent: (Long, Long) -> Unit,
@@ -483,6 +497,8 @@ private fun DevChatPane(
     val draftKey = thread ?: me ?: "me"
     var draft by remember(draftKey) { mutableStateOf(DevDrafts[draftKey].orEmpty()) }
     var sending by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<DevMessage?>(null) }
+    var deleteTarget by remember { mutableStateOf<DevMessage?>(null) }
     var photoBytes by remember { mutableStateOf<ByteArray?>(null) }
     var photoW by remember { mutableIntStateOf(0) }
     var photoH by remember { mutableIntStateOf(0) }
@@ -499,7 +515,26 @@ private fun DevChatPane(
     val send = {
         val text = draft.trim()
         val photo = photoBytes
-        if (!sending && (text.isNotEmpty() || photo != null)) {
+        val editTarget = editing
+        if (!sending && editTarget != null && text.isNotEmpty()) {
+            sending = true
+            val body = text.take(1000)
+            draft = ""
+            DevDrafts[draftKey] = ""
+            editing = null
+            onLocalEdit(editTarget.copy(body = body, edited = true))
+            scope.launch {
+                val ok = devChat.edit(editTarget.id, body)
+                if (!ok) {
+                    onLocalEdit(editTarget)
+                    editing = editTarget
+                    draft = body
+                    DevDrafts[draftKey] = body
+                    Toast.makeText(ctx, R.string.dev_chat_failed, Toast.LENGTH_SHORT).show()
+                }
+                sending = false
+            }
+        } else if (!sending && (text.isNotEmpty() || photo != null)) {
             sending = true
             val target = replyTo
             val body = text.take(1000)
@@ -645,7 +680,9 @@ private fun DevChatPane(
                     val newDay = i == rev.size - 1 || (older != null && !sameDay(m.at, older.at))
                     val bigGap = !newDay && older != null &&
                         sameDay(m.at, System.currentTimeMillis()) && m.at - older.at >= 30 * 60_000L
-                    Column(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.fillMaxWidth().alpha(if (spotlight?.first?.id == m.id) 0f else 1f),
+                    ) {
                     if (newDay || bigGap) {
                         Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
                             Text(
@@ -732,6 +769,17 @@ private fun DevChatPane(
                                 }
                             }
                         }
+                    }
+                    editing?.let { e ->
+                        ComposerReplyHeader(
+                            title = stringResource(R.string.dev_chat_editing),
+                            preview = e.body,
+                            onClose = {
+                                editing = null
+                                draft = ""
+                                DevDrafts[draftKey] = ""
+                            },
+                        )
                     }
                     AnimatedVisibility(
                         visible = replyTo != null,
@@ -821,39 +869,33 @@ private fun DevChatPane(
                 }
             }
         }
-        spotlight?.let { (msg, anchor) ->
-            ReactionPill(
-                anchor = androidx.compose.ui.geometry.Rect(anchor.first, androidx.compose.ui.geometry.Size(anchor.second.width.toFloat(), anchor.second.height.toFloat())),
-                hover = null,
-                onLayout = {},
-                onPick = { index ->
-                    onReact(msg.id, index.toString())
-                    onSpotlight(null)
-                },
-                onDismiss = { onSpotlight(null) },
-            )
-        }
+        DevMessageActionsHost(
+            spotlight = spotlight,
+            me = me,
+            isDev = isDev,
+            deleteTarget = deleteTarget,
+            onDismiss = { onSpotlight(null) },
+            onReact = { m, i -> onReact(m.id, i.toString()) },
+            onReply = { m -> onReplyTo(m) },
+            onCopy = { m -> clip.setText(AnnotatedString(m.body)) },
+            onEdit = { m ->
+                editing = m
+                replyTo?.let { onReplyTo(null) }
+                draft = m.body
+                DevDrafts[draftKey] = m.body
+                composerFocus.requestFocus()
+                keyboard?.show()
+            },
+            onDeleteAsk = { deleteTarget = it },
+            onDelete = { m ->
+                onLocalRemove(m)
+                scope.launch {
+                    if (!devChat.delete(m.id)) {
+                        onLocalAdd(m)
+                        Toast.makeText(ctx, R.string.dev_chat_delete_failed, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+        )
     }
-}
-
-private fun photoQuote(msg: DevMessage, photo: String): String =
-    msg.body.ifEmpty { if (msg.image != null) photo else "" }
-
-// local owns my own uid, remote owns everyone else, so a stale poll cannot drop my pick
-private fun mergeReactions(
-    local: Map<Long, Map<String, Set<String>>>,
-    remote: Map<Long, Map<String, Set<String>>>,
-    me: String?,
-): Map<Long, Map<String, Set<String>>> {
-    val out = HashMap<Long, Map<String, Set<String>>>()
-    for (id in local.keys + remote.keys) {
-        val m = HashMap<String, MutableSet<String>>()
-        remote[id]?.forEach { (emoji, users) ->
-            val rest = users.filterTo(HashSet()) { it != me }
-            if (rest.isNotEmpty()) m[emoji] = rest
-        }
-        local[id]?.forEach { (emoji, users) -> m.getOrPut(emoji) { HashSet() }.addAll(users) }
-        if (m.isNotEmpty()) out[id] = m
-    }
-    return out
 }
