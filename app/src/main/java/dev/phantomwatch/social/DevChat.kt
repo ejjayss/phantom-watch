@@ -37,9 +37,12 @@ internal data class DevMessage(
     val edited: Boolean = false,
 )
 
+internal data class DevThreadLogs(val text: String, val at: Long)
+
 internal object DevChatCache {
     var isDev: Boolean? = null
     var openThread: String? = null
+    var logsPushAt: Long = 0
     var threads: List<DevThread> = emptyList()
     val messages = HashMap<String, List<DevMessage>>()
 }
@@ -57,6 +60,7 @@ internal class DevChat(private val social: Social) {
     companion object {
         private const val LOG_LINES = 200
         private const val LOG_BUDGET = 30_000
+        private val URL_RE = Regex("https?://\\S+")
 
         private val client by lazy {
             OkHttpClient.Builder()
@@ -67,14 +71,34 @@ internal class DevChat(private val social: Social) {
     }
 
     fun logSnapshot(): String {
+        val out = StringBuilder()
+        out.append(AppLog.deviceLine()).append('\n')
         val picked = ArrayList<String>()
-        var size = 0
+        var size = out.length
         for (line in AppLog.snapshot().asReversed()) {
-            if (size + line.length + 1 > LOG_BUDGET || picked.size >= LOG_LINES) break
-            picked.add(line)
-            size += line.length + 1
+            val clean = URL_RE.replace(line, "<url>")
+            if (size + clean.length + 1 > LOG_BUDGET || picked.size >= LOG_LINES) break
+            picked.add(clean)
+            size += clean.length + 1
         }
-        return picked.asReversed().joinToString("\n")
+        out.append(picked.asReversed().joinToString("\n"))
+        return out.toString()
+    }
+
+    suspend fun pushLogs() {
+        val now = System.currentTimeMillis()
+        // the rpc refuses a push inside 30s, don't spend the request finding out
+        if (now - DevChatCache.logsPushAt < 30_500) return
+        val (at, _) = social.session() ?: return
+        DevChatCache.logsPushAt = now
+        val r = social.call(
+            "/rest/v1/rpc/dev_logs_push", "POST", at,
+            JSONObject().put("p_logs", logSnapshot()).toString(),
+        )
+        if (r.code !in 200..299) {
+            DevChatCache.logsPushAt = 0
+            AppLog.d("logs push ${r.code}")
+        }
     }
 
     var throttled: Boolean = false
@@ -174,15 +198,16 @@ internal class DevChat(private val social: Social) {
         return ins.code in 200..299
     }
 
-    suspend fun threadLogs(threadUser: String): String {
-        val (at, _) = social.session() ?: return ""
+    suspend fun threadLogs(threadUser: String): DevThreadLogs {
+        val (at, _) = social.session() ?: return DevThreadLogs("", 0)
         val r = social.call(
-            "/rest/v1/dev_thread_logs?thread_user_id=eq.$threadUser&select=logs",
+            "/rest/v1/dev_thread_logs?thread_user_id=eq.$threadUser&select=logs,updated_at",
             "GET", at,
         )
-        if (r.code !in 200..299) return ""
+        if (r.code !in 200..299) return DevThreadLogs("", 0)
         val a = runCatching { JSONArray(r.body) }.getOrDefault(JSONArray())
-        return a.optJSONObject(0)?.optString("logs").orEmpty()
+        val o = a.optJSONObject(0) ?: return DevThreadLogs("", 0)
+        return DevThreadLogs(o.optString("logs").orEmpty(), social.parseTime(o.optString("updated_at")))
     }
 
     suspend fun messages(threadUser: String): List<DevMessage> {

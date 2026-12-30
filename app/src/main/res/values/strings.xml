@@ -7,10 +7,6 @@
 <string name="app_name">Phantom Watch</string>
 <string name="common_delete">Delete</string>
 <string name="title_season_episode">%1$s · S%2$s E%3$s</string>
-<string name="approot_crash_title">Last crash</string>
-<string name="approot_crash_send">Send</string>
-<string name="approot_crash_dismiss">Dismiss</string>
-<string name="approot_crash_chooser">Send crash report</string>
 <string name="approot_log">LOG</string>
 <string name="approot_logs_title">Logs (%1$d)</string>
 <string name="approot_logs_clear">Clear</string>

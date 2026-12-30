@@ -150,7 +150,6 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
         mutableStateOf(container.social.chatPeerUid()?.let { container.social.avatarKeyOf(it) })
     }
     var showLogs by remember { mutableStateOf(false) }
-    var threadLogs by remember { mutableStateOf<List<String>>(emptyList()) }
     val wide = LocalConfiguration.current.screenWidthDp >= 840
 
     LaunchedEffect(Unit) {
@@ -162,6 +161,9 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
     }
     LaunchedEffect(ready) {
         if (ready) devChat.watch { tick++ }
+    }
+    LaunchedEffect(ready, isDev, me) {
+        if (ready && !isDev && me != null) devChat.pushLogs()
     }
     LaunchedEffect(ready) {
         if (!ready) return@LaunchedEffect
@@ -294,12 +296,7 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                 }
                 if (isDev && activeThread != null) {
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).clickable {
-                            scope.launch {
-                                threadLogs = devChat.threadLogs(activeThread).lines().filter { it.isNotEmpty() }
-                                showLogs = true
-                            }
-                        },
+                        Modifier.size(44.dp).clip(CircleShape).clickable { showLogs = true },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -390,12 +387,8 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                 ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
             }
         }
-        if (showLogs) {
-            LogsViewerScreen(
-                lines = threadLogs,
-                title = stringResource(R.string.dev_chat_logs_title),
-                onBack = { showLogs = false },
-            )
+        if (showLogs && activeThread != null) {
+            DevLogsPane(devChat, activeThread) { showLogs = false }
         }
         viewerId?.let { id ->
             val youName = stringResource(R.string.dev_chat_you)

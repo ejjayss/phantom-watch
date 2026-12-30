@@ -70,7 +70,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.phantomwatch.agent.PlayRequest
 import dev.phantomwatch.core.AppLog
-import dev.phantomwatch.core.CrashReport
 import dev.phantomwatch.core.PushOpen
 import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.core.Telemetry
@@ -178,7 +177,6 @@ internal fun AppRoot() {
     val scope = rememberCoroutineScope()
     val signIn: () -> Unit = { accountVm.signIn(context) }
     val signOut: () -> Unit = { accountVm.signOut() }
-    var crash by remember { mutableStateOf(CrashReport.pending(context)) }
     var update by remember { mutableStateOf(UpdateChecker.available(context)) }
     var updateStage by remember { mutableStateOf(0) }
     var settingsCategory by remember { mutableStateOf<String?>(null) }
@@ -440,7 +438,7 @@ internal fun AppRoot() {
                                                 SettingsAction.Privacy -> openUrl(context, RELEASE_URL + "#privacy")
                                                 SettingsAction.ReportProblem -> {
                                                     clipboard.setText(AnnotatedString(reportText()))
-                                                    openUrl(context, RELEASE_URL + "/issues/new?body=" + android.net.Uri.encode(deviceLine()))
+                                                    openUrl(context, RELEASE_URL + "/issues/new?body=" + android.net.Uri.encode(AppLog.deviceLine()))
                                                     toast(context, R.string.you_report_copied)
                                                 }
                                                 SettingsAction.GetPhantom ->
@@ -607,41 +605,6 @@ internal fun AppRoot() {
         WhatsNewDialog(entry = entry, onDismiss = { WhatsNews.markSeen(context)
             whatsNew = null })
     }
-    crash?.let { text ->
-        AlertDialog(
-            onDismissRequest = { crash = null
-                CrashReport.clear(context) },
-            title = { Text(stringResource(R.string.approot_crash_title)) },
-            text = {
-                Text(
-                    text.take(700),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = WorkSans,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(android.content.Intent.EXTRA_TEXT, text)
-                    }
-                    val sent = runCatching {
-                        context.startActivity(
-                            android.content.Intent.createChooser(send, context.getString(R.string.approot_crash_chooser)),
-                        )
-                    }.isSuccess
-                    if (sent) {
-                        crash = null
-                        CrashReport.clear(context)
-                    }
-                }) { Text(stringResource(R.string.approot_crash_send)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { crash = null
-                    CrashReport.clear(context) }) { Text(stringResource(R.string.approot_crash_dismiss)) }
-            },
-        )
-    }
 }
 
 @Composable
@@ -691,12 +654,8 @@ private fun installRelease(ctx: android.content.Context, release: UpdateChecker.
     }
 }
 
-private fun deviceLine(): String =
-    "PhantomWatch ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · " +
-        "${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
-
 private fun reportText(): String = buildString {
-    appendLine(deviceLine())
+    appendLine(AppLog.deviceLine())
     appendLine()
     appendLine("What happened:")
     appendLine()

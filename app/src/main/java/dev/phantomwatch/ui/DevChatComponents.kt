@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,7 +81,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import dev.phantomwatch.R
+import dev.phantomwatch.social.DevChat
 import dev.phantomwatch.social.DevMessage
+import dev.phantomwatch.social.DevThreadLogs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -640,4 +643,24 @@ internal fun mergeReactions(
         if (m.isNotEmpty()) out[id] = m
     }
     return out
+}
+
+@Composable
+internal fun DevLogsPane(devChat: DevChat, thread: String, onBack: () -> Unit) {
+    var logs by remember { mutableStateOf(DevThreadLogs("", 0)) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(thread, tick) {
+        logs = devChat.threadLogs(thread)
+        delay(5000)
+        tick++
+    }
+    val stamp = if (logs.at > 0) {
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(logs.at))
+    } else ""
+    val title = stringResource(R.string.dev_chat_logs_title) + if (stamp.isEmpty()) "" else " · $stamp"
+    LogsViewerScreen(
+        lines = logs.text.lines().filter { it.isNotEmpty() },
+        title = title,
+        onBack = onBack,
+    )
 }

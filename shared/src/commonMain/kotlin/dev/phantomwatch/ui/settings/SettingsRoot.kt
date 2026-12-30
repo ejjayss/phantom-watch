@@ -222,7 +222,7 @@ internal fun SettingsRoot(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                                Text("📌", fontSize = 17.sp)
+                                Text(stringResource(Res.string.you_support_message_dev_pin), fontSize = 17.sp)
                             }
                             Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp)) {
                                 Text(

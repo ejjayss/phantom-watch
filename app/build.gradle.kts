@@ -59,6 +59,7 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.detekt)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
     jacoco
 }
 
@@ -217,6 +218,7 @@ dependencies {
     implementation(libs.media.effect.enhancement)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.crashlytics)
     implementation(libs.lottie.compose)
     implementation(libs.kyant.backdrop)
     implementation(libs.kyant.shapes)

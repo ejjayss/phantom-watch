@@ -286,6 +286,7 @@
 <string name="you_support_report_note">Opens an issue with device info</string>
 <string name="you_support_message_dev">Message Developer</string>
 <string name="you_support_message_dev_note">Report bugs or a suggestion</string>
+<string name="you_support_message_dev_pin">📌</string>
 <string name="you_support_get_phantom">Phantom DL</string>
 <string name="you_support_open_phantom">Open Phantom DL</string>
 <string name="you_support_get_phantom_note">Companion app for downloads</string>

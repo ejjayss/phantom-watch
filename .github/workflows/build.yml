@@ -72,3 +72,7 @@ jobs:
             -dname "CN=Android Test,O=Android,C=US"
       - name: Unit tests, debug and release build
         run: ./gradlew :shared:testAndroidHostTest :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease -PcompileSdk=36 -PtargetSdk=36 -Pandroid.experimental.disableCompileSdkChecks=true -PtestReleaseSigning=true --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-release-test
+          path: app/build/outputs/apk/release/app-release.apk

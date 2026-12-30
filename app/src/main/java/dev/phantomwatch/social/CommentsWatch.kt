@@ -154,7 +154,8 @@ private fun rtDevChanged(text: String): Boolean {
     return when (o.optString("event")) {
         "postgres_changes" -> {
             val table = o.optJSONObject("payload")?.optJSONObject("data")?.optString("table").orEmpty()
-            table.isEmpty() || table == "dev_messages" || table == "dev_message_reactions"
+            table.isEmpty() || table == "dev_messages" ||
+                table == "dev_message_reactions" || table == "dev_thread_logs"
         }
         "phx_reply" -> {
             if (!o.optString("topic").startsWith("realtime:")) false
@@ -199,7 +200,11 @@ internal suspend fun Social.realtimeDevMessages(onChange: () -> Unit) {
                             .put(JSONObject()
                                 .put("event", "*")
                                 .put("schema", "public")
-                                .put("table", "dev_message_reactions"))))
+                                .put("table", "dev_message_reactions"))
+                            .put(JSONObject()
+                                .put("event", "*")
+                                .put("schema", "public")
+                                .put("table", "dev_thread_logs"))))
                 webSocket.send(JSONObject()
                     .put("topic", "realtime:public:dev_messages")
                     .put("event", "phx_join")

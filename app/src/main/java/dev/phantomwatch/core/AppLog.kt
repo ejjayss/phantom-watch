@@ -1,6 +1,8 @@
 package dev.phantomwatch.core
 
 import android.content.Context
+import com.google.firebase.crashlytics.FirebaseCrashlytics
+import dev.phantomwatch.BuildConfig
 import java.io.File
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -15,6 +17,10 @@ object AppLog {
     private val MaxBytes = 200_000L
 
     fun snapshot(): List<String> = synchronized(buf) { buf.toList() }
+
+    fun deviceLine(): String =
+        "PhantomWatch ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · " +
+            "${android.os.Build.MODEL} · Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})"
 
     fun init(ctx: Context) {
         val f = File(ctx.filesDir, "applog.txt")
@@ -32,6 +38,7 @@ object AppLog {
             buf.addLast(line)
             while (buf.size > 300) buf.removeFirst()
         }
+        runCatching { FirebaseCrashlytics.getInstance().log(line) }
         val f = sink ?: return
         writer.execute {
             runCatching {
