@@ -21,6 +21,7 @@ import dev.phantomwatch.social.markDevNotificationsRead
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 private const val PAGE = 200
 
@@ -32,6 +33,7 @@ internal class DevChatUi(
     wide: Boolean,
 ) {
     val devChat = DevChat(container.social)
+    private val mutex = kotlinx.coroutines.sync.Mutex()
     var me by mutableStateOf(container.social.me())
     var wide by mutableStateOf(wide)
 
@@ -89,7 +91,16 @@ internal class DevChatUi(
         while (true) {
             delay(5000)
             tick++
+            syncNow()
         }
+    }
+
+    suspend fun syncNow() {
+        mutex.withLock { sync() }
+    }
+
+    fun requestSync() {
+        scope.launch { syncNow() }
     }
 
     suspend fun mergeLocalReactions() {
@@ -139,8 +150,9 @@ internal class DevChatUi(
         val fresh = devChat.messages(thread)
         val drop = pendingDrop
         val freshIds = fresh.map { it.id }.toSet()
+        val pageStart = fresh.firstOrNull()?.id ?: Long.MAX_VALUE
         older = (older + messages)
-            .filter { it.id > 0 && it.threadUser == thread && it.id !in freshIds }
+            .filter { it.id > 0 && it.threadUser == thread && it.id < pageStart && it.id !in freshIds }
             .distinctBy { it.id }
             .sortedBy { it.id }
         hasOlder = fresh.size >= PAGE || older.isNotEmpty()

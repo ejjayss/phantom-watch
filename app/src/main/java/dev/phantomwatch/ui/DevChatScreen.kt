@@ -66,14 +66,14 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
         preloadReactions(ctx)
         ui.loadRole()
     }
-    LaunchedEffect(ui.ready) { if (ui.ready) ui.devChat.watch { ui.tick++ } }
+    LaunchedEffect(ui.ready) { if (ui.ready) ui.devChat.watch { ui.requestSync() } }
     LaunchedEffect(ui.ready, ui.isDev, ui.me) {
         if (ui.ready && !ui.isDev && ui.me != null) ui.devChat.pushLogs()
     }
     LaunchedEffect(ui.ready) { if (ui.ready) ui.pollLoop() }
     LaunchedEffect(ui.messages) { ui.mergeLocalReactions() }
     LaunchedEffect(ui.messages, ui.tick) { ui.loadReactions() }
-    LaunchedEffect(ui.ready, ui.isDev, ui.me, ui.selected, ui.wide, ui.tick) { ui.sync() }
+    LaunchedEffect(ui.ready, ui.isDev, ui.me, ui.selected, ui.wide) { ui.syncNow() }
     BackHandler {
         if (ui.isDev && !ui.wide && ui.selected != null) ui.selected = null else onBack()
     }
