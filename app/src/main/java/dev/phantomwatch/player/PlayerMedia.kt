@@ -11,6 +11,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
@@ -34,6 +35,7 @@ import dev.phantomwatch.data.Sub
 import dev.phantomwatch.lan.LanShare
 import dev.phantomwatch.provider.DeadHosts
 import dev.phantomwatch.provider.DeadReleases
+import dev.phantomwatch.provider.Providers
 import dev.phantomwatch.subs.SubtitleCue
 import dev.phantomwatch.subs.Subtitles
 import java.util.concurrent.TimeUnit
@@ -42,6 +44,23 @@ internal fun trackName(f: Format): String {
     val lab = f.label ?: ""
     return if (lab.isNotEmpty()) "${f.language ?: "und"}:$lab" else (f.language ?: "und")
 }
+
+// embedded tracks carry a bare language code, show the name like the labelled ones do
+internal fun textTrackName(f: Format): String =
+    f.label?.takeIf { it.isNotBlank() }
+        ?: f.language?.takeIf { it.isNotBlank() }?.let { Subtitles.langNameFor(it) ?: Providers.langName(it) ?: it }
+        ?: "Unknown"
+
+internal fun textTrackLabels(t: Tracks?): List<String> =
+    t?.groups?.filter { it.type == C.TRACK_TYPE_TEXT }?.flatMap { g ->
+        (0 until g.length).map { i -> textTrackName(g.getTrackFormat(i)) }
+    }?.distinct().orEmpty()
+
+internal fun selectedTextLabel(t: Tracks?): String? =
+    t?.groups?.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }?.let { g ->
+        val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
+        textTrackName(g.getTrackFormat(i))
+    }
 
 internal fun pickEmbedOverride(exo: ExoPlayer, group: TrackGroup?, idx: Int, why: String, names: List<String>): Boolean {
     if (group == null || idx !in 0 until group.length) return false

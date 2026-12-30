@@ -477,9 +477,10 @@ test('vidora reads mbox mp4 tracks without leg subs', async () => {
     }
   );
   const res = JSON.parse(doneCalls[0].out);
-  assert.deepEqual(res.formats.map((f) => f.label), ['vidora-1080p', 'vidora-720p', 'vidora-1080p']);
-  assert.deepEqual(res.formats.map((f) => f.height), [1080, 720, 1080]);
+  assert.deepEqual(res.formats.map((f) => f.label), ['vidora-1080p', 'vidora-720p', 'vidora-1080p', 'vidora-1080p']);
+  assert.deepEqual(res.formats.map((f) => f.height), [1080, 720, 1080, 1080]);
   assert.equal(res.formats[2].dub, 'English');
+  assert.equal(res.formats[3].dub, 'Spanish (LatAm)');
   assert.equal(res.formats[0].enSubs, false);
   assert.deepEqual(res.subs, []);
 });

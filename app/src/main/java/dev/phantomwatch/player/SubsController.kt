@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -72,6 +73,24 @@ internal class SubsController(
         applySubs()
     }
 
+    fun pick(label: String?) {
+        subsOff = label == null
+        LiveSubs.setSubsOff(subsOff)
+        val sel = exo.trackSelector as? DefaultTrackSelector ?: return
+        var p = sel.buildUponParameters().textTrack(subsOff)
+        if (label != null) {
+            val g = tracks()?.groups?.firstOrNull { grp ->
+                grp.type == C.TRACK_TYPE_TEXT && (0 until grp.length).any { textTrackName(grp.getTrackFormat(it)) == label }
+            }
+            if (g != null) {
+                val i = (0 until g.length).first { textTrackName(g.getTrackFormat(it)) == label }
+                p = p.setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, listOf(i)))
+            }
+        }
+        sel.parameters = p.build()
+        AppLog.d("subs pick ${label ?: "off"}")
+    }
+
     fun clearCut() {
         osTrack = null
         osFor = ""
@@ -114,7 +133,9 @@ internal class SubsController(
                     AppLog.d("os no api key")
                     return@launch
                 }
-                SubtitlePolicy.sourceSkip(s.dub, s.enSubs, s.subs)?.let {
+                val prefSubs = Settings.subLangCodes(context)
+                val primarySub = prefSubs.firstOrNull() ?: "en"
+                SubtitlePolicy.sourceSkip(s.dub, s.enSubs, s.subs, prefSubs)?.let {
                     AppLog.d(it)
                     return@launch
                 }
@@ -122,13 +143,14 @@ internal class SubsController(
                     AppLog.d("os skipped, stream never started")
                     return@launch
                 }
-                val hasEnEmbed = tracks()?.groups?.any { g ->
+                val hasPrefEmbed = tracks()?.groups?.any { g ->
                     g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { i ->
                         val f = g.getTrackFormat(i)
-                        looksEnglish("${f.language ?: "und"}:${f.label ?: ""}")
+                        val name = "${f.language ?: "und"}:${f.label ?: ""}"
+                        Subtitles.langCodeFor(name) == primarySub || (primarySub == "en" && looksEnglish(name))
                     }
                 } == true
-                SubtitlePolicy.trackSkip(LiveSubs.enabled, hasEnEmbed, s.isHls)?.let {
+                SubtitlePolicy.trackSkip(LiveSubs.enabled, hasPrefEmbed, s.isHls)?.let {
                     AppLog.d(it)
                     return@launch
                 }
@@ -140,17 +162,20 @@ internal class SubsController(
                 }
                 val (hash, size) = hh
                 AppLog.d("os hash $hash $size")
-                val hf = OsSubs.cached(context.cacheDir, hash)
-                    ?: withContext(Dispatchers.IO) {
-                        OsSubs.search(key, hash, size)?.let { id ->
-                            OsSubs.downloadText(key, id)?.let { OsSubs.toFile(it, context.cacheDir, hash) }
+                val hit = prefSubs.firstNotNullOfOrNull { l ->
+                    OsSubs.cached(context.cacheDir, hash, l)?.let { l to it }
+                } ?: withContext(Dispatchers.IO) {
+                    OsSubs.search(key, hash, size, prefSubs)?.let { (lang, id) ->
+                        OsSubs.downloadText(key, id)?.let { text ->
+                            OsSubs.toFile(text, context.cacheDir, hash, lang)?.let { lang to it }
                         }
                     }
-                if (hf == null) {
+                }
+                if (hit == null) {
                     AppLog.d("os no hash match")
                     return@launch
                 }
-                showOsSub(hf, hash, s)
+                showOsSub(hit.second, hit.first, hash, s)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -159,10 +184,11 @@ internal class SubsController(
         }
     }
 
-    private fun showOsSub(f: java.io.File, hash: String, s: Stream) {
-        val label = "English (OpenSubtitles)"
+    private fun showOsSub(f: java.io.File, lang: String, hash: String, s: Stream) {
+        val name = Subtitles.langNameFor(lang) ?: lang
+        val label = "$name (OpenSubtitles)"
         val merged = (s.subs + Sub(label, Uri.fromFile(f).toString())).distinctBy { it.url }
-        osTrack = "en:$label"
+        osTrack = "$lang:$label"
         attach(merged, null, exo.currentPosition, exo.isPlaying)
         AppLog.d("subs source=OpenSubtitles $hash")
     }

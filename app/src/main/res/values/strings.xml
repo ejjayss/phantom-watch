@@ -110,6 +110,10 @@
 <string name="player_settings_normal">(Normal)</string>
 <string name="player_settings_dubs">Dubs</string>
 <string name="player_settings_sub">Sub</string>
+<string name="player_settings_subs">Subtitles</string>
+<string name="player_settings_off">Off</string>
+<string name="player_settings_providers">Providers</string>
+<string name="player_settings_sdh_info">SDH: Subtitles for the Deaf and Hard-of-hearing, includes sound cues like [door slams]</string>
 <string name="player_settings_selected">Selected</string>
 <string name="player_share_copied">Link copied</string>
 <string name="player_share_off">Sharing off</string>

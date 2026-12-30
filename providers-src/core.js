@@ -93,7 +93,8 @@
   /** @param {Format} f @returns {boolean} */
   function pwTopTier(f) {
     var h = typeof f.height === 'number' ? f.height : 0;
-    return h >= 1080 && (f.enSubs || f.enAudio || !!f.dub) && !/-auto$/.test(f.label || '');
+    var dub = /english/i.test(String(f.dub || ''));
+    return h >= 1080 && (f.enSubs || f.enAudio || dub) && !/-auto$/.test(f.label || '');
   }
 
   // sub never crosses legs, rock cut has no captions from any leg

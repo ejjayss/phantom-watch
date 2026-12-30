@@ -93,7 +93,8 @@
   /** @param {Format} f @returns {boolean} */
   function pwTopTier(f) {
     var h = typeof f.height === 'number' ? f.height : 0;
-    return h >= 1080 && (f.enSubs || f.enAudio || !!f.dub) && !/-auto$/.test(f.label || '');
+    var dub = /english/i.test(String(f.dub || ''));
+    return h >= 1080 && (f.enSubs || f.enAudio || dub) && !/-auto$/.test(f.label || '');
   }
 
   // sub never crosses legs, rock cut has no captions from any leg
@@ -498,11 +499,11 @@
     var audio = manifest.split(/\r?\n/).some(function (l) {
       return l.indexOf('TYPE=AUDIO') > 0 && /LANGUAGE="?en/i.test(l) && !/commentary/i.test(l);
     });
-    var subs = (root.captions || []).filter(function (c) { return c && c.url && c.language === 'en'; })
-      .map(function (c) { return { label: c.display || 'English', url: c.url, src: 'light' }; });
+    var subs = (root.captions || []).filter(function (c) { return c && c.url; })
+      .map(function (c) { return { label: c.display || c.language || 'Unknown', url: c.url, src: 'light' }; });
     var f = fmt(master, true, 'light-auto', maxHeight(masterVariants(manifest, master)));
     f.headers = { Referer: referer, Origin: origin };
-    f.enSubs = subs.length > 0; f.enAudio = audio; f.english = audio;
+    f.enSubs = subs.some(function (s) { return /^english$/i.test(s.label); }); f.enAudio = audio; f.english = audio;
     return { formats: [f], subs: subs };
   }
 
@@ -1223,8 +1224,8 @@
     if (root.noSource) return skipped();
     var subs = [];
     (root.captions || []).forEach(function (c) {
-      var u = c && c.lang === 'en' ? captionUrl(c.url) : '';
-      if (u.indexOf('http') === 0) subs.push({ label: c.name || 'English', url: u, src: 'net79' });
+      var u = c && c.url ? captionUrl(c.url) : '';
+      if (u.indexOf('http') === 0) subs.push({ label: c.name || c.lang || 'Unknown', url: u, src: 'net79' });
     });
     var formats = [];
     (root.streams || []).forEach(function (s) {
@@ -1661,52 +1662,81 @@
     try { items = (JSON.parse(sr.body).data || {}).items || []; } catch (e) { return empty(); }
     var wantType = ctx.kind === 'tv' ? 2 : 1;
     var want = norm(ctx.title);
-    var best = null, score = 0;
+    function tagOf(title) {
+      var m = /\[([^\]]+)\]|\(([^)]+)\)/.exec(String(title || ''));
+      return m ? String(m[1] || m[2] || '').trim() : '';
+    }
+    var cands = [];
     items.forEach(function (it) {
       if (!it || it.subjectType !== wantType || !it.detailPath) return;
       var t = norm(it.title);
       var s = t === want ? 3 : (t.indexOf(want) === 0 || want.indexOf(t) === 0 ? 2 : 0);
-      if (s > score) { score = s; best = it; }
+      if (s <= 0) return;
+      var tag = tagOf(it.title);
+      // only same-title localisations count as dubs, a sequel's tagalog copy is another movie
+      if (tag && t !== want) return;
+      cands.push({ it: it, tag: tag, score: s - (tag ? 1 : 0) });
     });
-    if (!best) return empty();
+    if (!cands.length) return empty();
+    cands.sort(function (a, b) { return b.score - a.score; });
+    var best = cands[0].it;
     var se = ctx.kind === 'tv' ? (parseInt(ctx.season, 10) || 1) : 0;
     var ep = ctx.kind === 'tv' ? (parseInt(ctx.episode, 10) || 1) : 0;
-    var ref = h5 + '/spa/videoPlayPage/movies/' + best.detailPath + '?id=' + best.subjectId + '&type=/movie/detail';
-    var play = call(
-      h5 + '/wefeed-h5-bff/web/subject/play?subjectId=' + encodeURIComponent(best.subjectId) +
-      '&se=' + se + '&ep=' + ep + '&detail_path=' + encodeURIComponent(best.detailPath),
-      ref,
-    );
-    var pr = await play;
-    if (!pr || pr.error || pr.code !== 200) return empty();
-    var data = {};
-    try { data = (JSON.parse(pr.body) || {}).data || {}; } catch (e) { return empty(); }
-    var streams = (data.streams || []).filter(function (s) { return s && typeof s.url === 'string' && s.url.indexOf('http') === 0; });
-    if (!streams.length) return empty();
-    var cap = null;
-    var first = streams[0];
-    if (first.id) {
-      var cr = await call(
-        h5 + '/wefeed-h5-bff/web/subject/caption?format=' + encodeURIComponent(first.format || 'MP4') +
-        '&id=' + encodeURIComponent(first.id) + '&subjectId=' + encodeURIComponent(best.subjectId) +
-        '&detail_path=' + encodeURIComponent(best.detailPath),
+    async function playOf(it) {
+      var ref = h5 + '/spa/videoPlayPage/movies/' + it.detailPath + '?id=' + it.subjectId + '&type=/movie/detail';
+      var pr = await call(
+        h5 + '/wefeed-h5-bff/web/subject/play?subjectId=' + encodeURIComponent(it.subjectId) +
+        '&se=' + se + '&ep=' + ep + '&detail_path=' + encodeURIComponent(it.detailPath),
         ref,
       );
-      if (cr && !cr.error && cr.code === 200) {
-        try { cap = ((JSON.parse(cr.body) || {}).data || {}).captions || []; } catch (e) { cap = null; }
-      }
+      if (!pr || pr.error || pr.code !== 200) return [];
+      var data = {};
+      try { data = (JSON.parse(pr.body) || {}).data || {}; } catch (e) { return []; }
+      return (data.streams || []).filter(function (s) { return s && typeof s.url === 'string' && s.url.indexOf('http') === 0; });
     }
-    var subs = (cap || []).filter(function (c) { return c && c.url && c.url.indexOf('http') === 0; }).map(function (c) {
-      var lan = String(c.lan || '').toLowerCase();
-      return { label: lan.indexOf('en') === 0 ? 'English' : (c.lanName || c.lan || 'Unknown'), url: c.url, src: 'moviebox' };
-    });
+    var streams = await playOf(best);
+    if (!streams.length) return empty();
+    async function captionsOf(it, streams) {
+      var first = streams[0];
+      if (!first || !first.id) return [];
+      var r = await call(
+        h5 + '/wefeed-h5-bff/web/subject/caption?format=' + encodeURIComponent(first.format || 'MP4') +
+        '&id=' + encodeURIComponent(first.id) + '&subjectId=' + encodeURIComponent(it.subjectId) +
+        '&detail_path=' + encodeURIComponent(it.detailPath),
+        h5 + '/spa/videoPlayPage/movies/' + it.detailPath + '?id=' + it.subjectId + '&type=/movie/detail',
+      );
+      if (!r || r.error || r.code !== 200) return [];
+      var cap = [];
+      try { cap = ((JSON.parse(r.body) || {}).data || {}).captions || []; } catch (e) { return []; }
+      return cap.filter(function (c) { return c && c.url && c.url.indexOf('http') === 0; }).map(function (c) {
+        var lan = String(c.lan || '').toLowerCase();
+        return { label: lan.indexOf('en') === 0 ? 'English' : (c.lanName || c.lan || 'Unknown'), url: c.url, src: 'moviebox' };
+      });
+    }
+    var subs = await captionsOf(best, streams);
     var enSubs = subs.some(function (s) { return s.label === 'English'; });
-    var formats = streams.map(function (s) {
+    function toFormat(s, subsOfCut) {
       var h = parseInt(String(s.resolutions || s.resolution || '0'), 10) || 0;
       var f = fmt(s.url, false, 'moviebox-' + (h > 0 ? h + 'p' : 'src'), h);
-      f.enSubs = enSubs;
+      f.subs = subsOfCut;
+      f.enSubs = subsOfCut.some(function (x) { return x.label === 'English'; });
       f.referer = 'https://123movienow.cc/';
       return f;
+    }
+    var formats = streams.map(function (s) { return toFormat(s, subs); });
+    var tagged = cands.filter(function (c) { return c.tag && c.it !== best; }).slice(0, 3);
+    // each localisation has its own caption set, its cut must carry its own only
+    var extra = await Promise.all(tagged.map(async function (c) {
+      var list = await playOf(c.it).catch(function () { return []; });
+      var tSubs = list.length ? await captionsOf(c.it, list).catch(function () { return []; }) : [];
+      return { tag: c.tag, list: list, subs: tSubs };
+    }));
+    extra.forEach(function (e) {
+      e.list.forEach(function (s) {
+        var f = toFormat(s, e.subs);
+        f.dub = e.tag;
+        formats.push(f);
+      });
     });
     formats.sort(function (a, b) { return b.height - a.height; });
     return { formats: formats, subs: subs };
@@ -1729,7 +1759,7 @@
     var orig = tracks.filter(function (t) { return t.url && t.mode !== 'dub' && t.mode !== 'sub'; });
     var out = (orig.length ? orig : tracks.filter(function (t) { return t.url; })).map(mk);
     if (orig.length) tracks.forEach(function (t) {
-      if (t.url && t.mode === 'dub' && /^english$/i.test(t.lang || '')) { var f = mk(t); f.dub = 'English'; out.push(f); }
+      if (t.url && t.mode === 'dub') { var f = mk(t); f.dub = t.lang || 'Dub'; out.push(f); }
     });
     if (!out.length) return empty();
     // no leg subs here, player matches opensubtitles by file hash for sync

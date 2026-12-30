@@ -82,11 +82,11 @@ internal object AiAudio : BaseAudioProcessor() {
             eventListener: AudioRendererEventListener,
             out: ArrayList<Renderer>,
         ) {
-            if (Ac3AudioDecoder.load()) {
-                out.add(Ac3AudioRenderer(eventHandler, eventListener, audioSink))
-                AppLog.d("ac3 renderer on")
+            if (FfmpegAudioDecoder.load()) {
+                out.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+                AppLog.d("ffmpeg audio renderer on")
             } else {
-                AppLog.d("ac3 renderer off load failed")
+                AppLog.d("ffmpeg audio renderer off load failed")
             }
             super.buildAudioRenderers(
                 context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback,

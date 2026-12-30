@@ -18,8 +18,8 @@
     if (root.noSource) return skipped();
     var subs = [];
     (root.captions || []).forEach(function (c) {
-      var u = c && c.lang === 'en' ? captionUrl(c.url) : '';
-      if (u.indexOf('http') === 0) subs.push({ label: c.name || 'English', url: u, src: 'net79' });
+      var u = c && c.url ? captionUrl(c.url) : '';
+      if (u.indexOf('http') === 0) subs.push({ label: c.name || c.lang || 'Unknown', url: u, src: 'net79' });
     });
     var formats = [];
     (root.streams || []).forEach(function (s) {

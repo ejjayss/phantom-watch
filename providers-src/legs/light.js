@@ -18,11 +18,11 @@
     var audio = manifest.split(/\r?\n/).some(function (l) {
       return l.indexOf('TYPE=AUDIO') > 0 && /LANGUAGE="?en/i.test(l) && !/commentary/i.test(l);
     });
-    var subs = (root.captions || []).filter(function (c) { return c && c.url && c.language === 'en'; })
-      .map(function (c) { return { label: c.display || 'English', url: c.url, src: 'light' }; });
+    var subs = (root.captions || []).filter(function (c) { return c && c.url; })
+      .map(function (c) { return { label: c.display || c.language || 'Unknown', url: c.url, src: 'light' }; });
     var f = fmt(master, true, 'light-auto', maxHeight(masterVariants(manifest, master)));
     f.headers = { Referer: referer, Origin: origin };
-    f.enSubs = subs.length > 0; f.enAudio = audio; f.english = audio;
+    f.enSubs = subs.some(function (s) { return /^english$/i.test(s.label); }); f.enAudio = audio; f.english = audio;
     return { formats: [f], subs: subs };
   }
 

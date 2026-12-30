@@ -82,8 +82,10 @@ object Providers {
         put("tmdbBase", RemoteConfig.tmdbBase())
     }
 
+    // a non English dub is not the cut the user wants, it would cut the slower legs early
     internal fun isTopTier(f: VideoFormat): Boolean =
-        f.height >= 1080 && (f.enSubs || f.enAudio || f.dub != null) && !f.label.endsWith("-auto")
+        f.height >= 1080 && (f.enSubs || f.enAudio || f.dub?.contains("english", true) == true) &&
+            !f.label.endsWith("-auto")
 
     private fun legBudget(name: String): Long = when (name) {
         "paradise" -> 28L
@@ -345,6 +347,16 @@ object Providers {
         return java.util.Locale.forLanguageTag(code).getDisplayLanguage(java.util.Locale.ENGLISH).ifBlank { null }
     }
 
+    // base row language comes from the actual audio track, tmdb original language lies on dubs
+    fun relabelBase(dubs: List<Dub>, name: String): List<Dub> =
+        dubs.map { d ->
+            if (!d.base) d
+            else {
+                val leg = d.label.substringAfter(" · ", "")
+                d.copy(label = if (leg.isEmpty()) name else "$name · $leg")
+            }
+        }
+
     fun dubsOf(formats: List<VideoFormat>, base: VideoFormat, baseSubs: List<Sub>, baseName: String = "Sub"): List<Dub> {
         val dubs = formats.mapNotNull { f -> f.dub?.let { "$it · ${providerName(f)}" to f } }
             .sortedByDescending { if (it.second.label.endsWith("-auto")) 1 else 0 }
@@ -376,6 +388,11 @@ object Providers {
         "hianime-" to "HiAnime",
         "allanime-" to "AllAnime",
         "pinoy-" to "Pinoy",
+        "light-" to "Light",
+        "vidora-" to "Vidora",
+        "net79-" to "Net79",
+        "videasy-" to "Videasy",
+        "moviebox-" to "MovieBox",
         "oracle-" to "Oracle",
     )
 

@@ -58,6 +58,23 @@ class PlayerMediaTest {
     }
 
     @Test
+    fun ffmpegAudioCodecIds() {
+        assertEquals(0, audioCodecId(androidx.media3.common.MimeTypes.AUDIO_AC3))
+        assertEquals(1, audioCodecId(androidx.media3.common.MimeTypes.AUDIO_E_AC3))
+        assertEquals(2, audioCodecId(androidx.media3.common.MimeTypes.AUDIO_DTS))
+        assertEquals(2, audioCodecId(androidx.media3.common.MimeTypes.AUDIO_DTS_HD))
+        assertEquals(3, audioCodecId(androidx.media3.common.MimeTypes.AUDIO_TRUEHD))
+        assertEquals(null, audioCodecId("audio/unknown"))
+    }
+
+    @Test
+    fun audioNeedsFallbackWhenAllTracksUnsupported() {
+        assertTrue(audioNeedsFallback(listOf(false, false)))
+        assertFalse(audioNeedsFallback(listOf(false, true)))
+        assertFalse(audioNeedsFallback(emptyList()))
+    }
+
+    @Test
     fun ccOffDisablesTextTrackType() {
         val off = TrackSelectionParameters.DEFAULT.buildUpon().textTrack(true).build()
         assertTrue(off.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT))

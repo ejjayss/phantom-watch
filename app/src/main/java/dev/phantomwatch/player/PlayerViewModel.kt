@@ -80,6 +80,7 @@ internal class PlayerViewModel(
     // all resolved qualities, kept for phantom download handoff, picker can offer every format not just playing one
     var resolvedFormats by mutableStateOf<List<dev.phantomwatch.provider.VideoFormat>>(emptyList())
         private set
+    private var resolvedSubs: List<Sub> = emptyList()
     var resolveErr by mutableStateOf<String?>(null)
         private set
     var gaveUp by mutableStateOf(false)
@@ -226,6 +227,7 @@ internal class PlayerViewModel(
     private val resolveGuard = GenerationGuard()
     private var directErrs = 0
     private var swaps = 0
+    private var badAudioUrl = ""
     private var resumeJob: Job? = null
 
     val relinkActive: Boolean
@@ -320,6 +322,7 @@ internal class PlayerViewModel(
             // resolve ranks banned host last, filtering it out erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }
             resolvedFormats = liveFormats
+            resolvedSubs = bundle.subs
             AppLog.d("direct ${liveFormats.size} formats subs=${bundle.subs.size}")
             if (liveFormats.isEmpty()) {
                 TorrentEngine.stopOwned(owner)
@@ -490,6 +493,24 @@ internal class PlayerViewModel(
         if (mine) exo.pause() // leaving screen silences it but keeps media card
     }
 
+    // tmdb original language labels a dubbed file wrong, the audio track is the truth
+    private fun fixBaseLang(tracks: Tracks) {
+        val cur0 = live ?: resolved ?: return
+        // dub cut carries its own language, relabelling base from it names the wrong row
+        if (cur0.dub != null) return
+        val g = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return
+        val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
+        val code = g.getTrackFormat(i).language ?: return
+        if (code.isBlank() || code == "und") return
+        val name = Providers.langName(code) ?: return
+        val cur = live ?: resolved ?: return
+        val base = cur.dubs.firstOrNull { it.base } ?: return
+        if (base.label.substringBefore(" · ") == name) return
+        val dubs = Providers.relabelBase(cur.dubs, name)
+        resolved = resolved?.copy(dubs = dubs)
+        if (live != null) live = live?.copy(dubs = dubs)
+    }
+
     val playerListener: Player.Listener = object : Player.Listener {
         override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) {
             if (v.height > 0) {
@@ -500,36 +521,15 @@ internal class PlayerViewModel(
 
         override fun onTracksChanged(tracks: Tracks) {
             latestTracks = tracks
-            val audios = tracks.groups
-                .filter { it.type == C.TRACK_TYPE_AUDIO }
-                .mapNotNull { g ->
-                    if (g.length == 0) return@mapNotNull null
-                    val f = g.getTrackFormat(0)
-                    "${f.language}:${f.sampleMimeType?.substringAfterLast('/')} ${f.channelCount}ch" +
-                        "${if (g.isSelected) "*" else ""}${if (!g.isSupported) " UNSUP" else ""}"
-                }
-            AppLog.d("audio [${audios.joinToString()}]")
-            val texts = tracks.groups
-                .filter { it.type == C.TRACK_TYPE_TEXT }
-                .mapNotNull { g ->
-                    if (g.length == 0) return@mapNotNull null
-                    val f = g.getTrackFormat(0)
-                    "${f.language}:${f.label}${if (g.isSelected) "*" else ""}"
-                }
-            if (texts.isNotEmpty()) {
-                AppLog.d("embed subs [${texts.joinToString()}]")
-            }
-            val videos = tracks.groups
-                .filter { it.type == C.TRACK_TYPE_VIDEO }
-                .mapNotNull { g ->
-                    if (g.length == 0) return@mapNotNull null
-                    val idx = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
-                    val f = g.getTrackFormat(idx)
-                    "${f.width}x${f.height}:${f.sampleMimeType?.substringAfterLast('/')}@${f.frameRate}fps${if (g.isSelected) "*" else ""}"
-                }
-            if (videos.isNotEmpty()) {
-                AppLog.d("video [${videos.joinToString()}]")
-            }
+            fixBaseLang(tracks)
+            logTracks(tracks)
+            val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.length > 0 }
+            if (!audioNeedsFallback(audio.map { it.isSupported }) || current.url == badAudioUrl) return
+            val exo = exoOrNull ?: return
+            if (localFile || exo.currentMediaItem?.localConfiguration?.uri?.toString() != current.url) return
+            badAudioUrl = current.url
+            AppLog.d("audio none supported, next source")
+            relinkAfterError(exo.currentPosition, torrentFirst = torrentPlayback)
         }
 
         override fun onPlaybackStateChanged(state: Int) {
@@ -727,6 +727,26 @@ internal class PlayerViewModel(
         if (!settings.on(Settings.SKIP_INTRO, true)) return
         val exo = exoOrNull ?: return
         current.intro?.last?.let { exo.seekTo(it) }
+    }
+
+    fun playSource(f: dev.phantomwatch.provider.VideoFormat) {
+        val exo = exoOrNull ?: return
+        if (f.url == current.url) return
+        val pos = exo.currentPosition
+        scope.launch {
+            val streamSubs = Providers.subsFor(f, resolvedSubs).cached(context, f.url, f.headers, f.referer)
+            val baseName = Providers.langName(DetailCache.detail(media.kind, media.id)?.language) ?: "Sub"
+            val base = Stream(
+                f.url, f.isHls, streamSubs, f.referer, null, imdb = current.imdb,
+                headers = f.headers, enSubs = f.enSubs, intro = f.intro, recap = f.recap, dub = f.dub,
+            )
+            val dubs = Providers.dubsOf(resolvedFormats, f, streamSubs, baseName)
+                .map { d -> d.copy(subs = d.subs.cached(context, d.url, d.headers, d.referer)) }
+            val next = base.copy(dubs = dubs)
+            AppLog.d("source ${Providers.providerName(f)} ${f.label} subs=${streamSubs.size} at ${pos / 1000}s")
+            live = next
+            attachSubs(next.subs, null, next, pos)
+        }
     }
 
     fun playDub(d: Dub) {

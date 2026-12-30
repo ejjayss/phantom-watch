@@ -1,11 +1,18 @@
 package dev.phantomwatch.player
 
 import dev.phantomwatch.data.Sub
+import dev.phantomwatch.subs.Subtitles
 
 internal object SubtitlePolicy {
-    fun sourceSkip(dub: String?, enSubs: Boolean, subs: List<Sub>): String? = when {
+    fun sourceSkip(
+        dub: String?,
+        enSubs: Boolean,
+        subs: List<Sub>,
+        preferred: List<String> = listOf("en"),
+    ): String? = when {
         dub != null -> "os skipped, dub cut"
-        reliableSubs(enSubs, subs) -> "os skipped, stream subs"
+        preferred.any { code -> if (code == "en") reliableSubs(enSubs, subs) else hasSubFor(subs, code) } ->
+            "os skipped, stream subs"
         else -> null
     }
 
@@ -17,3 +24,6 @@ internal object SubtitlePolicy {
         else -> null
     }
 }
+
+private fun hasSubFor(subs: List<Sub>, code: String): Boolean =
+    subs.any { it.src != "love" && Subtitles.langCodeFor(it.label) == code }
