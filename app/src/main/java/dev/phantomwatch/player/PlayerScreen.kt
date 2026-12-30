@@ -565,7 +565,7 @@ internal fun PlayerScreen(title: String,
                 resolvingProviders = controller.resolvingProviders,
             ),
         ) {
-            PlayerStage(
+            PlayerStage(StageSpec(
                 title = if (season.isNotEmpty() && episode.isNotEmpty()) "$title · S$season E$episode" else title,
                 fullscreen = fsUi, seekBar = seekBar,
                 isPlaying = controller.playing,
@@ -663,7 +663,7 @@ internal fun PlayerScreen(title: String,
                         )
                     }
                 },
-            )
+            ))
         }
     }
     val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
