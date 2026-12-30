@@ -62,6 +62,7 @@ import dev.phantomwatch.res.you_section_notifications
 import dev.phantomwatch.res.you_section_playback
 import dev.phantomwatch.res.you_support_message_dev
 import dev.phantomwatch.res.you_support_message_dev_note
+import dev.phantomwatch.res.you_support_message_dev_pin
 import dev.phantomwatch.res.you_title_settings
 import dev.phantomwatch.ui.Badge
 import dev.phantomwatch.ui.Cyan
