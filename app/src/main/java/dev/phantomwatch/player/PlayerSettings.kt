@@ -110,6 +110,7 @@ class ProviderChoice(
     val height: Int,
     val selected: Boolean,
     val onPick: () -> Unit,
+    val hint: String? = null,
 )
 
 internal fun providerChoices(
@@ -124,8 +125,22 @@ internal fun providerChoices(
             height = list.maxOfOrNull { it.height } ?: 0,
             selected = list.any { it.url == currentUrl },
             onPick = { onPick(list.first()) },
+            hint = providerLangs(list),
         )
     }
+}
+
+// what this provider can serve, so a missing language is findable without trial and error
+internal fun providerLangs(formats: List<dev.phantomwatch.provider.VideoFormat>): String? {
+    val codes = linkedSetOf<String>()
+    formats.forEach { f ->
+        f.dub?.let { d -> Subtitles.langCodeFor(d) }?.let { codes.add(it.uppercase()) }
+        f.subs.forEach { s -> Subtitles.langCodeFor(s.label)?.let { codes.add(it.uppercase()) } }
+        if (f.enSubs) codes.add("EN")
+    }
+    if (codes.isEmpty()) return null
+    val head = codes.take(2).joinToString(" ")
+    return if (codes.size > 2) "$head +${codes.size - 2}" else head
 }
 
 internal fun filterDubs(dubs: List<Dub>, langs: List<String>): List<Dub> {
@@ -347,7 +362,10 @@ private fun ProvidersPage(m: SettingsMenu, p: PageSpec) {
     SettingsHeader(stringResource(R.string.player_settings_providers)) { onPage(0) }
     m.providers.forEach { p ->
         val badge = qualityBadge("${p.height}p") ?: if (p.height > 0) "${p.height}p" else null
-        SettingsRow(RowSpec(p.name, null, 0, chevron = false, extra = RowExtra(selected = p.selected, badge = badge))) {
+        SettingsRow(RowSpec(
+            p.name, p.hint, 0, chevron = false,
+            extra = RowExtra(selected = p.selected, badge = badge),
+        )) {
             AppLog.d("settings provider ${p.name} h=${p.height}")
             p.onPick()
             close()
@@ -427,6 +445,14 @@ private fun RootPage(m: SettingsMenu, p: PageSpec) {
     RootTrackRows(m, p)
 }
 
+// tells the row which languages the picker holds before it is opened
+private fun langPill(labels: List<String>): String? {
+    val codes = labels.mapNotNull { Subtitles.langCodeFor(it) }.distinct().map { it.uppercase() }
+    if (codes.isEmpty()) return null
+    val head = codes.take(2).joinToString(" ")
+    return if (codes.size > 2) "$head +${codes.size - 2}" else head
+}
+
 @Composable
 private fun RootTrackRows(m: SettingsMenu, p: PageSpec) {
     val shownDubs = p.shownDubs
@@ -438,6 +464,7 @@ private fun RootTrackRows(m: SettingsMenu, p: PageSpec) {
             else (m.currentSub ?: stringResource(R.string.player_settings_auto)),
             R.drawable.ic_cc_off,
             chevron = true,
+            extra = RowExtra(badge = langPill(m.subs)),
         )) {
             onPage(4)
             AppLog.d("settings subs=${m.subs.size} cur=${m.currentSub ?: "auto"}")
@@ -451,6 +478,7 @@ private fun RootTrackRows(m: SettingsMenu, p: PageSpec) {
             m.current?.let(::dubLabel) ?: base,
             R.drawable.ic_dubs,
             chevron = true,
+            extra = RowExtra(badge = langPill(shownDubs.map { dubLabel(it.label) })),
         )) {
             onPage(2)
             AppLog.d("settings dubs=${m.dubs.size} current=${m.current ?: "sub"}")
