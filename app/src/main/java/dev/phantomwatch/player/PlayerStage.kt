@@ -81,6 +81,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
@@ -116,7 +118,7 @@ import kotlin.math.roundToInt
 enum class ZoneTap { Left, Center, Right }
 
 // one full stage width of horizontal swipe covers this much runtime
-private const val SEEK_SWIPE_MS = 90_000f
+internal const val SEEK_SWIPE_MS = 90_000f
 
 enum class SeekSide { Left, Right }
 
@@ -162,140 +164,18 @@ private fun StageRoot(spec: StageSpec, st: StageState, m: StageMetrics) {
                     }
                 }
                 .pointerInput(locked) {
-                    var startSide = 0
-                    var accX = 0f
-                    var accY = 0f
-                    var vertical = false
-                    var horizontal = false
-                    var seekFrom = 0f
-                    var sheetZone = false
-                    var seekZone = false
-                    var fromEdge = false
-                    val vel = VelocityTracker()
+                    val dragState = StageDrag(spec, st, m, this)
                     detectDragGestures(
-                        onDragStart = {
-                            val mid = size.width / 2f
-                            val dead = 40.dp.toPx()
-                            fromEdge = it.y < m.edgePx
-                            startSide = when {
-                                fromEdge -> 0
-                                it.x < mid - dead -> 1
-                                it.x > mid + dead -> 2
-                                else -> 0
-                            }
-                            accX = 0f
-                            accY = 0f
-                            vertical = false
-                            horizontal = false
-                            seekFrom = if (m.liveDur.value > 0) {
-                                (m.livePos.value.toFloat() / m.liveDur.value).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-                            sheetZone = !fromEdge && it.y >= m.zone.value()
-                            // seek bar and button row own their own gestures, a horizontal drag
-                            // starting there must not also become a picture seek
-                            seekZone = m.liveControls.value && !fromEdge && it.y >= size.height - (
-                                8.dp.toPx() + maxOf(seekInset, m.bottomPad).toPx() +
-                                    (if (seekBar) 24.dp.toPx() else 12.dp.toPx()) + m.ctrlBox.toPx()
-                            )
-                            vel.resetTracking()
-                        },
-                        onDragEnd = {
-                            if (st.pinch[0] != 0) {
-                                m.dropSeekSwipe()
-                                onSwipeEnd()
-                            } else if (sheetZone) onSheetDragEnd(vel.calculateVelocity().y)
-                            else if (horizontal) m.endSeekSwipe()
-                            else if (vertical) onSwipeEnd()
-                        },
-                        onDragCancel = {
-                            if (st.pinch[0] != 0) {
-                                m.dropSeekSwipe()
-                                onSwipeEnd()
-                            } else if (sheetZone) onSheetDragEnd(0f)
-                            else if (horizontal) m.endSeekSwipe()
-                            else if (vertical) onSwipeEnd()
-                        },
-                        onDrag = { change, drag ->
-                            if (!fromEdge) {
-                                if (sheetZone) {
-                                    vel.addPointerInputChange(change)
-                                    change.consume()
-                                    onSheetDrag(drag.y)
-                                } else if (!seekZone && !locked && st.pinch[0] == 0) {
-                                    accX += drag.x
-                                    accY += drag.y
-                                    if (!vertical && !horizontal) {
-                                        if (abs(accY) > abs(accX) * 1.5f && abs(accY) > 24f) {
-                                            vertical = true
-                                        } else if (abs(accX) > abs(accY) * 1.5f && abs(accX) > 24f) {
-                                            horizontal = true
-                                        }
-                                    }
-                                    if (vertical && startSide != 0) {
-                                        change.consume()
-                                        onSwipe(startSide == 1, drag.y)
-                                    } else if (horizontal) {
-                                        change.consume()
-                                        val dur = m.liveDur.value
-                                        if (dur > 0) {
-                                            // full stage width is fixed span, predictable at any length
-                                            val span = size.width.toFloat().coerceAtLeast(1f)
-                                            val f = (seekFrom + accX / span * SEEK_SWIPE_MS / dur).coerceIn(0f, 1f)
-                                            st.seekSwipe = f
-                                            st.swipeShown = f
-                                            onScrub(f)
-                                        }
-                                    }
-                                }
-                            }
-                        },
+                        onDragStart = { dragState.start(it) },
+                        onDragEnd = { dragState.end() },
+                        onDragCancel = { dragState.cancel() },
+                        onDrag = { change, delta -> dragState.drag(change, delta) },
                     )
                 }
                 .then(if (m.landscapePhone && !locked) Modifier.pinchZoom({ m.liveMode.value }, { m.liveSafe.value }, onMode) else Modifier)
                 .focusRequester(m.stageFocus)
                 .focusTarget()
-                .onPreviewKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyDown && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) {
-                        if (e.key == Key.VolumeMute) onToggleMute() else onVolumeKey(if (e.key == Key.VolumeUp) 1 else -1)
-                        return@onPreviewKeyEvent true
-                    }
-                    if (m.keys == null || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    onInteract()
-                    when {
-                        e.key == Key.Escape && m.settings -> {
-                            m.setSettings(false)
-                            true
-                        }
-                        m.settings || locked -> false
-                        e.key == Key.DirectionLeft -> {
-                            m.keys(SeekSide.Left)
-                            true
-                        }
-                        e.key == Key.DirectionRight -> {
-                            m.keys(SeekSide.Right)
-                            true
-                        }
-                        e.key == Key.M -> {
-                            onToggleMute()
-                            true
-                        }
-                        e.key == Key.F -> {
-                            onFullscreen()
-                            true
-                        }
-                        e.key == Key.N && m.at.inOutro -> {
-                            onNextEpisode?.invoke()
-                            true
-                        }
-                        e.key == Key.S && m.at.inIntro -> {
-                            onSkipIntro()
-                            true
-                        }
-                        else -> false
-                    }
-                }
+                .onPreviewKeyEvent { e -> stageKeyPreview(spec, m, e) }
                 .onKeyEvent { e ->
                     if (stageKeysOff(m, locked, e)) return@onKeyEvent false
                     when (e.key) {
@@ -759,61 +639,20 @@ private fun StageControlRow(spec: StageSpec, m: StageMetrics) {
                 fontSize = m.clockSize, fontFamily = WorkSans,
                 modifier = Modifier.weight(1f),
             )
-            if (fullscreen && m.landscapePhone && canEpisodes) {
-                Row(
-                    Modifier.height(m.ctrlBox).widthIn(min = m.ctrlBox)
-                        .clip(RoundedCornerShape(28.dp))
-                        .focusRing(RoundedCornerShape(28.dp)).clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                            enabled = m.controlsEnabled,
-                        ) { onEpisodes() }
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        stringResource(R.string.player_episodes_short),
-                        color = m.controlTint, fontSize = 12.sp, fontFamily = WorkSans,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        painterResource(R.drawable.ic_episodes),
-                        contentDescription = stringResource(R.string.player_episodes),
-                        tint = m.controlTint, modifier = Modifier.size(m.ctrlIcon),
-                    )
-                }
-            }
-            Box(
-                Modifier.size(m.ctrlBox).clip(CircleShape).focusRing().clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                    enabled = m.controlsEnabled,
-                ) { onToggleMute() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
-                    contentDescription = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
-                    tint = m.controlTint, modifier = Modifier.size(m.ctrlIcon),
-                )
-            }
-            Box(
-                Modifier.size(m.ctrlBox).clip(CircleShape).focusRing().clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                    enabled = m.controlsEnabled,
-                ) { onFullscreen() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painterResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
-                    contentDescription =
-                        if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
-                    tint = m.controlTint, modifier = Modifier.size(m.ctrlIcon),
-                )
-            }
+            StageEpisodesChip(spec, m)
+            StageRoundButton(
+                icon = if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on,
+                description = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
+                m = m,
+                onClick = onToggleMute,
+            )
+            StageRoundButton(
+                icon = if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
+                description = if (fullscreen) stringResource(R.string.player_exit_fullscreen)
+                else stringResource(R.string.player_enter_fullscreen),
+                m = m,
+                onClick = onFullscreen,
+            )
         }
     }
 }
@@ -868,6 +707,114 @@ private fun BoxScope.StageChromeBar(spec: StageSpec, st: StageState, m: StageMet
                     StageControlRow(spec, m)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun StageRoundButton(icon: Int, description: String, m: StageMetrics, onClick: () -> Unit) {
+    Box(
+        Modifier.size(m.ctrlBox).clip(CircleShape).focusRing().clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+            enabled = m.controlsEnabled,
+        ) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = description,
+            tint = m.controlTint, modifier = Modifier.size(m.ctrlIcon),
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun StageEpisodesChip(spec: StageSpec, m: StageMetrics) {
+    with(spec) {
+        if (fullscreen && m.landscapePhone && canEpisodes) {
+            Row(
+                Modifier.height(m.ctrlBox).widthIn(min = m.ctrlBox)
+                    .clip(RoundedCornerShape(28.dp))
+                    .focusRing(RoundedCornerShape(28.dp)).clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                        enabled = m.controlsEnabled,
+                    ) { onEpisodes() }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    stringResource(R.string.player_episodes_short),
+                    color = m.controlTint, fontSize = 12.sp, fontFamily = WorkSans,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    painterResource(R.drawable.ic_episodes),
+                    contentDescription = stringResource(R.string.player_episodes),
+                    tint = m.controlTint, modifier = Modifier.size(m.ctrlIcon),
+                )
+            }
+        }
+    }
+}
+
+private fun stageKeyPreview(spec: StageSpec, m: StageMetrics, e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+    with(spec) {
+        if (e.type == KeyEventType.KeyDown && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) {
+            if (e.key == Key.VolumeMute) onToggleMute() else onVolumeKey(if (e.key == Key.VolumeUp) 1 else -1)
+            return true
+        }
+        if (m.keys == null || e.type != KeyEventType.KeyDown) return false
+        onInteract()
+        return stageKeyAction(spec, m, e.key)
+    }
+}
+
+private fun stageKeyAction(spec: StageSpec, m: StageMetrics, key: Key): Boolean {
+    with(spec) {
+        if (key == Key.Escape && m.settings) {
+            m.setSettings(false)
+            return true
+        }
+        if (m.settings || locked) return false
+        return stageSeekKey(spec, m, key) || stageMiscKey(spec, m, key)
+    }
+}
+
+private fun stageSeekKey(spec: StageSpec, m: StageMetrics, key: Key): Boolean {
+    with(spec) {
+        return when (key) {
+            Key.DirectionLeft -> {
+                m.keys?.invoke(SeekSide.Left)
+                true
+            }
+            Key.DirectionRight -> {
+                m.keys?.invoke(SeekSide.Right)
+                true
+            }
+            else -> false
+        }
+    }
+}
+
+private fun stageMiscKey(spec: StageSpec, m: StageMetrics, key: Key): Boolean {
+    with(spec) {
+        return when (key) {
+            Key.M -> {
+                onToggleMute()
+                true
+            }
+            Key.F -> {
+                onFullscreen()
+                true
+            }
+            Key.N -> m.at.inOutro.also { if (it) onNextEpisode?.invoke() }
+            Key.S -> m.at.inIntro.also { if (it) onSkipIntro() }
+            else -> false
         }
     }
 }
