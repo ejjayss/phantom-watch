@@ -13,8 +13,8 @@ object AppLog {
     private val fmt = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
     private val writer = Executors.newSingleThreadExecutor()
     private var sink: File? = null
-    private val MaxLines = 500
-    private val MaxBytes = 200_000L
+    private const val MAX_LINES = 500
+    private const val MAX_BYTES = 200_000L
 
     fun snapshot(): List<String> = synchronized(buf) { buf.toList() }
 
@@ -25,7 +25,7 @@ object AppLog {
     fun init(ctx: Context) {
         val f = File(ctx.filesDir, "applog.txt")
         sink = f
-        val kept = runCatching { f.readLines() }.getOrDefault(emptyList()).takeLast(MaxLines)
+        val kept = runCatching { f.readLines() }.getOrDefault(emptyList()).takeLast(MAX_LINES)
         synchronized(buf) {
             buf.clear()
             kept.forEach { buf.addLast(it) }
@@ -43,8 +43,8 @@ object AppLog {
         writer.execute {
             runCatching {
                 f.appendText("$line\n")
-                if (f.length() > MaxBytes) {
-                    val keep = f.readLines().takeLast(MaxLines)
+                if (f.length() > MAX_BYTES) {
+                    val keep = f.readLines().takeLast(MAX_LINES)
                     f.writeText(keep.joinToString("\n") + "\n")
                 }
             }

@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.core.app.RemoteInput
 import dev.phantomwatch.di.appContainer
 import dev.phantomwatch.social.DevChat
+import dev.phantomwatch.social.DevDraft
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.social.loadRole
 import kotlinx.coroutines.CoroutineScope
@@ -33,9 +34,11 @@ class ReplyReceiver : BroadcastReceiver() {
                     text.isNotEmpty() &&
                         text.length <= 1000 &&
                         DevChat(social).send(
-                            text,
-                            threadUser = if (isDev) sender else null,
-                            attachLogs = !isDev,
+                            DevDraft(
+                                body = text,
+                                threadUser = if (isDev) sender else null,
+                                attachLogs = !isDev,
+                            ),
                         ) != null
                 } else {
                     text.isNotEmpty() &&

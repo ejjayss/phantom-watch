@@ -94,7 +94,6 @@ internal fun DevPhotoViewer(
     var zoomed by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     val enter = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(220)) }
     LaunchedEffect(closing) {
         if (closing) {
@@ -118,97 +117,113 @@ internal fun DevPhotoViewer(
             key = { photos[it].id },
             modifier = Modifier.fillMaxSize(),
         ) { page ->
-            val photo = photos[page]
-            val url = photo.image?.let { LocalAppContainer.current.social.imageUrl(it) }.orEmpty()
-            var scale by remember(photo.id) { mutableStateOf(1f) }
-            var dx by remember(photo.id) { mutableStateOf(0f) }
-            var dy by remember(photo.id) { mutableStateOf(0f) }
-            val state = rememberTransformableState { z, pan, _ ->
-                val next = (scale * z).coerceIn(1f, 4f)
-                scale = next
-                if (next > 1f) {
-                    dx = (dx + pan.x).coerceIn(-1400f, 1400f)
-                    dy = (dy + pan.y).coerceIn(-1400f, 1400f)
-                } else {
-                    dx = 0f
-                    dy = 0f
-                }
-                zoomed = next > 1f
-            }
-            Box(
-                Modifier.fillMaxSize()
-                    .transformable(state)
-                    .pointerInput(photo.id) {
-                        detectTapGestures(
-                            onTap = { bars = !bars },
-                            onDoubleTap = {
-                                scope.launch {
-                                    val out = scale > 1.05f
-                                    animate(scale, if (out) 1f else 2.5f, animationSpec = tween(220)) { v, _ -> scale = v }
-                                    if (out) {
-                                        animate(dx, 0f, animationSpec = tween(220)) { v, _ -> dx = v }
-                                        animate(dy, 0f, animationSpec = tween(220)) { v, _ -> dy = v }
-                                    }
-                                    zoomed = scale > 1.05f
-                                }
-                            },
-                        )
+            DevPhotoPage(photos[page], onBars = { bars = !bars }, onZoom = { zoomed = it })
+        }
+        DevPhotoBars(bars, photos, pager, nameOf) { if (!closing) closing = true }
+        Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars))
+    }
+}
+
+@Composable
+private fun DevPhotoPage(photo: DevMessage, onBars: () -> Unit, onZoom: (Boolean) -> Unit) {
+    val url = photo.image?.let { LocalAppContainer.current.social.imageUrl(it) }.orEmpty()
+    var scale by remember(photo.id) { mutableStateOf(1f) }
+    var dx by remember(photo.id) { mutableStateOf(0f) }
+    var dy by remember(photo.id) { mutableStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val state = rememberTransformableState { z, pan, _ ->
+        val next = (scale * z).coerceIn(1f, 4f)
+        scale = next
+        if (next > 1f) {
+            dx = (dx + pan.x).coerceIn(-1400f, 1400f)
+            dy = (dy + pan.y).coerceIn(-1400f, 1400f)
+        } else {
+            dx = 0f
+            dy = 0f
+        }
+        onZoom(next > 1f)
+    }
+    Box(
+        Modifier.fillMaxSize()
+            .transformable(state)
+            .pointerInput(photo.id) {
+                detectTapGestures(
+                    onTap = { onBars() },
+                    onDoubleTap = {
+                        scope.launch {
+                            val out = scale > 1.05f
+                            animate(scale, if (out) 1f else 2.5f, animationSpec = tween(220)) { v, _ -> scale = v }
+                            if (out) {
+                                animate(dx, 0f, animationSpec = tween(220)) { v, _ -> dx = v }
+                                animate(dy, 0f, animationSpec = tween(220)) { v, _ -> dy = v }
+                            }
+                            onZoom(scale > 1.05f)
+                        }
                     },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = url,
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                translationX = dx
+                translationY = dy
+            },
+        )
+    }
+}
+
+@Composable
+private fun DevPhotoBars(
+    visible: Boolean,
+    photos: List<DevMessage>,
+    pager: androidx.compose.foundation.pager.PagerState,
+    nameOf: (DevMessage) -> String,
+    onClose: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(120)),
+        exit = fadeOut(tween(120)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(44.dp).clip(CircleShape)
+                    .background(Color(0x66000000))
+                    .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) },
                 contentAlignment = Alignment.Center,
             ) {
-                AsyncImage(
-                    model = url,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        translationX = dx
-                        translationY = dy
-                    },
+                Icon(painterResource(R.drawable.ic_back), "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            val photo = photos.getOrNull(pager.currentPage)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    photo?.let { nameOf(it) }.orEmpty(),
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
+                if (photo != null) {
+                    Text(
+                        formatMessageStatus(photo.at, withStatus = false),
+                        color = Slate400, fontSize = 12.sp, maxLines = 1,
+                    )
+                }
+            }
+            if (photos.size > 1) {
+                Text(
+                    "${pager.currentPage + 1}/${photos.size}",
+                    color = Slate300, fontSize = 13.sp, textAlign = TextAlign.Center,
                 )
             }
         }
-        AnimatedVisibility(
-            visible = bars,
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(120)),
-        ) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape)
-                        .background(Color(0x66000000))
-                        .pointerInput(Unit) { detectTapGestures(onTap = { if (!closing) closing = true }) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.ic_back), "Back", tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                val photo = photos.getOrNull(pager.currentPage)
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        photo?.let { nameOf(it) }.orEmpty(),
-                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
-                    if (photo != null) {
-                        Text(
-                            formatMessageStatus(photo.at, withStatus = false),
-                            color = Slate400, fontSize = 12.sp, maxLines = 1,
-                        )
-                    }
-                }
-                if (photos.size > 1) {
-                    Text(
-                        "${pager.currentPage + 1}/${photos.size}",
-                        color = Slate300, fontSize = 13.sp, textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars))
     }
 }

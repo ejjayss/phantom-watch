@@ -73,71 +73,81 @@ private object OriginAtZero : PopupPositionProvider {
 }
 
 @Composable
-internal fun DevMessageActionsHost(
-    spotlight: Pair<DevMessage, Pair<Offset, IntSize>>?,
-    me: String?,
-    deleteTarget: DevMessage?,
-    onDismiss: () -> Unit,
-    onReact: (DevMessage, Int) -> Unit,
-    onReply: (DevMessage) -> Unit,
-    onCopy: (DevMessage) -> Unit,
-    onEdit: (DevMessage) -> Unit,
-    onDeleteAsk: (DevMessage?) -> Unit,
-    onDelete: (DevMessage) -> Unit,
-) {
-    spotlight?.let { (msg, anchor) ->
+internal fun DevMessageActionsHost(actions: DevMessageActions) {
+    actions.spotlight?.let { (msg, anchor) ->
         DevMessageSpotlight(
-            msg = msg,
-            mine = msg.sender == me,
-            anchor = anchor,
-            topInset = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-            bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
-            canEdit = msg.sender == me && msg.id > 0 && msg.image == null,
-            canDelete = msg.sender == me,
-            onPick = { index -> onReact(msg, index)
-                onDismiss() },
-            onReply = { onDismiss()
-                onReply(msg) },
-            onCopy = { onDismiss()
-                onCopy(msg) },
-            onEdit = { onDismiss()
-                onEdit(msg) },
-            onDelete = { onDismiss()
-                onDeleteAsk(msg) },
-            onDismiss = onDismiss,
+            params = SpotlightParams(
+                msg = msg,
+                mine = msg.sender == actions.me,
+                anchor = anchor,
+                bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues()
+                    .calculateBottomPadding(),
+                canEdit = msg.sender == actions.me && msg.id > 0 && msg.image == null,
+                canDelete = msg.sender == actions.me,
+            ),
+            actions = SpotlightActions(
+                onPick = { index -> actions.onReact(msg, index)
+                    actions.onDismiss() },
+                onReply = { actions.onDismiss()
+                    actions.onReply(msg) },
+                onCopy = { actions.onDismiss()
+                    actions.onCopy(msg) },
+                onEdit = { actions.onDismiss()
+                    actions.onEdit(msg) },
+                onDelete = { actions.onDismiss()
+                    actions.onDeleteAsk(msg) },
+                onDismiss = actions.onDismiss,
+            ),
         )
     }
-    deleteTarget?.let { msg ->
+    actions.deleteTarget?.let { msg ->
         ConfirmDialog(
             title = stringResource(R.string.dev_chat_delete_title),
             body = stringResource(R.string.dev_chat_delete_body),
             cancel = stringResource(R.string.common_cancel),
             confirm = stringResource(R.string.common_delete),
-            onCancel = { onDeleteAsk(null) },
+            onCancel = { actions.onDeleteAsk(null) },
             onConfirm = {
-                onDeleteAsk(null)
-                onDelete(msg)
+                actions.onDeleteAsk(null)
+                actions.onDelete(msg)
             },
         )
     }
 }
 
+internal data class DevMessageActions(
+    val spotlight: Pair<DevMessage, Pair<Offset, IntSize>>?,
+    val me: String?,
+    val deleteTarget: DevMessage?,
+    val onDismiss: () -> Unit,
+    val onReact: (DevMessage, Int) -> Unit,
+    val onReply: (DevMessage) -> Unit,
+    val onCopy: (DevMessage) -> Unit,
+    val onEdit: (DevMessage) -> Unit,
+    val onDeleteAsk: (DevMessage?) -> Unit,
+    val onDelete: (DevMessage) -> Unit,
+)
+
+internal data class SpotlightParams(
+    val msg: DevMessage,
+    val mine: Boolean,
+    val anchor: Pair<Offset, IntSize>,
+    val bottomInset: androidx.compose.ui.unit.Dp,
+    val canEdit: Boolean,
+    val canDelete: Boolean,
+)
+
+internal data class SpotlightActions(
+    val onPick: (Int) -> Unit,
+    val onReply: () -> Unit,
+    val onCopy: () -> Unit,
+    val onEdit: () -> Unit,
+    val onDelete: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
 @Composable
-internal fun DevMessageSpotlight(
-    msg: DevMessage,
-    mine: Boolean,
-    anchor: Pair<Offset, IntSize>,
-    topInset: androidx.compose.ui.unit.Dp,
-    bottomInset: androidx.compose.ui.unit.Dp,
-    canEdit: Boolean,
-    canDelete: Boolean,
-    onPick: (Int) -> Unit,
-    onReply: () -> Unit,
-    onCopy: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+internal fun DevMessageSpotlight(params: SpotlightParams, actions: SpotlightActions) {
     var shown by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -147,20 +157,12 @@ internal fun DevMessageSpotlight(
         closing = true
         scope.launch {
             delay(140)
-            onDismiss()
+            actions.onDismiss()
         }
     }
     LaunchedEffect(Unit) { shown = true }
-    val dim by animateFloatAsState(
-        if (shown && !closing) 0.93f else 0f,
-        tween(180),
-        label = "devDim",
-    )
-    val menuIn by animateFloatAsState(
-        if (shown && !closing) 1f else 0f,
-        tween(200, delayMillis = 150),
-        label = "devMenu",
-    )
+    val dim by animateFloatAsState(if (shown && !closing) 0.93f else 0f, tween(180), label = "devDim")
+    val menuIn by animateFloatAsState(if (shown && !closing) 1f else 0f, tween(200, delayMillis = 150), label = "devMenu")
     val out by animateFloatAsState(if (closing) 0f else 1f, tween(140), label = "devOut")
     Popup(
         popupPositionProvider = OriginAtZero,
@@ -176,73 +178,92 @@ internal fun DevMessageSpotlight(
                         onClick = { close() },
                     ),
             )
-            val density = LocalDensity.current
-            val statusTopPx = with(density) { topInset.toPx() }
-            val navBottomPx = with(density) { bottomInset.toPx() }
-            val screenPx = constraints.maxHeight
-            val pad = with(density) { 8.dp.toPx() }
-            val bubbleTop = with(density) { anchor.first.y.toDp() }
-            val pillH = 56.dp
-            val gap = 8.dp
-            val stackTop = (bubbleTop - gap - pillH).coerceAtLeast(0.dp)
-            var shiftY by remember { mutableStateOf(0.dp) }
-            val side = if (mine) Arrangement.End else Arrangement.Start
-            Column(
-                Modifier.wrapContentHeight(unbounded = true)
-                    .offset(y = stackTop + shiftY)
-                    .graphicsLayer { alpha = out },
-            ) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = side) {
-                    DevReactionPill(onPick = { i -> onPick(i)
-                        close() })
-                }
-                Spacer(Modifier.height(gap))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = side) {
-                    DevBubbleCopy(msg, mine)
-                }
-                Spacer(Modifier.height(gap))
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 10.dp)
-                        .onGloballyPositioned { c ->
-                            val bottom = c.boundsInRoot().bottom
-                            val maxY = screenPx - navBottomPx - pad
-                            if (bottom > maxY) {
-                                shiftY -= with(density) { (bottom - maxY).toDp() }
-                            }
-                        },
-                    horizontalArrangement = side,
-                ) {
-                    Column(
-                        Modifier.width(IntrinsicSize.Max)
-                            .wrapContentHeight(unbounded = true)
-                            .graphicsLayer { alpha = menuIn }
-                            .shadow(20.dp, RoundedCornerShape(18.dp))
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF2F3136))
-                            .padding(vertical = 4.dp),
-                    ) {
-                        ActionRow(painterResource(R.drawable.ic_reply), stringResource(R.string.dev_chat_act_reply), Color.White, 0) {
-                            close()
-                            onReply()
-                        }
-                        ActionRow(painterResource(R.drawable.ic_copy), stringResource(R.string.dev_chat_act_copy), Color.White, 1) {
-                            close()
-                            onCopy()
-                        }
-                        if (canEdit) {
-                            ActionRow(painterResource(R.drawable.ic_edit), stringResource(R.string.dev_chat_act_edit), Slate200, 2) {
-                                close()
-                                onEdit()
-                            }
-                        }
-                        if (canDelete) {
-                            ActionRow(dev.phantomwatch.ui.settings.trashPainter(), stringResource(R.string.dev_chat_act_delete), Color(0xFFFF6B60), 3) {
-                                close()
-                                onDelete()
-                            }
-                        }
-                    }
-                }
+            SpotlightStack(
+                params,
+                actions,
+                SpotlightFx(menuIn, out, constraints.maxHeight) { close() },
+            )
+        }
+    }
+}
+
+internal data class SpotlightFx(
+    val menuIn: Float,
+    val out: Float,
+    val screenPx: Int,
+    val close: () -> Unit,
+)
+
+@Composable
+private fun SpotlightStack(params: SpotlightParams, actions: SpotlightActions, fx: SpotlightFx) {
+    val density = LocalDensity.current
+    val navBottomPx = with(density) { params.bottomInset.toPx() }
+    val pad = with(density) { 8.dp.toPx() }
+    val bubbleTop = with(density) { params.anchor.first.y.toDp() }
+    val pillH = 56.dp
+    val gap = 8.dp
+    val stackTop = (bubbleTop - gap - pillH).coerceAtLeast(0.dp)
+    var shiftY by remember { mutableStateOf(0.dp) }
+    val side = if (params.mine) Arrangement.End else Arrangement.Start
+    Column(
+        Modifier.wrapContentHeight(unbounded = true)
+            .offset(y = stackTop + shiftY)
+            .graphicsLayer { alpha = fx.out },
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = side) {
+            DevReactionPill(onPick = { i ->
+                actions.onPick(i)
+                fx.close()
+            })
+        }
+        Spacer(Modifier.height(gap))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = side) {
+            DevBubbleCopy(params.msg, params.mine)
+        }
+        Spacer(Modifier.height(gap))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp)
+                .onGloballyPositioned { c ->
+                    val bottom = c.boundsInRoot().bottom
+                    val maxY = fx.screenPx - navBottomPx - pad
+                    if (bottom > maxY) shiftY -= with(density) { (bottom - maxY).toDp() }
+                },
+            horizontalArrangement = side,
+        ) {
+            SpotlightMenu(params, actions, fx)
+        }
+    }
+}
+
+@Composable
+private fun SpotlightMenu(params: SpotlightParams, actions: SpotlightActions, fx: SpotlightFx) {
+    Column(
+        Modifier.width(IntrinsicSize.Max)
+            .wrapContentHeight(unbounded = true)
+            .graphicsLayer { alpha = fx.menuIn }
+            .shadow(20.dp, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color(0xFF2F3136))
+            .padding(vertical = 4.dp),
+    ) {
+        ActionRow(painterResource(R.drawable.ic_reply), stringResource(R.string.dev_chat_act_reply), Color.White, 0) {
+            fx.close()
+            actions.onReply()
+        }
+        ActionRow(painterResource(R.drawable.ic_copy), stringResource(R.string.dev_chat_act_copy), Color.White, 1) {
+            fx.close()
+            actions.onCopy()
+        }
+        if (params.canEdit) {
+            ActionRow(painterResource(R.drawable.ic_edit), stringResource(R.string.dev_chat_act_edit), Slate200, 2) {
+                fx.close()
+                actions.onEdit()
+            }
+        }
+        if (params.canDelete) {
+            ActionRow(dev.phantomwatch.ui.settings.trashPainter(), stringResource(R.string.dev_chat_act_delete), Color(0xFFFF6B60), 3) {
+                fx.close()
+                actions.onDelete()
             }
         }
     }

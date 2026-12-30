@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -298,7 +299,6 @@ internal fun SwipeToReplyBox(
 internal fun ReactionRail(
     reactions: Map<String, Set<String>>,
     me: String?,
-    mine: Boolean,
     onToggle: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -311,7 +311,6 @@ internal fun ReactionRail(
     val summary = sorted.size > 1
     val first = sorted.first().first
     val total = sorted.sumOf { it.second }
-    val isMineReact = me != null && sorted.any { me in reactions[it.first].orEmpty() }
     val single = !summary && total == 1
     val shape = if (single) CircleShape else RoundedCornerShape(14.dp)
     Row(
@@ -403,190 +402,237 @@ private fun QuoteBubble(quote: String, mine: Boolean, onJump: (() -> Unit)?) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun DevBubble(
-    msg: DevMessage,
-    mine: Boolean,
-    isFirst: Boolean,
-    isLast: Boolean,
-    peerName: String,
-    peerAvatar: String?,
-    expanded: Boolean,
-    reactions: Map<String, Set<String>>,
-    me: String?,
-    onToggleExpand: () -> Unit,
-    onReact: (String) -> Unit,
-    onLongPress: (Offset, androidx.compose.ui.unit.IntSize) -> Unit,
-    onReply: () -> Unit,
-    onJumpTo: (Long) -> Unit,
-    onOpenPhoto: (Long) -> Unit = {},
-    receipt: String? = null,
-    peerIsDev: Boolean = false,
-) {
-    val shape = if (mine) RoundedCornerShape(
-        topStart = 20.dp,
-        topEnd = if (isFirst) 20.dp else 6.dp,
-        bottomStart = 20.dp,
-        bottomEnd = if (isLast) 20.dp else 6.dp,
-    ) else RoundedCornerShape(
-        topStart = if (isFirst) 20.dp else 6.dp,
-        topEnd = 20.dp,
-        bottomStart = if (isLast) 20.dp else 6.dp,
-        bottomEnd = 20.dp,
-    )
-    var anchorPos by remember { mutableStateOf(Offset.Zero) }
-    var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-
-    Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        AnimatedVisibility(
-            visible = expanded,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    formatDaySeparator(msg.at),
-                    color = DevChatGray.copy(alpha = 0.6f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.3.sp,
-                )
-            }
-        }
+internal fun DevBubble(ui: DevChatUi, msg: DevMessage, args: DevBubbleArgs) {
+    Column(horizontalAlignment = if (args.mine) Alignment.End else Alignment.Start) {
+        DevBubbleDayMarker(msg.at, args.expanded)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
+            horizontalArrangement = if (args.mine) Arrangement.End else Arrangement.Start,
             verticalAlignment = Alignment.Bottom,
         ) {
-            if (!mine) {
-                if (isLast) {
-                    Box(Modifier.offset(y = if (msg.replyQuote != null) (-8).dp else 0.dp)) {
-                        AvatarImage(peerAvatar ?: ANONYMOUS_AVATAR, peerName, 28.dp)
-                    }
-                } else Spacer(Modifier.width(28.dp))
-                Spacer(Modifier.width(6.dp))
-            }
+            if (!args.mine) DevBubbleAvatar(args)
             SwipeToReplyBox(
-                isMine = mine,
-                onReply = onReply,
+                isMine = args.mine,
+                onReply = { ui.replyWith(msg) },
                 modifier = Modifier.fillMaxWidth(0.85f),
             ) {
-                Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-                    val quote = msg.replyQuote
-                    if (quote != null) {
-                        ReplyHeader(mine, peerName, peerIsDev)
-                        Spacer(Modifier.height(4.dp))
-                        QuoteBubble(
-                            quote = quote,
-                            mine = mine,
-                            onJump = msg.replyToId?.let { id -> { onJumpTo(id) } },
-                        )
-                    }
-                    val hasImage = msg.image != null || msg.localImage != null
-                    Box {
-                        Box(
-                            Modifier
-                                .offset(y = if (quote != null) (-8).dp else 0.dp)
-                                .onGloballyPositioned { coords ->
-                                    anchorPos = coords.positionInWindow()
-                                    anchorSize = coords.size
-                                }
-                                .shadow(2.dp, shape)
-                                .clip(shape)
-                                .background(
-                                    when {
-                                        hasImage -> Color(0xFF1B1D21)
-                                        mine -> DevChatCyan
-                                        else -> DevChatIn
-                                    },
-                                )
-                                .then(
-                                    if (hasImage) Modifier.border(1.dp, DevChatGray.copy(alpha = 0.2f), shape)
-                                    else Modifier,
-                                )
-                                .combinedClickable(
-                                    indication = null,
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    onClick = { if (hasImage) onOpenPhoto(msg.id) else onToggleExpand() },
-                                    onLongClick = { onLongPress(anchorPos, anchorSize) },
-                                )
-                                .padding(
-                                    start = if (hasImage) 4.dp else 14.dp,
-                                    end = if (hasImage) 4.dp else 14.dp,
-                                    top = if (hasImage) 4.dp else 10.dp,
-                                    bottom = when {
-                                        hasImage -> 4.dp
-                                        reactions.isNotEmpty() -> 16.dp
-                                        else -> 10.dp
-                                    },
-                                ),
-                        ) {
-                            Column {
-                                if (hasImage) DevPhoto(msg.image, msg.localImage, msg.imageW, msg.imageH)
-                                if (msg.body.isNotEmpty()) {
-                                    if (hasImage) Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        msg.body,
-                                        color = if (hasImage) Color(0xFFE8EAED) else if (mine) Color.Black else Color(0xFFE8EAED),
-                                        fontSize = 14.sp, lineHeight = 20.sp,
-                                        modifier = if (hasImage) Modifier.padding(horizontal = 10.dp) else Modifier,
-                                    )
-                                }
-                            }
-                        }
-                        if (msg.edited) {
-                            Box(
-                                Modifier
-                                    .align(if (mine) Alignment.TopEnd else Alignment.TopStart)
-                                    .offset(x = if (mine) 5.dp else (-5).dp, y = (-5).dp)
-                                    .size(18.dp)
-                                    .shadow(1.5.dp, CircleShape)
-                                    .clip(CircleShape)
-                                    .background(DevChatBg)
-                                    .border(1.5.dp, DevChatBg, CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_edit),
-                                    stringResource(R.string.dev_chat_edited),
-                                    tint = DevChatCyan,
-                                    modifier = Modifier.size(11.dp),
-                                )
-                            }
-                        }
-                        if (reactions.isNotEmpty()) {
-                            ReactionRail(
-                                reactions, me, mine, onReact,
-                                modifier = Modifier
-                                    .align(if (mine) Alignment.BottomEnd else Alignment.BottomStart)
-                                    .offset(x = if (mine) 2.dp else (-2).dp, y = 12.dp),
-                            )
-                            Spacer(Modifier.height(20.dp))
-                        }
-                    }
-                }
+                DevBubbleContent(ui, msg, args)
             }
         }
-        val status = when {
-            expanded -> formatMessageStatus(msg.at, seen = msg.read, statusOnly = true)
-            receipt != null -> receipt
-            else -> null
-        }
-        if (status != null) {
-            Spacer(Modifier.height(3.dp))
-            Text(
-                status,
-                color = DevChatGray,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = if (mine) 4.dp else 34.dp, end = 4.dp),
-            )
-        }
-        Spacer(Modifier.height(if (isLast) 12.dp else 2.dp))
+        DevBubbleStatus(msg, args)
     }
 }
+
+@Composable
+private fun DevBubbleAvatar(args: DevBubbleArgs) {
+    if (args.isLast) {
+        Box(Modifier.offset(y = if (args.peerIsDev) (-8).dp else 0.dp)) {
+            AvatarImage(args.peerAvatar ?: ANONYMOUS_AVATAR, args.peerName, 28.dp)
+        }
+    } else {
+        Spacer(Modifier.width(28.dp))
+    }
+    Spacer(Modifier.width(6.dp))
+}
+
+@Composable
+private fun DevBubbleDayMarker(at: Long, expanded: Boolean) {
+    AnimatedVisibility(
+        visible = expanded,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically(),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                formatDaySeparator(at),
+                color = DevChatGray.copy(alpha = 0.6f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 0.3.sp,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DevBubbleContent(ui: DevChatUi, msg: DevMessage, args: DevBubbleArgs) {
+    val quote = msg.replyQuote
+    val hasImage = msg.image != null || msg.localImage != null
+    Column(horizontalAlignment = if (args.mine) Alignment.End else Alignment.Start) {
+        if (quote != null) {
+            ReplyHeader(args.mine, args.peerName, args.peerIsDev)
+            Spacer(Modifier.height(4.dp))
+            QuoteBubble(
+                quote = quote,
+                mine = args.mine,
+                onJump = msg.replyToId?.let { id -> { args.onJumpTo(id) } },
+            )
+        }
+        Box {
+            DevBubbleShell(ui, msg, args, hasImage, quote)
+            if (msg.edited) DevEditedBadge(Modifier.align(if (args.mine) Alignment.TopEnd else Alignment.TopStart), args.mine)
+            if (args.reactions.isNotEmpty()) {
+                ReactionRail(
+                    args.reactions, ui.me, { ui.react(msg.id, it) },
+                    modifier = Modifier
+                        .align(if (args.mine) Alignment.BottomEnd else Alignment.BottomStart)
+                        .offset(x = if (args.mine) 2.dp else (-2).dp, y = 12.dp),
+                )
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DevBubbleShell(
+    ui: DevChatUi,
+    msg: DevMessage,
+    args: DevBubbleArgs,
+    hasImage: Boolean,
+    quote: String?,
+) {
+    var anchorPos by remember { mutableStateOf(Offset.Zero) }
+    var anchorSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val shape = bubbleShape(args.mine, args.isFirst, args.isLast)
+    Box(
+        Modifier
+            .offset(y = if (quote != null) (-8).dp else 0.dp)
+            .onGloballyPositioned { coords ->
+                anchorPos = coords.positionInWindow()
+                anchorSize = coords.size
+            }
+            .shadow(2.dp, shape)
+            .clip(shape)
+            .background(
+                when {
+                    hasImage -> Color(0xFF1B1D21)
+                    args.mine -> DevChatCyan
+                    else -> DevChatIn
+                },
+            )
+            .then(
+                if (hasImage) Modifier.border(1.dp, DevChatGray.copy(alpha = 0.2f), shape)
+                else Modifier,
+            )
+            .combinedClickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = {
+                    if (hasImage) ui.viewerId = msg.id
+                    else ui.expand(if (ui.expandedId == msg.id) null else msg.id)
+                },
+                onLongClick = { args.onLongPress(anchorPos, anchorSize) },
+            )
+            .padding(bubblePadding(hasImage, args.reactions.isNotEmpty())),
+    ) {
+        DevBubbleInner(msg, args.mine, hasImage)
+    }
+}
+
+private fun bubbleShape(mine: Boolean, isFirst: Boolean, isLast: Boolean): RoundedCornerShape =
+    if (mine) {
+        RoundedCornerShape(
+            topStart = 20.dp,
+            topEnd = if (isFirst) 20.dp else 6.dp,
+            bottomStart = 20.dp,
+            bottomEnd = if (isLast) 20.dp else 6.dp,
+        )
+    } else {
+        RoundedCornerShape(
+            topStart = if (isFirst) 20.dp else 6.dp,
+            topEnd = 20.dp,
+            bottomStart = if (isLast) 20.dp else 6.dp,
+            bottomEnd = 20.dp,
+        )
+    }
+
+private fun bubblePadding(hasImage: Boolean, hasReactions: Boolean) = PaddingValues(
+    start = if (hasImage) 4.dp else 14.dp,
+    end = if (hasImage) 4.dp else 14.dp,
+    top = if (hasImage) 4.dp else 10.dp,
+    bottom = when {
+        hasImage -> 4.dp
+        hasReactions -> 16.dp
+        else -> 10.dp
+    },
+)
+
+@Composable
+private fun DevBubbleInner(msg: DevMessage, mine: Boolean, hasImage: Boolean) {
+    Column {
+        if (hasImage) DevPhoto(msg.image, msg.localImage, msg.imageW, msg.imageH)
+        if (msg.body.isNotEmpty()) {
+            if (hasImage) Spacer(Modifier.height(6.dp))
+            Text(
+                msg.body,
+                color = if (hasImage) Color(0xFFE8EAED) else if (mine) Color.Black else Color(0xFFE8EAED),
+                fontSize = 14.sp, lineHeight = 20.sp,
+                modifier = if (hasImage) Modifier.padding(horizontal = 10.dp) else Modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DevEditedBadge(modifier: Modifier, mine: Boolean) {
+    Box(
+        modifier
+            .offset(x = if (mine) 5.dp else (-5).dp, y = (-5).dp)
+            .size(18.dp)
+            .shadow(1.5.dp, CircleShape)
+            .clip(CircleShape)
+            .background(DevChatBg)
+            .border(1.5.dp, DevChatBg, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_edit),
+            stringResource(R.string.dev_chat_edited),
+            tint = DevChatCyan,
+            modifier = Modifier.size(11.dp),
+        )
+    }
+}
+
+@Composable
+private fun DevBubbleStatus(msg: DevMessage, args: DevBubbleArgs) {
+    val status = when {
+        args.expanded -> formatMessageStatus(msg.at, seen = msg.read, statusOnly = true)
+        args.receipt != null -> args.receipt
+        else -> null
+    }
+    if (status != null) {
+        Spacer(Modifier.height(3.dp))
+        Text(
+            status,
+            color = DevChatGray,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = if (args.mine) 4.dp else 34.dp, end = 4.dp),
+        )
+    }
+    Spacer(Modifier.height(if (args.isLast) 12.dp else 2.dp))
+}
+
+internal data class DevBubbleArgs(
+    val mine: Boolean,
+    val isFirst: Boolean,
+    val isLast: Boolean,
+    val peerName: String,
+    val peerAvatar: String?,
+    val peerIsDev: Boolean,
+    val expanded: Boolean,
+    val reactions: Map<String, Set<String>>,
+    val receipt: String?,
+    val onLongPress: (Offset, androidx.compose.ui.unit.IntSize) -> Unit,
+    val onJumpTo: (Long) -> Unit,
+)
 
 @Composable
 internal fun ComposerReplyHeader(title: String, preview: String, onClose: () -> Unit) {
