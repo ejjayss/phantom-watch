@@ -48,6 +48,7 @@ internal object DevChatCache {
 
     // survives the chat screen so a send in flight is not cancelled by back
     val sendScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val cancelled = java.util.Collections.synchronizedSet(HashSet<Long>())
 }
 
 internal data class DevThread(

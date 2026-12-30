@@ -95,22 +95,44 @@ internal class DevChatComposer(val ui: DevChatUi, val thread: String?) {
         photoBytes = null
         ui.replyWith(null)
         ui.localAdd(pending)
-        DevChatCache.sendScope.launch { deliver(pending, body, photo, target, quote) }
+        val owner = ui.me
+        DevChatCache.sendScope.launch { deliver(SendJob(pending, body, photo, target, quote, owner)) }
     }
 
-    private suspend fun deliver(
-        pending: DevMessage,
-        body: String,
-        photo: ByteArray?,
-        target: DevMessage?,
-        quote: String?,
-    ) {
+    private data class SendJob(
+        val pending: DevMessage,
+        val body: String,
+        val photo: ByteArray?,
+        val target: DevMessage?,
+        val quote: String?,
+        val owner: String?,
+    )
+
+    private suspend fun deliver(job: SendJob) {
+        val pending = job.pending
+        val body = job.body
+        val photo = job.photo
+        val target = job.target
+        val quote = job.quote
+        val owner = job.owner
+        if (pending.id in DevChatCache.cancelled) {
+            ui.localRemove(pending)
+            sending = false
+            return
+        }
         val path = if (photo != null) ui.devChat.uploadImage(photo) else null
         if (photo != null && path == null) {
             fail(pending, body, photo, target)
             return
         }
         if (path != null) preload(path)
+        // the account that typed it has to still be the one posting
+        if (ui.container.social.me() != owner || pending.id in DevChatCache.cancelled) {
+            ui.localRemove(pending)
+            if (path != null) runCatching { ui.container.social.deleteImage(path) }
+            sending = false
+            return
+        }
         val sentId = ui.devChat.send(
             DevDraft(
                 body = body,
@@ -160,6 +182,7 @@ internal class DevChatComposer(val ui: DevChatUi, val thread: String?) {
     }
 
     private fun toast(res: Int) {
-        Toast.makeText(ui.ctx, res, Toast.LENGTH_SHORT).show()
+        android.os.Handler(android.os.Looper.getMainLooper())
+            .post { Toast.makeText(ui.ctx, res, Toast.LENGTH_SHORT).show() }
     }
 }

@@ -147,7 +147,8 @@ private fun devMessageActions(
         ui.scope.launch {
             if (!ui.devChat.delete(m.id)) {
                 ui.localAdd(m)
-                Toast.makeText(ui.ctx, R.string.dev_chat_delete_failed, Toast.LENGTH_SHORT).show()
+                android.os.Handler(android.os.Looper.getMainLooper())
+                    .post { Toast.makeText(ui.ctx, R.string.dev_chat_delete_failed, Toast.LENGTH_SHORT).show() }
             }
         }
     },

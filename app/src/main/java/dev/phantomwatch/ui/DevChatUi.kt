@@ -116,7 +116,7 @@ internal class DevChatUi(
         if (thread != null) syncMessages(thread)
         if (!isDev) syncPeer()
         if (thread == null && isDev) loaded = true
-        if (thread != null && hasUnread()) {
+        if (thread != null && DevChatCache.openThread == thread && hasUnread()) {
             devChat.markRead(thread)
             if (!isDev) container.social.markDevNotificationsRead()
         }
@@ -138,8 +138,11 @@ internal class DevChatUi(
         }
         val fresh = devChat.messages(thread)
         val drop = pendingDrop
-        val oldest = fresh.firstOrNull()?.id ?: Long.MAX_VALUE
-        older = older.filter { it.id < oldest && it.threadUser == thread }
+        val freshIds = fresh.map { it.id }.toSet()
+        older = (older + messages)
+            .filter { it.id > 0 && it.threadUser == thread && it.id !in freshIds }
+            .distinctBy { it.id }
+            .sortedBy { it.id }
         hasOlder = fresh.size >= PAGE || older.isNotEmpty()
         messages = older + fresh +
             messages.filter { it.id < 0 && it.threadUser == thread && it.id != drop }
@@ -221,10 +224,12 @@ internal class DevChatUi(
 
     // a late result belongs to its own thread, not to whatever is on screen now
     private fun changeThread(thread: String, change: (List<DevMessage>) -> List<DevMessage>) {
-        val base = if (messages.firstOrNull()?.threadUser == thread) messages else DevChatCache.messages[thread].orEmpty()
+        val shown = messages.firstOrNull()?.threadUser == thread
+        val base = if (shown) messages else DevChatCache.messages[thread].orEmpty()
         val next = change(base)
         DevChatCache.messages[thread] = next
-        if (messages.firstOrNull()?.threadUser == thread) messages = next
+        if (older.isNotEmpty() && older.first().threadUser == thread) older = change(older)
+        if (shown) messages = next
     }
 
     fun sent(pendingId: Long, sentId: Long) {
