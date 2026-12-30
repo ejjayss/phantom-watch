@@ -141,7 +141,7 @@ internal class DevChatUi(
         val oldest = fresh.firstOrNull()?.id ?: Long.MAX_VALUE
         older = older.filter { it.id < oldest && it.threadUser == thread }
         hasOlder = fresh.size >= PAGE || older.isNotEmpty()
-        messages = fresh + older +
+        messages = older + fresh +
             messages.filter { it.id < 0 && it.threadUser == thread && it.id != drop }
         pendingDrop = null
         DevChatCache.messages[thread] = fresh
@@ -151,16 +151,18 @@ internal class DevChatUi(
 
     suspend fun loadOlder() {
         val thread = messages.firstOrNull()?.threadUser ?: return
-        val cursor = (older.lastOrNull() ?: messages.firstOrNull())?.id ?: return
+        val cursor = (older.firstOrNull() ?: messages.firstOrNull())?.id ?: return
         if (cursor < 0) return
         val page = devChat.messages(thread, beforeId = cursor)
-        if (page.isEmpty()) {
+        val known = (older + messages).map { it.id }.toSet()
+        val unseen = page.filter { it.id !in known }
+        if (unseen.isEmpty()) {
             hasOlder = false
             return
         }
-        older = page + older
+        older = unseen + older
         hasOlder = page.size >= PAGE
-        messages = page + messages
+        messages = unseen + messages
     }
 
     private suspend fun syncPeer() {

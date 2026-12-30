@@ -333,7 +333,7 @@ internal fun ReactionRail(
                 .combinedClickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
-                    onClick = { onToggle(if (summary) first else first) },
+                    onClick = { onToggle(first) },
                 )
                 .then(if (single) Modifier.width(28.dp) else Modifier.padding(horizontal = 7.dp)),
             contentAlignment = Alignment.Center,
