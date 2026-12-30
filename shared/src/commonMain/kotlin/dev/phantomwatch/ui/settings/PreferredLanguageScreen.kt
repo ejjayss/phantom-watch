@@ -66,6 +66,7 @@ import dev.phantomwatch.data.Languages
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.data.initialLanguageOrder
 import dev.phantomwatch.data.packLanguageOrder
+import dev.phantomwatch.data.regionLanguageIndex
 import dev.phantomwatch.res.Res
 import dev.phantomwatch.res.history_removed
 import dev.phantomwatch.res.history_undo
@@ -79,6 +80,7 @@ import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.PlatformBackHandler
 import dev.phantomwatch.ui.Slate100
 import dev.phantomwatch.ui.SurfaceColor
+import dev.phantomwatch.ui.deviceCountry
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -99,12 +101,14 @@ internal fun PreferredLanguageScreen(
 ) {
     var addKind by rememberSaveable { mutableIntStateOf(-1) }
     PlatformBackHandler(enabled = addKind >= 0) { addKind = -1 }
+    val regionHint = regionLanguageIndex(deviceCountry().code)
     val subOrder = remember {
         mutableStateListOf<Int>().apply {
             addAll(
                 initialLanguageOrder(
                     state[SettingsKeys.SOURCE_SUB_LANGS] ?: 0,
                     state[SettingsKeys.SOURCE_SUB_LANG] ?: 0,
+                    regionHint,
                 ),
             )
         }
@@ -115,6 +119,7 @@ internal fun PreferredLanguageScreen(
                 initialLanguageOrder(
                     state[SettingsKeys.SOURCE_AUDIO_LANGS] ?: 0,
                     state[SettingsKeys.SOURCE_AUDIO_LANG] ?: 0,
+                    regionHint,
                 ),
             )
         }

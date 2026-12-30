@@ -92,8 +92,8 @@ private fun dubLabel(l: String): String = l.substringBefore(" · ")
 
 internal fun filterSubs(labels: List<String>, codes: List<String>): List<String> {
     if (codes.isEmpty()) return labels
-    val kept = labels.filter { l -> Subtitles.langCodeFor(l)?.let { it in codes } == true }
-    return kept.ifEmpty { labels }
+    val (hit, rest) = labels.partition { l -> Subtitles.langCodeFor(l)?.let { it in codes } == true }
+    return hit + rest
 }
 
 // one pill telling the cut has captions, two codes head then total count
@@ -133,11 +133,11 @@ internal fun filterDubs(dubs: List<Dub>, langs: List<String>): List<Dub> {
     val want = langs.map { it.lowercase() }
     val base = dubs.filter { it.base }
     val rest = dubs.filter { !it.base }
-    val kept = rest.filter { d ->
+    val (hit, other) = rest.partition { d ->
         val l = dubLabel(d.label).lowercase()
         want.any { w -> l == w || l.startsWith(w) }
     }
-    return base + kept.ifEmpty { rest }
+    return base + hit + other
 }
 
 internal fun speedLabel(s: Float): String = if (s == s.toInt().toFloat()) "${s.toInt()}×" else "$s×"

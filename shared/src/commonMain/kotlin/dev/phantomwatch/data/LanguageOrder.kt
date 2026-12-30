@@ -53,8 +53,34 @@ private fun validOrder(slots: List<Int>, empty: Int, maxId: Int): List<Int>? {
     return out.takeIf { it.isNotEmpty() && 0 in it }
 }
 
-fun initialLanguageOrder(packed: Int, primary: Int): List<Int> {
+// english stays first, the sim country only borrows second place as a hint
+fun initialLanguageOrder(packed: Int, primary: Int, region: Int? = null): List<Int> {
     unpackLanguageOrder(packed)?.let { return it }
     val first = primary.coerceIn(0, Languages.codes.lastIndex)
-    return if (first == 0) listOf(0) else listOf(first, 0)
+    if (first != 0) return listOf(first, 0)
+    val hint = region?.takeIf { it != 0 && it != first }
+    return if (hint != null) listOf(0, hint) else listOf(0)
 }
+
+fun regionLanguageIndex(country: String): Int? = when (country.uppercase()) {
+    "PH" -> "tl"
+    "FR" -> "fr"
+    "ES" -> "es"
+    "DE" -> "de"
+    "IT" -> "it"
+    "PT", "BR" -> "pt"
+    "JP" -> "ja"
+    "KR" -> "ko"
+    "CN", "TW", "HK" -> "zh"
+    "ID" -> "id"
+    "IN" -> "hi"
+    "TH" -> "th"
+    "VN" -> "vi"
+    "TR" -> "tr"
+    "MY" -> "ms"
+    "RU" -> "ru"
+    "SA", "AE", "EG" -> "ar"
+    "NL" -> "nl"
+    "PL" -> "pl"
+    else -> null
+}.let { lang -> lang?.let { Languages.codes.indexOf(it) }?.takeIf { it >= 0 } }

@@ -1,6 +1,7 @@
 package dev.phantomwatch.data
 
 import android.content.Context
+import dev.phantomwatch.ui.Geo
 
 object Settings {
     private const val PREFS = "phantom_settings"
@@ -45,7 +46,16 @@ object Settings {
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun langOrder(ctx: Context, listKey: String, primaryKey: String): List<Int> =
-        initialLanguageOrder(choice(ctx, listKey, 0), choice(ctx, primaryKey, 0))
+        initialLanguageOrder(choice(ctx, listKey, 0), choice(ctx, primaryKey, 0), regionLanguage(ctx))
+
+    private fun regionLanguage(ctx: Context): Int? {
+        val code = Geo.overrideCode.takeIf { it.length == 2 } ?: run {
+            val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+            sequenceOf(tm?.networkCountryIso, tm?.simCountryIso, java.util.Locale.getDefault().country)
+                .firstOrNull { it != null && it.length == 2 }
+        }
+        return code?.let { regionLanguageIndex(it) }
+    }
 
     fun subLangCodes(ctx: Context): List<String> =
         langOrder(ctx, SettingsKeys.SOURCE_SUB_LANGS, SOURCE_SUB_LANG).map { Languages.code(it) }
