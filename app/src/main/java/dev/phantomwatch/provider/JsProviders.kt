@@ -1,7 +1,5 @@
 package dev.phantomwatch.provider
 
-import dev.phantomwatch.BuildConfig
-
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
@@ -10,6 +8,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.RemoteConfig

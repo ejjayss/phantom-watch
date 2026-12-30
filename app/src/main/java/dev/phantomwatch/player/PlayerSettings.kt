@@ -339,7 +339,8 @@ internal fun PlayerSettingsMenu(
                             if (subs.isNotEmpty() || subsOff) {
                                 SettingsRow(
                                     stringResource(R.string.player_settings_subs),
-                                    if (subsOff) stringResource(R.string.player_settings_off) else (currentSub ?: stringResource(R.string.player_settings_auto)),
+                                    if (subsOff) stringResource(R.string.player_settings_off)
+                                    else (currentSub ?: stringResource(R.string.player_settings_auto)),
                                     R.drawable.ic_cc_off,
                                     chevron = true,
                                 ) {
