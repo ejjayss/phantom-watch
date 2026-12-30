@@ -189,6 +189,7 @@
 <string name="dev_chat_delete_title">Confirm Delete?</string>
 <string name="dev_chat_delete_body">This action cannot be undone.</string>
 <string name="dev_chat_delete_failed">Couldn\'t delete — try again</string>
+<string name="dev_chat_copied">Copied</string>
 <string name="push_dev_photo">📷 Photo</string>
 <string name="dev_chat_attach">Attach photo</string>
 <string name="dev_chat_inbox">Messages</string>

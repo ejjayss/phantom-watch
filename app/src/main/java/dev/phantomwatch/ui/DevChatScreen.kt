@@ -872,12 +872,14 @@ private fun DevChatPane(
         DevMessageActionsHost(
             spotlight = spotlight,
             me = me,
-            isDev = isDev,
             deleteTarget = deleteTarget,
             onDismiss = { onSpotlight(null) },
             onReact = { m, i -> onReact(m.id, i.toString()) },
             onReply = { m -> onReplyTo(m) },
-            onCopy = { m -> clip.setText(AnnotatedString(m.body)) },
+            onCopy = { m ->
+                runCatching { clip.setText(AnnotatedString(m.body)) }
+                    .onSuccess { Toast.makeText(ctx, R.string.dev_chat_copied, Toast.LENGTH_SHORT).show() }
+            },
             onEdit = { m ->
                 editing = m
                 replyTo?.let { onReplyTo(null) }

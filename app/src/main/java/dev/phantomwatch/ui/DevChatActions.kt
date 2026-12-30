@@ -76,7 +76,6 @@ private object OriginAtZero : PopupPositionProvider {
 internal fun DevMessageActionsHost(
     spotlight: Pair<DevMessage, Pair<Offset, IntSize>>?,
     me: String?,
-    isDev: Boolean,
     deleteTarget: DevMessage?,
     onDismiss: () -> Unit,
     onReact: (DevMessage, Int) -> Unit,
@@ -94,7 +93,7 @@ internal fun DevMessageActionsHost(
             topInset = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
             bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             canEdit = msg.sender == me && msg.id > 0 && msg.image == null,
-            canDelete = msg.sender == me || isDev,
+            canDelete = msg.sender == me,
             onPick = { index -> onReact(msg, index); onDismiss() },
             onReply = { onDismiss(); onReply(msg) },
             onCopy = { onDismiss(); onCopy(msg) },
