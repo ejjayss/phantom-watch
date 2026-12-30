@@ -53,6 +53,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -92,6 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -103,6 +105,7 @@ import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
 import dev.phantomwatch.ui.Slate200
 import dev.phantomwatch.ui.WorkSans
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -127,175 +130,18 @@ fun playerClock(ms: Long): String {
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-data class StageSpec(
-    val title: String,
-    val fullscreen: Boolean,
-    val seekBar: Boolean = fullscreen,
-    val isPlaying: Boolean,
-    val stalled: Boolean,
-    val positionMs: Long,
-    val durationMs: Long,
-    val intro: LongRange? = null,
-    val recap: LongRange? = null,
-    val onSkipIntro: () -> Unit = {},
-    val outro: LongRange? = null,
-    val onNextEpisode: (() -> Unit)? = null,
-    val dubs: List<Dub> = emptyList(),
-    val currentDub: String? = null,
-    val onPickDub: (Dub) -> Unit = {},
-    val subs: List<String> = emptyList(),
-    val currentSub: String? = null,
-    val subsOff: Boolean = false,
-    val onPickSub: (String?) -> Unit = {},
-    val providers: List<ProviderChoice> = emptyList(),
-    val qualities: List<Rung> = emptyList(),
-    val quality: Int = 0,
-    val qualityNow: String? = null,
-    val onPickQuality: (Int) -> Unit = {},
-    val mode: Int = 0,
-    val safe: Boolean = false,
-    val onMode: (Int) -> Unit = {},
-    val speed: Float = 1f,
-    val onPickSpeed: (Float) -> Unit = {},
-    val bufferedMs: Long,
-    val controlsVisible: Boolean,
-    val flash: String?,
-    val swipeHud: SwipeHud? = null,
-    val seekMark: SeekMark?,
-    val seekInset: Dp = 0.dp,
-    val topPad: Dp? = null,
-    val paneH: Dp? = null,
-    val settingsBottom: Dp = 0.dp,
-    val settingsOpen: Boolean? = null,
-    val onSettingsOpenChange: (Boolean) -> Unit = {},
-    val shiftPx: () -> Float = { 0f },
-    val videoShiftPx: () -> Float = shiftPx,
-    val sheetZoneTopPx: () -> Float = { Float.MAX_VALUE },
-    val onSheetDrag: (Float) -> Unit = {},
-    val onSheetDragEnd: (Float) -> Unit = {},
-    val titleBelow: Boolean = false,
-    val lockButton: Boolean = true,
-    val sidebarOpen: Boolean = false,
-    val rotateButton: Boolean = false,
-    val locked: Boolean,
-    val subsOn: Boolean,
-    val canSubs: Boolean,
-    val canSettings: Boolean = true,
-    val muted: Boolean = false,
-    val showSpinner: Boolean = true,
-    val onScrub: (Float?) -> Unit = {},
-    val preview: (@Composable (Modifier) -> Unit)? = null,
-    val onBack: () -> Unit,
-    val onToggleMute: () -> Unit = {},
-    val onVolumeKey: (Int) -> Unit = {},
-    val onEpisodes: () -> Unit = {},
-    val canEpisodes: Boolean = false,
-    val onFullscreen: () -> Unit,
-    val onTogglePlay: () -> Unit,
-    val onToggleLock: () -> Unit,
-    val onRotate: () -> Unit = {},
-    val onSeek: (Float) -> Unit,
-    val onKeySeek: ((SeekSide) -> Unit)? = null,
-    val onInteract: () -> Unit,
-    val onZoneTap: (ZoneTap) -> Unit,
-    val onToggleSubs: () -> Unit,
-    val onSwipe: (Boolean, Float) -> Unit,
-    val onSwipeEnd: () -> Unit,
-    val video: @Composable (Modifier) -> Unit,
-)
-
-internal class StageState {
-    var headerH by mutableFloatStateOf(0f)
-    var ownSettings by mutableStateOf(false)
-    var seekSwipe by mutableStateOf<Float?>(null)
-    var scrubbing by mutableStateOf(false)
-    var swipeShown by mutableStateOf(0f)
-    var seekHold by mutableStateOf<Float?>(null)
-    var seekBack by mutableStateOf<Long?>(null)
-    var seekBackJob by mutableStateOf<Job?>(null)
-    val pinch = intArrayOf(0)
-    var longStall by mutableStateOf(false)
+@Composable
+fun PlayerStage(spec: StageSpec) {
+    val st = remember { StageState() }
+    val m = rememberStageMetrics(spec, st)
+    StageRoot(spec, st, m)
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun PlayerStage(spec: StageSpec) {
+@Suppress("LongMethod")
+private fun StageRoot(spec: StageSpec, st: StageState, m: StageMetrics) {
     with(spec) {
-        val st = remember { StageState() }
-        val chromeState = LocalPlayerChrome.current
-        val controlsEnabled = chromeState.controlsEnabled
-        val controlsAlpha = chromeState.controlsAlpha
-        val zone = rememberUpdatedState(sheetZoneTopPx)
-        val settings = settingsOpen ?: st.ownSettings
-        val hostedSettings = settingsOpen != null
-
-        fun setSettings(open: Boolean) {
-            if (!hostedSettings) st.ownSettings = open
-            onSettingsOpenChange(open)
-        }
-        val keys = onKeySeek
-        val at = StageAt(intro, recap, outro, durationMs, positionMs)
-        val stageFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { if (keys != null) stageFocus.requestFocus() }
-        val cfg = LocalConfiguration.current
-        val landscapePhone = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-            cfg.smallestScreenWidthDp < 600
-        val portrait = cfg.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-        val atEdge = fullscreen || landscapePhone
-        val ctrlIcon = if (landscapePhone) 24.dp else 20.dp
-        val ctrlBox = if (landscapePhone) 56.dp else 48.dp
-        val ctrlGap = if (landscapePhone) 6.dp else 0.dp
-        val clockSize = if (landscapePhone) 13.sp else 11.sp
-        val topInset = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
-        val edgePx = with(LocalDensity.current) { (if (atEdge) topInset else 0.dp).toPx() }
-        // one bottom inset, never two: caller lift and atEdge must not stack
-        val navPad = if (atEdge) WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() else 0.dp
-        val bottomPad = if (sidebarOpen) 0.dp else navPad
-        val edgeSides = (if (atEdge) WindowInsets.navigationBarsIgnoringVisibility else WindowInsets(0))
-            .union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-        val liveMode = rememberUpdatedState(mode)
-        val liveSafe = rememberUpdatedState(safe)
-        val livePos = rememberUpdatedState(positionMs)
-        val liveDur = rememberUpdatedState(durationMs)
-        val liveControls = rememberUpdatedState(controlsVisible)
-        // fraction swipe is previewing, null when finger is off picture
-        // held after release so readout fades on frame finger left it on
-        // frame kept up until picture lands on new position, seek moves clock at once but
-        // decoder lags and old frame flashes in gap
-        LaunchedEffect(st.seekHold) {
-            val h = st.seekHold ?: return@LaunchedEffect
-            val target = (h * liveDur.value).toLong()
-            delay(200)
-            repeat(20) { if (abs(livePos.value - target) > 900) delay(60) }
-            if (st.seekHold == h) st.seekHold = null
-        }
-        val scope = rememberCoroutineScope()
-
-        fun seekBarTo(f: Float) {
-            if (durationMs > 0) st.seekBack = positionMs
-            st.seekBackJob?.cancel()
-            st.seekBackJob = scope.launch {
-                delay(4000)
-                st.seekBack = null
-            }
-            onSeek(f)
-        }
-
-        fun endSeekSwipe() {
-            val f = st.seekSwipe
-            st.seekSwipe = null
-            onScrub(null)
-            if (f != null) {
-                st.seekHold = f
-                seekBarTo(f)
-            }
-        }
-        // second finger makes st.pinch, first finger drag would seek under it or change brightness
-
-        fun dropSeekSwipe() {
-            st.seekSwipe = null
-            onScrub(null)
-        }
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Color.Black)
                 .pointerInput(Unit) {
@@ -304,7 +150,7 @@ fun PlayerStage(spec: StageSpec) {
                             val down = awaitPointerEvent(PointerEventPass.Initial).changes.count { it.pressed }
                             if (down > 1) {
                                 st.pinch[0] = 1
-                                if (st.seekSwipe != null) dropSeekSwipe()
+                                if (st.seekSwipe != null) m.dropSeekSwipe()
                             } else if (down == 0) {
                                 st.pinch[0] = 0
                             }
@@ -326,7 +172,7 @@ fun PlayerStage(spec: StageSpec) {
                         onDragStart = {
                             val mid = size.width / 2f
                             val dead = 40.dp.toPx()
-                            fromEdge = it.y < edgePx
+                            fromEdge = it.y < m.edgePx
                             startSide = when {
                                 fromEdge -> 0
                                 it.x < mid - dead -> 1
@@ -337,34 +183,34 @@ fun PlayerStage(spec: StageSpec) {
                             accY = 0f
                             vertical = false
                             horizontal = false
-                            seekFrom = if (liveDur.value > 0) {
-                                (livePos.value.toFloat() / liveDur.value).coerceIn(0f, 1f)
+                            seekFrom = if (m.liveDur.value > 0) {
+                                (m.livePos.value.toFloat() / m.liveDur.value).coerceIn(0f, 1f)
                             } else {
                                 0f
                             }
-                            sheetZone = !fromEdge && it.y >= zone.value()
+                            sheetZone = !fromEdge && it.y >= m.zone.value()
                             // seek bar and button row own their own gestures, a horizontal drag
                             // starting there must not also become a picture seek
-                            seekZone = liveControls.value && !fromEdge && it.y >= size.height - (
-                                8.dp.toPx() + maxOf(seekInset, bottomPad).toPx() +
-                                    (if (seekBar) 24.dp.toPx() else 12.dp.toPx()) + ctrlBox.toPx()
+                            seekZone = m.liveControls.value && !fromEdge && it.y >= size.height - (
+                                8.dp.toPx() + maxOf(seekInset, m.bottomPad).toPx() +
+                                    (if (seekBar) 24.dp.toPx() else 12.dp.toPx()) + m.ctrlBox.toPx()
                             )
                             vel.resetTracking()
                         },
                         onDragEnd = {
                             if (st.pinch[0] != 0) {
-                                dropSeekSwipe()
+                                m.dropSeekSwipe()
                                 onSwipeEnd()
                             } else if (sheetZone) onSheetDragEnd(vel.calculateVelocity().y)
-                            else if (horizontal) endSeekSwipe()
+                            else if (horizontal) m.endSeekSwipe()
                             else if (vertical) onSwipeEnd()
                         },
                         onDragCancel = {
                             if (st.pinch[0] != 0) {
-                                dropSeekSwipe()
+                                m.dropSeekSwipe()
                                 onSwipeEnd()
                             } else if (sheetZone) onSheetDragEnd(0f)
-                            else if (horizontal) endSeekSwipe()
+                            else if (horizontal) m.endSeekSwipe()
                             else if (vertical) onSwipeEnd()
                         },
                         onDrag = { change, drag ->
@@ -388,7 +234,7 @@ fun PlayerStage(spec: StageSpec) {
                                         onSwipe(startSide == 1, drag.y)
                                     } else if (horizontal) {
                                         change.consume()
-                                        val dur = liveDur.value
+                                        val dur = m.liveDur.value
                                         if (dur > 0) {
                                             // full stage width is fixed span, predictable at any length
                                             val span = size.width.toFloat().coerceAtLeast(1f)
@@ -403,28 +249,28 @@ fun PlayerStage(spec: StageSpec) {
                         },
                     )
                 }
-                .then(if (landscapePhone && !locked) Modifier.pinchZoom({ liveMode.value }, { liveSafe.value }, onMode) else Modifier)
-                .focusRequester(stageFocus)
+                .then(if (m.landscapePhone && !locked) Modifier.pinchZoom({ m.liveMode.value }, { m.liveSafe.value }, onMode) else Modifier)
+                .focusRequester(m.stageFocus)
                 .focusTarget()
                 .onPreviewKeyEvent { e ->
                     if (e.type == KeyEventType.KeyDown && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) {
                         if (e.key == Key.VolumeMute) onToggleMute() else onVolumeKey(if (e.key == Key.VolumeUp) 1 else -1)
                         return@onPreviewKeyEvent true
                     }
-                    if (keys == null || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    if (m.keys == null || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     onInteract()
                     when {
-                        e.key == Key.Escape && settings -> {
-                            setSettings(false)
+                        e.key == Key.Escape && m.settings -> {
+                            m.setSettings(false)
                             true
                         }
-                        settings || locked -> false
+                        m.settings || locked -> false
                         e.key == Key.DirectionLeft -> {
-                            keys(SeekSide.Left)
+                            m.keys(SeekSide.Left)
                             true
                         }
                         e.key == Key.DirectionRight -> {
-                            keys(SeekSide.Right)
+                            m.keys(SeekSide.Right)
                             true
                         }
                         e.key == Key.M -> {
@@ -435,11 +281,11 @@ fun PlayerStage(spec: StageSpec) {
                             onFullscreen()
                             true
                         }
-                        e.key == Key.N && at.inOutro -> {
+                        e.key == Key.N && m.at.inOutro -> {
                             onNextEpisode?.invoke()
                             true
                         }
-                        e.key == Key.S && at.inIntro -> {
+                        e.key == Key.S && m.at.inIntro -> {
                             onSkipIntro()
                             true
                         }
@@ -447,7 +293,7 @@ fun PlayerStage(spec: StageSpec) {
                     }
                 }
                 .onKeyEvent { e ->
-                    if (keys == null || settings || locked || e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    if (m.keys == null || m.settings || locked || e.type != KeyEventType.KeyDown) return@onKeyEvent false
                     when (e.key) {
                         Key.Spacebar, Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
                             onInteract()
@@ -472,7 +318,7 @@ fun PlayerStage(spec: StageSpec) {
                 exit = fadeOut(tween(220, easing = FastOutSlowInEasing)),
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().zIndex(2f),
             ) {
-                val at = (st.swipeShown * liveDur.value).toLong()
+                val previewAt = (st.swipeShown * m.liveDur.value).toLong()
                 // bar keeps shape its mode rests on, chrome bar above button row in fullscreen,
                 // slim edge bar everywhere else
                 Column(
@@ -481,23 +327,23 @@ fun PlayerStage(spec: StageSpec) {
                         .then(
                             if (fullscreen) {
                                 Modifier.padding(horizontal = 16.dp)
-                                    .padding(bottom = 8.dp + maxOf(seekInset, bottomPad))
+                                    .padding(bottom = 8.dp + maxOf(seekInset, m.bottomPad))
                             } else {
-                                Modifier.padding(bottom = maxOf(seekInset, bottomPad))
+                                Modifier.padding(bottom = maxOf(seekInset, m.bottomPad))
                             },
                         )
-                        .windowInsetsPadding(edgeSides),
+                        .windowInsetsPadding(m.edgeSides),
                 ) {
                     Text(
-                        playerClock(at),
+                        playerClock(previewAt),
                         color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.Bold,
                         modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp)
                             .clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.6f))
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                     )
                     PlayerSeekBar(
-                        positionMs = at,
-                        durationMs = liveDur.value,
+                        positionMs = previewAt,
+                        durationMs = m.liveDur.value,
                         bufferedMs = bufferedMs,
                         slim = !fullscreen,
                         // stage owns finger, bar here is readout and must not take it
@@ -510,7 +356,7 @@ fun PlayerStage(spec: StageSpec) {
                     )
                     // button row sits under bar in chrome, its height keeps bar on line it always
                     // sits on rather than dropping to edge
-                    if (fullscreen) Spacer(Modifier.height(ctrlBox))
+                    if (fullscreen) Spacer(Modifier.height(m.ctrlBox))
                 }
             }
             Row(Modifier.fillMaxSize()) {
@@ -535,7 +381,7 @@ fun PlayerStage(spec: StageSpec) {
                 }
             }
             val chrome = controlsVisible && !locked && swipeHud == null && st.seekSwipe == null
-            val controlAlpha = 0.4f + 0.6f * controlsAlpha.coerceIn(0f, 1f)
+            val controlAlpha = 0.4f + 0.6f * m.controlsAlpha.coerceIn(0f, 1f)
             val controlTint = Color.White.copy(alpha = controlAlpha)
             AnimatedVisibility(
                 visible = chrome,
@@ -550,8 +396,8 @@ fun PlayerStage(spec: StageSpec) {
                     Column(
                         Modifier.align(Alignment.BottomStart).fillMaxWidth()
                             .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                            .padding(horizontal = 16.dp).padding(bottom = 8.dp + maxOf(seekInset, bottomPad))
-                            .windowInsetsPadding(edgeSides),
+                            .padding(horizontal = 16.dp).padding(bottom = 8.dp + maxOf(seekInset, m.bottomPad))
+                            .windowInsetsPadding(m.edgeSides),
                     ) {
                         if (seekBar) {
                             PlayerSeekBar(
@@ -559,9 +405,9 @@ fun PlayerStage(spec: StageSpec) {
                                 durationMs = durationMs,
                                 bufferedMs = bufferedMs,
                                 slim = false,
-                                locked = locked || !controlsEnabled,
+                                locked = locked || !m.controlsEnabled,
                                 thumb = true,
-                                onSeek = ::seekBarTo,
+                                onSeek = m.seekBarTo,
                                 onInteract = onInteract,
                                 onScrub = { f -> st.scrubbing = f != null
                                     onScrub(f) },
@@ -571,23 +417,23 @@ fun PlayerStage(spec: StageSpec) {
                         }
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(ctrlGap),
+                            horizontalArrangement = Arrangement.spacedBy(m.ctrlGap),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 "${playerClock(positionMs)} / ${playerClock(durationMs)}",
                                 color = Slate200.copy(alpha = controlAlpha),
-                                fontSize = clockSize, fontFamily = WorkSans,
+                                fontSize = m.clockSize, fontFamily = WorkSans,
                                 modifier = Modifier.weight(1f),
                             )
-                            if (fullscreen && landscapePhone && canEpisodes) {
+                            if (fullscreen && m.landscapePhone && canEpisodes) {
                                 Row(
-                                    Modifier.height(ctrlBox).widthIn(min = ctrlBox)
+                                    Modifier.height(m.ctrlBox).widthIn(min = m.ctrlBox)
                                         .clip(RoundedCornerShape(28.dp))
                                         .focusRing(RoundedCornerShape(28.dp)).clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                                            enabled = controlsEnabled,
+                                            enabled = m.controlsEnabled,
                                         ) { onEpisodes() }
                                         .padding(horizontal = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -602,29 +448,29 @@ fun PlayerStage(spec: StageSpec) {
                                     Icon(
                                         painterResource(R.drawable.ic_episodes),
                                         contentDescription = stringResource(R.string.player_episodes),
-                                        tint = controlTint, modifier = Modifier.size(ctrlIcon),
+                                        tint = controlTint, modifier = Modifier.size(m.ctrlIcon),
                                     )
                                 }
                             }
                             Box(
-                                Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
+                                Modifier.size(m.ctrlBox).clip(CircleShape).focusRing().clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                                    enabled = controlsEnabled,
+                                    enabled = m.controlsEnabled,
                                 ) { onToggleMute() },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
                                     contentDescription = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
-                                    tint = controlTint, modifier = Modifier.size(ctrlIcon),
+                                    tint = controlTint, modifier = Modifier.size(m.ctrlIcon),
                                 )
                             }
                             Box(
-                                Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
+                                Modifier.size(m.ctrlBox).clip(CircleShape).focusRing().clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                                    enabled = controlsEnabled,
+                                    enabled = m.controlsEnabled,
                                 ) { onFullscreen() },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -632,7 +478,7 @@ fun PlayerStage(spec: StageSpec) {
                                     painterResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
                                     contentDescription =
                                         if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
-                                    tint = controlTint, modifier = Modifier.size(ctrlIcon),
+                                    tint = controlTint, modifier = Modifier.size(m.ctrlIcon),
                                 )
                             }
                         }
@@ -724,11 +570,11 @@ fun PlayerStage(spec: StageSpec) {
                         .then(
                             when {
                                 topPad != null -> Modifier.padding(top = topPad)
-                                landscapePhone -> Modifier
-                                    .padding(top = (topInset - 12.dp).coerceAtLeast(0.dp))
+                                m.landscapePhone -> Modifier
+                                    .padding(top = (m.topInset - 12.dp).coerceAtLeast(0.dp))
                                     .windowInsetsPadding(WindowInsets.displayCutout)
                                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                                atEdge -> Modifier
+                                m.atEdge -> Modifier
                                     .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                                     .windowInsetsPadding(WindowInsets.displayCutout)
                                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
@@ -741,15 +587,15 @@ fun PlayerStage(spec: StageSpec) {
                         fullscreen = fullscreen,
                         titleBelow = titleBelow,
                         canSettings = canSettings,
-                        topGap = if (landscapePhone) 2.dp else 8.dp,
+                        topGap = if (m.landscapePhone) 2.dp else 8.dp,
                         large = fullscreen && seekBar && !titleBelow && LocalConfiguration.current.smallestScreenWidthDp >= 600,
                         subsOn = subsOn,
                         canSubs = canSubs,
-                        settingsOn = settings,
+                        settingsOn = m.settings,
                         onSettings = {
-                            setSettings(!settings)
+                            m.setSettings(!m.settings)
                             onInteract()
-                            AppLog.d(if (!settings) "settings open" else "settings close")
+                            AppLog.d(if (!m.settings) "settings open" else "settings close")
                         },
                         onBack = onBack,
                         onFullscreen = onFullscreen,
@@ -765,14 +611,14 @@ fun PlayerStage(spec: StageSpec) {
                     slim = !controlsVisible,
                     locked = locked,
                     thumb = false,
-                    onSeek = ::seekBarTo,
+                    onSeek = m.seekBarTo,
                     onInteract = { if (controlsVisible) onInteract() },
                     onScrub = onScrub,
                     preview = preview,
                     modifier = Modifier.align(Alignment.BottomStart)
                         .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                        .padding(bottom = maxOf(seekInset, bottomPad))
-                        .windowInsetsPadding(edgeSides),
+                        .padding(bottom = maxOf(seekInset, m.bottomPad))
+                        .windowInsetsPadding(m.edgeSides),
                 )
             }
             if (flash != null) {
@@ -788,13 +634,13 @@ fun PlayerStage(spec: StageSpec) {
             var lastHud by remember { mutableStateOf<SwipeHud?>(null) }
             LaunchedEffect(hud) { if (hud != null) lastHud = hud }
             val shownHud = hud ?: lastHud
-            val hudW = if (portrait) minOf(maxWidth * 0.5f, 180.dp) else minOf(maxWidth * 0.62f, 220.dp)
+            val hudW = if (m.portrait) minOf(maxWidth * 0.5f, 180.dp) else minOf(maxWidth * 0.62f, 220.dp)
             AnimatedVisibility(
                 visible = hud != null,
                 enter = fadeIn(tween(120)),
                 exit = fadeOut(tween(200)),
                 modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(top = (topPad ?: if (atEdge) topInset else 0.dp) + 12.dp),
+                    .padding(top = (topPad ?: if (m.atEdge) m.topInset else 0.dp) + 12.dp),
             ) {
                 shownHud?.let { SwipeHudPill(it, Modifier.width(hudW)) }
             }
@@ -817,21 +663,21 @@ fun PlayerStage(spec: StageSpec) {
                     }
                 }
             }
-            LaunchedEffect(at.inOutro) { if (at.inOutro) AppLog.d("outro pill on ${positionMs / 1000}s") }
+            LaunchedEffect(m.at.inOutro) { if (m.at.inOutro) AppLog.d("outro pill on ${positionMs / 1000}s") }
             val pillLift by animateDpAsState(
-                targetValue = if (controlsVisible) 16.dp + ctrlBox + if (seekBar) 24.dp else 0.dp else 16.dp,
+                targetValue = if (controlsVisible) 16.dp + m.ctrlBox + if (seekBar) 24.dp else 0.dp else 16.dp,
                 animationSpec = tween(220, easing = FastOutSlowInEasing),
                 label = "skipPillLift",
             )
-            if (at.inIntro || at.inOutro) {
+            if (m.at.inIntro || m.at.inOutro) {
                 PlayerPill(
-                    text = stringResource(pillText(at.inRecap, at.inIntro)),
-                    compact = portrait && !fullscreen,
+                    text = stringResource(pillText(m.at.inRecap, m.at.inIntro)),
+                    compact = m.portrait && !fullscreen,
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                        .padding(end = 16.dp, bottom = maxOf(seekInset, bottomPad) + pillLift)
-                        .windowInsetsPadding(edgeSides),
-                ) { if (at.inIntro || at.inRecap) onSkipIntro() else onNextEpisode?.invoke() }
+                        .padding(end = 16.dp, bottom = maxOf(seekInset, m.bottomPad) + pillLift)
+                        .windowInsetsPadding(m.edgeSides),
+                ) { if (m.at.inIntro || m.at.inRecap) onSkipIntro() else onNextEpisode?.invoke() }
             }
             st.seekBack?.let { back ->
                 if (durationMs > 0) {
@@ -840,11 +686,11 @@ fun PlayerStage(spec: StageSpec) {
                         icon = R.drawable.ic_revert,
                         iconBefore = true,
                         iconSize = 16.dp,
-                        compact = portrait && !fullscreen,
+                        compact = m.portrait && !fullscreen,
                         modifier = Modifier.align(Alignment.BottomEnd)
                             .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                            .padding(end = 16.dp, bottom = maxOf(seekInset, bottomPad) + pillLift)
-                            .windowInsetsPadding(edgeSides),
+                            .padding(end = 16.dp, bottom = maxOf(seekInset, m.bottomPad) + pillLift)
+                            .windowInsetsPadding(m.edgeSides),
                     ) {
                         st.seekBackJob?.cancel()
                         st.seekBack = null
@@ -859,22 +705,22 @@ fun PlayerStage(spec: StageSpec) {
                 modifier = Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) },
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (chromeState.torrentStarted) {
+                    if (m.chromeState.torrentStarted) {
                         if (st.longStall) {
                             CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
                         }
                     } else {
                         PlayerLoader(
                             torrentStageMessage(
-                                chromeState.torrentStage,
-                                chromeState.torrentRetrying,
-                                chromeState.resolvingProviders,
+                                m.chromeState.torrentStage,
+                                m.chromeState.torrentRetrying,
+                                m.chromeState.resolvingProviders,
                             ) ?: stringResource(R.string.player_buffering_stream),
                         )
                     }
                 }
             }
-            if (settings && !hostedSettings) {
+            if (m.settings && !m.hostedSettings) {
                 PlayerSettingsMenu(
                     SettingsMenu(
                         topPad = with(LocalDensity.current) { st.headerH.toDp() } + 4.dp,
@@ -893,7 +739,7 @@ fun PlayerStage(spec: StageSpec) {
                         subsOff = subsOff,
                         onPickSub = onPickSub,
                         providers = providers,
-                        onDismiss = { setSettings(false) },
+                        onDismiss = { m.setSettings(false) },
                         bottomPad = settingsBottom,
                     ),
                 )
