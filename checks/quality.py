@@ -38,7 +38,7 @@ LINE_CAPS = {
 
 # still too big, must not grow until split
 LARGE_BASELINES = {
-    "app/src/main/java/dev/phantomwatch/player/PlayerViewModel.kt": 930,
+    "app/src/main/java/dev/phantomwatch/player/PlayerViewModel.kt": 925,
     "app/src/main/java/dev/phantomwatch/player/PlayerPanel.kt": 914,
     "app/src/main/java/dev/phantomwatch/player/PlayerScreen.kt": 1424,
     "scripts/probe.js": 410,
