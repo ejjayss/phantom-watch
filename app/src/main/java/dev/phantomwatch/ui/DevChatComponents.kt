@@ -13,8 +13,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -37,13 +37,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,8 +73,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import dev.phantomwatch.R
@@ -109,8 +109,6 @@ internal val DevAccent = Cyan
 internal val DevTeal = Cyan
 internal val DevReaction = Color(0xFF2A2A2A)
 internal val DevReactionMine = Color(0xFF2A2A2A)
-
-
 
 internal class ReactionStore(private val prefs: SharedPreferences) {
     fun load(id: Long): Map<String, Set<String>> {
@@ -284,7 +282,7 @@ internal fun SwipeToReplyBox(
                     onDragStopped = { velocity ->
                         val passed = kotlin.math.abs(offsetX.value) >= thresholdPx
                         val fling = if (isMine) velocity < -1200f else velocity > 1200f
-                        if (passed || fling && kotlin.math.abs(offsetX.value) > thresholdPx / 2) {
+                        if (passed || (fling && kotlin.math.abs(offsetX.value) > thresholdPx / 2)) {
                             runCatching { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
                             onReply()
                         }

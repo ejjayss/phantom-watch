@@ -4,12 +4,12 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -26,31 +25,32 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -74,6 +74,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -82,7 +83,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -320,15 +320,19 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                     replyTo, { replyTo = it },
                     spotlight, { spotlight = it },
                     scope, peerName, activeAvatar,
-                    { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
-                    { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
+                    { m -> messages = messages + m
+                        DevChatCache.messages[m.threadUser] = messages },
+                    { m -> messages = messages.filter { it.id != m.id }
+                        DevChatCache.messages[m.threadUser] = messages },
                     onOpenPhoto = { viewerId = it },
                     onLocalEdit = { m ->
                         messages = messages.map { if (it.id == m.id) m else it }
                         DevChatCache.messages[m.threadUser] = messages
                     },
                     keyAlias = keyAlias,
-                ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
+                ) { pid, sid -> pendingDrop = pid
+                    keyAlias = keyAlias + (sid to pid)
+                    tick++ }
                 wide && isDev -> Row(Modifier.fillMaxSize()) {
                     DevChatThreadList(threads, selected, me, loaded, Modifier.width(320.dp).fillMaxHeight()) { selected = it }
                     Box(Modifier.fillMaxHeight().width(1.dp).background(DevChatBar))
@@ -347,15 +351,19 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                             replyTo, { replyTo = it },
                             spotlight, { spotlight = it },
                             scope, peerName, activeAvatar,
-                            { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
-                            { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
+                            { m -> messages = messages + m
+                                DevChatCache.messages[m.threadUser] = messages },
+                            { m -> messages = messages.filter { it.id != m.id }
+                                DevChatCache.messages[m.threadUser] = messages },
                             onOpenPhoto = { viewerId = it },
                             onLocalEdit = { m ->
                                 messages = messages.map { if (it.id == m.id) m else it }
                                 DevChatCache.messages[m.threadUser] = messages
                             },
                             keyAlias = keyAlias,
-                        ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
+                        ) { pid, sid -> pendingDrop = pid
+                            keyAlias = keyAlias + (sid to pid)
+                            tick++ }
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(stringResource(R.string.dev_chat_select), color = DevChatGray, fontSize = 14.sp)
@@ -376,15 +384,19 @@ internal fun DevChatScreen(onBack: () -> Unit, openThread: String? = null) {
                     replyTo, { replyTo = it },
                     spotlight, { spotlight = it },
                     scope, peerName, activeAvatar,
-                    { m -> messages = messages + m; DevChatCache.messages[m.threadUser] = messages },
-                    { m -> messages = messages.filter { it.id != m.id }; DevChatCache.messages[m.threadUser] = messages },
+                    { m -> messages = messages + m
+                        DevChatCache.messages[m.threadUser] = messages },
+                    { m -> messages = messages.filter { it.id != m.id }
+                        DevChatCache.messages[m.threadUser] = messages },
                     onOpenPhoto = { viewerId = it },
                     onLocalEdit = { m ->
                         messages = messages.map { if (it.id == m.id) m else it }
                         DevChatCache.messages[m.threadUser] = messages
                     },
                     keyAlias = keyAlias,
-                ) { pid, sid -> pendingDrop = pid; keyAlias = keyAlias + (sid to pid); tick++ }
+                ) { pid, sid -> pendingDrop = pid
+                    keyAlias = keyAlias + (sid to pid)
+                    tick++ }
             }
         }
         if (showLogs && activeThread != null) {
@@ -676,46 +688,46 @@ private fun DevChatPane(
                     Column(
                         Modifier.fillMaxWidth().alpha(if (spotlight?.first?.id == m.id) 0f else 1f),
                     ) {
-                    if (newDay || bigGap) {
-                        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (newDay) formatDayLabel(m.at) else formatTimeLabel(m.at),
-                                color = DevChatGray.copy(alpha = 0.6f), fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp,
-                                textAlign = TextAlign.Center,
-                            )
+                        if (newDay || bigGap) {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    if (newDay) formatDayLabel(m.at) else formatTimeLabel(m.at),
+                                    color = DevChatGray.copy(alpha = 0.6f), fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
-                    }
-                    DevBubble(
-                        msg = m,
-                        mine = m.sender == me,
-                        receipt = when {
-                            m.id == myLastId && m.id < 0 -> stringResource(R.string.dev_chat_sending)
-                            m.id == myLastId && expandedId != m.id -> formatMessageStatus(m.at, seen = m.read)
-                            else -> null
-                        },
-                        isFirst = isFirst,
-                        isLast = isLast,
-                        peerName = peerName,
-                        peerIsDev = !isDev,
-                        peerAvatar = peerAvatar,
-                        expanded = expandedId == m.id,
-                        reactions = reactions[m.id].orEmpty(),
-                        me = me,
-                        onToggleExpand = { onExpand(if (expandedId == m.id) null else m.id) },
-                        onReact = { onReact(m.id, it) },
-                        onLongPress = { pos, size ->
-                            focusManager.clearFocus()
-                            onSpotlight(m to (pos to size))
-                        },
-                        onReply = { onReplyTo(m) },
-                        onOpenPhoto = onOpenPhoto,
-                        onJumpTo = { id ->
-                            val idx = rev.indexOfFirst { it.id == id }
-                            if (idx >= 0) scope.launch { listState.animateScrollToItem(idx) }
-                            onExpand(id)
-                        },
-                    )
+                        DevBubble(
+                            msg = m,
+                            mine = m.sender == me,
+                            receipt = when {
+                                m.id == myLastId && m.id < 0 -> stringResource(R.string.dev_chat_sending)
+                                m.id == myLastId && expandedId != m.id -> formatMessageStatus(m.at, seen = m.read)
+                                else -> null
+                            },
+                            isFirst = isFirst,
+                            isLast = isLast,
+                            peerName = peerName,
+                            peerIsDev = !isDev,
+                            peerAvatar = peerAvatar,
+                            expanded = expandedId == m.id,
+                            reactions = reactions[m.id].orEmpty(),
+                            me = me,
+                            onToggleExpand = { onExpand(if (expandedId == m.id) null else m.id) },
+                            onReact = { onReact(m.id, it) },
+                            onLongPress = { pos, size ->
+                                focusManager.clearFocus()
+                                onSpotlight(m to (pos to size))
+                            },
+                            onReply = { onReplyTo(m) },
+                            onOpenPhoto = onOpenPhoto,
+                            onJumpTo = { id ->
+                                val idx = rev.indexOfFirst { it.id == id }
+                                if (idx >= 0) scope.launch { listState.animateScrollToItem(idx) }
+                                onExpand(id)
+                            },
+                        )
                     }
                 }
             }

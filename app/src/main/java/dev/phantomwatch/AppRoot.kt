@@ -95,12 +95,12 @@ import dev.phantomwatch.ui.AvatarPickerScreen
 import dev.phantomwatch.ui.BrowseState
 import dev.phantomwatch.ui.ClipsScreen
 import dev.phantomwatch.ui.DetailPane
+import dev.phantomwatch.ui.DevChatScreen
 import dev.phantomwatch.ui.Geo
 import dev.phantomwatch.ui.HomeLiquidTabs
 import dev.phantomwatch.ui.HomeScreen
 import dev.phantomwatch.ui.HomeViewModel
 import dev.phantomwatch.ui.InboxScreen
-import dev.phantomwatch.ui.DevChatScreen
 import dev.phantomwatch.ui.LogsScreen
 import dev.phantomwatch.ui.PhantomInstallDialog
 import dev.phantomwatch.ui.Route

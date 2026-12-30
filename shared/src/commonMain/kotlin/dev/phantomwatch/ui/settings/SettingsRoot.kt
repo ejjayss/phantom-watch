@@ -49,8 +49,8 @@ import androidx.compose.ui.unit.sp
 import dev.phantomwatch.res.Res
 import dev.phantomwatch.res.common_close
 import dev.phantomwatch.res.ic_cat_notifications
-import dev.phantomwatch.res.ic_close
 import dev.phantomwatch.res.ic_chevron_right
+import dev.phantomwatch.res.ic_close
 import dev.phantomwatch.res.ic_row_devchat
 import dev.phantomwatch.res.ic_search
 import dev.phantomwatch.res.you_profile_anonymous

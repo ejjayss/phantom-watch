@@ -94,11 +94,16 @@ internal fun DevMessageActionsHost(
             bottomInset = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
             canEdit = msg.sender == me && msg.id > 0 && msg.image == null,
             canDelete = msg.sender == me,
-            onPick = { index -> onReact(msg, index); onDismiss() },
-            onReply = { onDismiss(); onReply(msg) },
-            onCopy = { onDismiss(); onCopy(msg) },
-            onEdit = { onDismiss(); onEdit(msg) },
-            onDelete = { onDismiss(); onDeleteAsk(msg) },
+            onPick = { index -> onReact(msg, index)
+                onDismiss() },
+            onReply = { onDismiss()
+                onReply(msg) },
+            onCopy = { onDismiss()
+                onCopy(msg) },
+            onEdit = { onDismiss()
+                onEdit(msg) },
+            onDelete = { onDismiss()
+                onDeleteAsk(msg) },
             onDismiss = onDismiss,
         )
     }
@@ -136,6 +141,7 @@ internal fun DevMessageSpotlight(
     var shown by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
     fun close() {
         if (closing) return
         closing = true
@@ -187,7 +193,8 @@ internal fun DevMessageSpotlight(
                     .graphicsLayer { alpha = out },
             ) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = side) {
-                    DevReactionPill(onPick = { i -> onPick(i); close() })
+                    DevReactionPill(onPick = { i -> onPick(i)
+                        close() })
                 }
                 Spacer(Modifier.height(gap))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = side) {
@@ -215,19 +222,23 @@ internal fun DevMessageSpotlight(
                             .padding(vertical = 4.dp),
                     ) {
                         ActionRow(painterResource(R.drawable.ic_reply), stringResource(R.string.dev_chat_act_reply), Color.White, 0) {
-                            close(); onReply()
+                            close()
+                            onReply()
                         }
                         ActionRow(painterResource(R.drawable.ic_copy), stringResource(R.string.dev_chat_act_copy), Color.White, 1) {
-                            close(); onCopy()
+                            close()
+                            onCopy()
                         }
                         if (canEdit) {
                             ActionRow(painterResource(R.drawable.ic_edit), stringResource(R.string.dev_chat_act_edit), Slate200, 2) {
-                                close(); onEdit()
+                                close()
+                                onEdit()
                             }
                         }
                         if (canDelete) {
                             ActionRow(dev.phantomwatch.ui.settings.trashPainter(), stringResource(R.string.dev_chat_act_delete), Color(0xFFFF6B60), 3) {
-                                close(); onDelete()
+                                close()
+                                onDelete()
                             }
                         }
                     }

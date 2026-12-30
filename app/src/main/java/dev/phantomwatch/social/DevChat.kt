@@ -323,5 +323,4 @@ internal class DevChat(private val social: Social) {
     }
 
     suspend fun watch(onInsert: () -> Unit) = social.realtimeDevMessages(onInsert)
-
 }
