@@ -20,10 +20,13 @@ internal object PlayerLateLegs {
         active?.cancel()
         active = scope.launch {
             Providers.lateLegs.collect { leg ->
-                if (leg.tmdbId == media.id && leg.kind == media.kind && leg.season == season && leg.episode == episode) {
-                    onFormats(leg.formats)
-                }
+                if (matches(leg, media, season, episode)) onFormats(leg.formats)
             }
         }
+    }
+
+    private fun matches(leg: Providers.LateLeg, media: Title, season: String, episode: String): Boolean {
+        if (leg.tmdbId != media.id || leg.kind != media.kind) return false
+        return leg.season == season && leg.episode == episode
     }
 }
