@@ -688,10 +688,13 @@ internal class Social(context: Context) : SocialRepository {
             "/storage/v1/object/sign/dev-chat-photos/$path", "POST", at,
             JSONObject().put("expiresIn", 3600).toString(),
         )
-        if (r.code !in 200..299) return null
+        // photos from before the private bucket still sit in the public one
+        if (r.code !in 200..299) return imageUrl(path)
         val signed = runCatching { JSONObject(r.body).optString("signedURL") }.getOrNull().orEmpty()
-        if (signed.isEmpty()) return null
-        return BuildConfig.SUPABASE_URL.trimEnd('/') + (if (signed.startsWith("/")) "" else "/") + signed
+        if (signed.isEmpty()) return imageUrl(path)
+        // storage answers a relative /object/sign path, the api prefix is ours to add
+        val base = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1"
+        return base + (if (signed.startsWith("/")) signed else "/$signed")
     }
 
     private suspend fun uploadTo(bucket: String, path: String, at: String, jpeg: ByteArray): String? =

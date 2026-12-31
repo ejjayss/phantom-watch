@@ -21,6 +21,7 @@ import dev.phantomwatch.social.markDevNotificationsRead
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 private const val PAGE = 200
@@ -34,6 +35,8 @@ internal class DevChatUi(
 ) {
     val devChat = DevChat(container.social)
     private val mutex = kotlinx.coroutines.sync.Mutex()
+    private val reactionLocks = HashMap<Long, Mutex>()
+    private val reactionTurns = HashMap<Long, Long>()
     var me by mutableStateOf(container.social.me())
     var wide by mutableStateOf(wide)
 
@@ -210,17 +213,25 @@ internal class DevChatUi(
     fun react(id: Long, emoji: String) {
         val uid = me ?: return
         val before = store.load(id)
-        val prev = reactions[id]?.entries?.firstOrNull { uid in it.value }?.key
         val next = store.toggle(id, emoji, uid)
         reactions = reactions + (id to next)
         if (id <= 0) return
+        val turn = (reactionTurns[id] ?: 0L) + 1
+        reactionTurns[id] = turn
         scope.launch {
-            if (!devChat.setReaction(id, uid, emoji, prev)) {
+            val mine = next.entries.firstOrNull { uid in it.value }?.key
+            val ok = lockFor(id).withLock {
+                if (reactionTurns[id] != turn) return@withLock true
+                devChat.setReaction(id, uid, mine)
+            }
+            if (!ok && reactionTurns[id] == turn) {
                 store.save(id, before)
                 reactions = reactions + (id to before)
             }
         }
     }
+
+    private fun lockFor(id: Long): Mutex = reactionLocks.getOrPut(id) { Mutex() }
 
     fun localAdd(m: DevMessage) {
         changeThread(m.threadUser) { it + m }

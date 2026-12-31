@@ -170,19 +170,23 @@ internal class DevChat(private val social: Social) {
         return out
     }
 
-    suspend fun setReaction(messageId: Long, uid: String, index: String, prev: String?): Boolean {
+    suspend fun setReaction(messageId: Long, uid: String, index: String?): Boolean {
         val (at, _) = social.session() ?: return false
-        val del = social.call(
-            "/rest/v1/dev_message_reactions?message_id=eq.$messageId&user_id=eq.$uid",
-            "DELETE", at,
-        )
-        if (del.code !in 200..299) return false
-        if (prev == index) return true
+        if (index == null) {
+            val del = social.call(
+                "/rest/v1/dev_message_reactions?message_id=eq.$messageId&user_id=eq.$uid",
+                "DELETE", at,
+            )
+            return del.code in 200..299
+        }
         val o = JSONObject()
             .put("message_id", messageId)
             .put("user_id", uid)
             .put("reaction", index.toIntOrNull() ?: 0)
-        val ins = social.call("/rest/v1/dev_message_reactions", "POST", at, o.toString())
+        val ins = social.call(
+            "/rest/v1/dev_message_reactions?on_conflict=message_id,user_id", "POST", at, o.toString(),
+            mapOf("Prefer" to "resolution=merge-duplicates,return=minimal"),
+        )
         return ins.code in 200..299
     }
 
@@ -242,7 +246,7 @@ internal class DevChat(private val social: Social) {
     private fun JSONObject.toThread(): DevThread? {
         val uid = optString("thread_user_id")
         if (uid.isEmpty()) return null
-        val avatar = optString("avatar_key").takeIf { it.isNotEmpty() }?.also { social.cacheAvatarKey(uid, it) }
+        val avatar = (text("avatar_key") ?: text("sender_avatar"))?.also { social.cacheAvatarKey(uid, it) }
             ?: social.avatarKeyOf(uid)
         return DevThread(
             userId = uid,

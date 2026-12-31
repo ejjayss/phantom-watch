@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -259,8 +260,8 @@ private fun DevDayStamp(label: String) {
 }
 
 @Composable
-private fun DevChatEmpty(loaded: Boolean) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+private fun LazyItemScope.DevChatEmpty(loaded: Boolean) {
+    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
         if (!loaded) {
             androidx.compose.material3.CircularProgressIndicator(
                 color = DevChatCyan, strokeWidth = 2.dp, modifier = Modifier.size(28.dp),
