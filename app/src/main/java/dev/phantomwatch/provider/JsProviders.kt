@@ -8,6 +8,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import dev.phantomwatch.BuildConfig
 import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.RemoteConfig
@@ -156,11 +157,14 @@ object JsProviders : ProviderBridge {
         return view
     }
 
+    // debug runs the bundled bundle so a leg can be tried without a signed deploy
+    private fun scriptSource(): String = if (BuildConfig.DEBUG) script else RemoteConfig.script() ?: script
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun build(): WebView? {
         val ctx = app ?: run { engineDown = true
             return null }
-        val src = RemoteConfig.script() ?: script
+        val src = scriptSource()
         if (src.isEmpty()) {
             engineDown = true
             return null
@@ -192,7 +196,7 @@ object JsProviders : ProviderBridge {
     // rebuilt, an old view keeps running the old script until process death
     fun resetScriptIfStale() {
         if (view == null) return
-        val current = RemoteConfig.script() ?: script
+        val current = scriptSource()
         if (current.isEmpty() || current == evaluatedScript) return
         val old = synchronized(viewLock) {
             val v = view

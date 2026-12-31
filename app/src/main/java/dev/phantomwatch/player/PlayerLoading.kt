@@ -90,7 +90,7 @@ internal fun PlayerResolving(
     val stageH = (minOf(cfg.screenWidthDp, cfg.screenHeightDp).toFloat() * 9 / 16).dp
     val stage: @Composable (Modifier, Boolean, Boolean) -> Unit = { mod, fsUi, bar ->
         Box(mod) {
-            PlayerStage(
+            PlayerStage(StageSpec(
                 title = if (season.isNotEmpty() && episode.isNotEmpty()) stringResource(R.string.title_season_episode, title, season, episode) else title,
                 fullscreen = fsUi, seekBar = bar, isPlaying = false, stalled = true,
                 positionMs = 0, durationMs = 0, bufferedMs = 0, controlsVisible = true,
@@ -101,7 +101,7 @@ internal fun PlayerResolving(
                 onSeek = {}, onInteract = {}, onZoneTap = {}, onToggleSubs = {},
                 onSwipe = { _, _ -> }, onSwipeEnd = {},
                 video = { v -> Box(v.fillMaxSize().background(Color.Black)) },
-            )
+            ))
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {

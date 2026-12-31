@@ -40,6 +40,7 @@ python3 checks/quality.py             # repo invariants (file caps, config schem
 python3 checks/strings.py             # one owner per string
 python3 checks/docs.py                # every source path a doc mentions exists
 python3 checks/web_resources.py       # shipped wasm resources match their sources
+cp scripts/preflight.sh .git/hooks/pre-commit   # run those four on every commit
 bash checks/duplicates.sh             # jscpd threshold, needs jscpd 4.3.0
 node --test tests/*.test.mjs          # provider pick-order tests
 node --test backend/server/pw/playlist.test.mjs

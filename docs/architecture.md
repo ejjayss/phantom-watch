@@ -34,7 +34,7 @@ TMDB browse/detail ──► Resolve (5 min cache, in-flight dedupe)
 | `app/provider` | `Resolve.kt`, `Providers.kt`, `ProviderBridge.kt`, `JsProviders.kt`, `FormatOrder.kt`, `DeadHosts.kt`, `VoeExtract.kt`, `OracleLibrary.kt`, `TorrentEngine.kt`, `TorrentSource.kt`, `MagnetSearch.kt` |
 | `app/subs` | `Subtitles.kt`, `OsSubs.kt`, `TranslateSubs.kt`, `MkvSubs.kt`, `PreRecorded.kt`, `DeepgramLive.kt` |
 | `app/data` | `Resume.kt`, `Settings.kt`, `Downloads.kt`, `DownloadsRepository.kt`, `ResumeRepository.kt`, `SettingsRepository.kt`, `StoreMigrations.kt`, `WhatsNews.kt`, `DubPref.kt` |
-| `app/core` | `RemoteConfig.kt`, `Telemetry.kt`, `CrashReport.kt`, `AppLog.kt`, `UpdateChecker.kt`, `UpdateNotice.kt`, `UpdateTrust.kt`, `Push.kt`, `PushArt.kt`, `ReplyReceiver.kt`, `Connectivity.kt` |
+| `app/core` | `RemoteConfig.kt`, `Telemetry.kt`, `AppLog.kt`, `UpdateChecker.kt`, `UpdateNotice.kt`, `UpdateTrust.kt`, `Push.kt`, `PushArt.kt`, `ReplyReceiver.kt`, `Connectivity.kt` |
 | `app/di` | `AppContainer.kt`, `LocalAppContainer.kt`, `PushGateway.kt`, `DefaultPushGateway.kt` |
 | `app/social` | `Social.kt`, `GoogleAuth.kt`, `SocialPush.kt`, `TokenVault.kt`, `AccountRepository.kt`, `SocialRepository.kt`, `StatsCodec.kt` |
 | `app/lan` | `LanServer.kt`, `LanShare.kt`, `LanPlaylist.kt` |

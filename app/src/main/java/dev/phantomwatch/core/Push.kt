@@ -24,6 +24,7 @@ import dev.phantomwatch.R
 import dev.phantomwatch.data.Settings
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.di.appContainer
+import dev.phantomwatch.social.DevChatCache
 import dev.phantomwatch.social.Social
 import dev.phantomwatch.social.registerPushToken
 import dev.phantomwatch.ui.Cyan
@@ -42,6 +43,7 @@ object Push {
     private const val ID = 7
     private const val TAG_RELEASE = "release"
     private const val TAG_COMMENT = "comment"
+    private const val TAG_DEV = "dev"
     private const val TAG_ANNOUNCE = "announce"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -180,6 +182,7 @@ object Push {
     fun dismissThread(context: Context, rootId: Long) {
         if (rootId <= 0L) return
         runCatching { NotificationManagerCompat.from(context).cancel(TAG_COMMENT, rootId.toInt()) }
+        runCatching { NotificationManagerCompat.from(context).cancel(TAG_DEV, rootId.toInt()) }
         clearCount(context, rootId)
     }
 
@@ -199,12 +202,14 @@ object Push {
     }
 
     private fun openTap(context: Context, target: PushOpen.CommentTarget, rootId: Long, nid: Int): PendingIntent {
+        // dev message ids share a number space with comments, so the uri has to differ too
         val open = Intent(context, MainActivity::class.java)
-            .setData(Uri.parse("pw://comment/$rootId"))
+            .setData(Uri.parse(if (target.kind == "dev") "pw://dev/$rootId" else "pw://comment/$rootId"))
             .putExtra(PushOpen.EXTRA, PushOpen.COMMENT)
             .putExtra(PushOpen.KIND, target.kind)
             .putExtra(PushOpen.TMDB, target.tmdbId)
             .putExtra(PushOpen.COMMENT_ID, target.commentId.toString())
+            .putExtra(PushOpen.DEV_THREAD, target.threadId.orEmpty())
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         return PendingIntent.getActivity(
             context,
@@ -306,6 +311,70 @@ object Push {
         runCatching { NotificationManagerCompat.from(context).notify(TAG_COMMENT, nid, builder.build()) }
     }
 
+    private fun devReplyAction(
+        context: Context,
+        rootId: Long,
+        title: String,
+        nid: Int,
+        sender: String,
+    ): Action {
+        val replyIntent = Intent(context, ReplyReceiver::class.java)
+            .setData(Uri.parse("pw://reply/dev/$rootId"))
+            .putExtra(ReplyReceiver.EXTRA_KIND, "dev")
+            .putExtra(ReplyReceiver.EXTRA_ROOT, rootId)
+            .putExtra(ReplyReceiver.EXTRA_TITLE, title)
+            .putExtra(ReplyReceiver.EXTRA_DEV_SENDER, sender)
+        val replyTap = PendingIntent.getBroadcast(
+            context,
+            nid,
+            replyIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+        )
+        val replyInput = RemoteInput.Builder(ReplyReceiver.KEY)
+            .setLabel(context.getString(R.string.push_reply_action))
+            .build()
+        return Action.Builder(
+            IconCompat.createWithResource(context, R.drawable.ic_notification),
+            context.getString(R.string.push_reply_action),
+            replyTap,
+        ).addRemoteInput(replyInput).build()
+    }
+
+    fun handleDevMessage(context: Context, data: Map<String, String>) {
+        val ctx = context.applicationContext
+        if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
+        val viewing = DevChatCache.openThread
+        if (viewing != null && (DevChatCache.isDev != true || viewing == data["sender_id"])) return
+        scope.launch {
+            val avatar = runCatching { PushArt.avatarFor(ctx, data["avatar"].orEmpty()) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                val title = data["title"].orEmpty().ifBlank { ctx.getString(R.string.push_reply_title) }
+                val body = data["body"].orEmpty().ifBlank { ctx.getString(R.string.push_dev_photo) }
+                val rootId = data["root_id"]?.toLongOrNull() ?: 9001L
+                val nid = rootId.toInt()
+                val sender = data["sender_id"].orEmpty()
+                val tap = openTap(ctx, PushOpen.CommentTarget("dev", 0, 0, sender.takeIf { it.isNotBlank() }), rootId, nid)
+                val builder = NotificationCompat.Builder(ctx, CHANNEL_COMMENTS)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setColor(Cyan.toArgb())
+                    .setContentIntent(tap)
+                    .addAction(devReplyAction(ctx, rootId, title, nid, sender))
+                    .setAutoCancel(true)
+                    .setStyle(
+                        NotificationCompat.BigTextStyle()
+                            .bigText(body)
+                            .setBigContentTitle(title),
+                    )
+                if (avatar != null) builder.setLargeIcon(avatar)
+                runCatching {
+                    NotificationManagerCompat.from(ctx).notify(TAG_DEV, nid, builder.build())
+                }
+            }
+        }
+    }
+
     fun handleAnnouncement(context: Context, data: Map<String, String>) {
         val ctx = context.applicationContext
         if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
@@ -382,8 +451,9 @@ object PushOpen {
     const val KIND = "pw_kind"
     const val TMDB = "pw_tmdb"
     const val COMMENT_ID = "pw_comment"
+    const val DEV_THREAD = "pw_dev_thread"
 
-    data class CommentTarget(val kind: String, val tmdbId: Int, val commentId: Long)
+    data class CommentTarget(val kind: String, val tmdbId: Int, val commentId: Long, val threadId: String? = null)
 
     var about by mutableStateOf(false)
     var comment by mutableStateOf<CommentTarget?>(null)
@@ -398,8 +468,9 @@ object PushOpen {
                 val tmdb = intent.getIntExtra(TMDB, 0)
                 val cid = intent.getStringExtra(COMMENT_ID)?.toLongOrNull() ?: 0L
                 val kind = intent.getStringExtra(KIND).orEmpty()
-                if (tmdb > 0 && kind.isNotEmpty()) {
-                    comment = CommentTarget(kind, tmdb, cid)
+                val thread = intent.getStringExtra(DEV_THREAD)?.takeIf { it.isNotBlank() }
+                if (kind.isNotEmpty() && (tmdb > 0 || kind == "dev")) {
+                    comment = CommentTarget(kind, tmdb, cid, thread)
                 }
                 intent.removeExtra(EXTRA)
             }
@@ -425,6 +496,10 @@ class PushService : FirebaseMessagingService() {
         AppLog.d("push msg kind=${data["kind"].orEmpty()} tmdb=${data["tmdb_id"].orEmpty()}")
         if (data["kind"] == "reply" || data["kind"] == "mention") {
             Push.handleComment(this, data)
+            return
+        }
+        if (data["kind"] == "dev_message" || data["kind"] == "dev_reaction") {
+            Push.handleDevMessage(this, data)
             return
         }
         if (data["kind"] == "announcement") {

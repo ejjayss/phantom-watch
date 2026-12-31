@@ -322,6 +322,7 @@ internal class PlayerViewModel(
             // resolve ranks banned host last, filtering it out erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }
             resolvedFormats = liveFormats
+            PlayerLateLegs.collect(scope, media, season, episode) { f -> resolvedFormats = resolvedFormats + f }
             resolvedSubs = bundle.subs
             AppLog.d("direct ${liveFormats.size} formats subs=${bundle.subs.size}")
             if (liveFormats.isEmpty()) {
@@ -340,10 +341,8 @@ internal class PlayerViewModel(
             )
             val best = liveFormats.first()
             val streamSubs = Providers.subsFor(best, bundle.subs).cached(context, best.url, best.headers, best.referer)
-            AppLog.d(
-                "direct play provider=${Providers.providerName(best)} label=${best.label} " +
-                    "height=${best.height} hls=${best.isHls} enSubs=${best.enSubs} enAudio=${best.enAudio} streamSubs=${streamSubs.size}",
-            )
+            AppLog.d("direct play provider=${Providers.providerName(best)} label=${best.label} " +
+                "height=${best.height} hls=${best.isHls} enSubs=${best.enSubs} enAudio=${best.enAudio} streamSubs=${streamSubs.size}")
             val base = Stream(
                 best.url, best.isHls, streamSubs, best.referer, null, imdb = bundle.imdb,
                 headers = best.headers, enSubs = best.enSubs, intro = best.intro, recap = best.recap, dub = best.dub,
@@ -495,20 +494,15 @@ internal class PlayerViewModel(
 
     // tmdb original language labels a dubbed file wrong, the audio track is the truth
     private fun fixBaseLang(tracks: Tracks) {
-        val cur0 = live ?: resolved ?: return
-        // dub cut carries its own language, relabelling base from it names the wrong row
-        if (cur0.dub != null) return
-        val g = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return
-        val i = (0 until g.length).firstOrNull { g.isTrackSelected(it) } ?: 0
-        val code = g.getTrackFormat(i).language ?: return
-        if (code.isBlank() || code == "und") return
-        val name = Providers.langName(code) ?: return
         val cur = live ?: resolved ?: return
+        // dub cut carries its own language, relabelling base from it names the wrong row
+        if (cur.dub != null) return
+        val name = Providers.langName(audioTrackLanguage(tracks) ?: return) ?: return
         val base = cur.dubs.firstOrNull { it.base } ?: return
         if (base.label.substringBefore(" · ") == name) return
         val dubs = Providers.relabelBase(cur.dubs, name)
         resolved = resolved?.copy(dubs = dubs)
-        if (live != null) live = live?.copy(dubs = dubs)
+        live = live?.copy(dubs = dubs)
     }
 
     val playerListener: Player.Listener = object : Player.Listener {

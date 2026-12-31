@@ -1,8 +1,8 @@
 package dev.phantomwatch
 
 import android.app.Application
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import dev.phantomwatch.core.AppLog
-import dev.phantomwatch.core.CrashReport
 import dev.phantomwatch.core.Log
 import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.data.Chart
@@ -20,10 +20,12 @@ class PhantomApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        CrashReport.install(this)
         AppLog.init(this)
         // app wide not per activity, an appfunction call wakes service with no activity
         RemoteConfig.load(this)
+        runCatching {
+            FirebaseCrashlytics.getInstance().setCustomKey("cfg", RemoteConfig.version().toString())
+        }
         TorrentEngine.init(this)
         Log.sink = AppLog::d
         TmdbHost.key = RemoteConfig.tmdbKey()

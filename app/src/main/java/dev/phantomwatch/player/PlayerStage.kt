@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,6 +54,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +81,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
@@ -92,6 +96,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -103,6 +108,7 @@ import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
 import dev.phantomwatch.ui.Slate200
 import dev.phantomwatch.ui.WorkSans
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,7 +118,7 @@ import kotlin.math.roundToInt
 enum class ZoneTap { Left, Center, Right }
 
 // one full stage width of horizontal swipe covers this much runtime
-private const val SEEK_SWIPE_MS = 90_000f
+internal const val SEEK_SWIPE_MS = 90_000f
 
 enum class SeekSide { Left, Right }
 
@@ -128,340 +134,98 @@ fun playerClock(ms: Long): String {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun PlayerStage(
-    title: String,
-    fullscreen: Boolean,
-    seekBar: Boolean = fullscreen,
-    isPlaying: Boolean,
-    stalled: Boolean,
-    positionMs: Long,
-    durationMs: Long,
-    intro: LongRange? = null,
-    recap: LongRange? = null,
-    onSkipIntro: () -> Unit = {},
-    outro: LongRange? = null,
-    onNextEpisode: (() -> Unit)? = null,
-    dubs: List<Dub> = emptyList(),
-    currentDub: String? = null,
-    onPickDub: (Dub) -> Unit = {},
-    subs: List<String> = emptyList(),
-    currentSub: String? = null,
-    subsOff: Boolean = false,
-    onPickSub: (String?) -> Unit = {},
-    providers: List<ProviderChoice> = emptyList(),
-    qualities: List<Rung> = emptyList(),
-    quality: Int = 0,
-    qualityNow: String? = null,
-    onPickQuality: (Int) -> Unit = {},
-    mode: Int = 0, safe: Boolean = false, onMode: (Int) -> Unit = {},
-    speed: Float = 1f,
-    onPickSpeed: (Float) -> Unit = {},
-    bufferedMs: Long,
-    controlsVisible: Boolean,
-    flash: String?,
-    swipeHud: SwipeHud? = null,
-    seekMark: SeekMark?,
-    seekInset: Dp = 0.dp,
-    topPad: Dp? = null,
-    paneH: Dp? = null,
-    settingsBottom: Dp = 0.dp,
-    settingsOpen: Boolean? = null,
-    onSettingsOpenChange: (Boolean) -> Unit = {},
-    shiftPx: () -> Float = { 0f },
-    videoShiftPx: () -> Float = shiftPx,
-    sheetZoneTopPx: () -> Float = { Float.MAX_VALUE },
-    onSheetDrag: (Float) -> Unit = {},
-    onSheetDragEnd: (Float) -> Unit = {},
-    titleBelow: Boolean = false,
-    lockButton: Boolean = true,
-    sidebarOpen: Boolean = false,
-    rotateButton: Boolean = false,
-    locked: Boolean,
-    subsOn: Boolean,
-    canSubs: Boolean,
-    canSettings: Boolean = true,
-    muted: Boolean = false,
-    showSpinner: Boolean = true,
-    onScrub: (Float?) -> Unit = {},
-    preview: (@Composable (Modifier) -> Unit)? = null,
-    onBack: () -> Unit,
-    onToggleMute: () -> Unit = {},
-    onVolumeKey: (Int) -> Unit = {},
-    onEpisodes: () -> Unit = {},
-    canEpisodes: Boolean = false,
-    onFullscreen: () -> Unit,
-    onTogglePlay: () -> Unit,
-    onToggleLock: () -> Unit,
-    onRotate: () -> Unit = {},
-    onSeek: (Float) -> Unit,
-    onKeySeek: ((SeekSide) -> Unit)? = null,
-    onInteract: () -> Unit,
-    onZoneTap: (ZoneTap) -> Unit,
-    onToggleSubs: () -> Unit,
-    onSwipe: (Boolean, Float) -> Unit,
-    onSwipeEnd: () -> Unit,
-    video: @Composable (Modifier) -> Unit,
-) {
-    val chromeState = LocalPlayerChrome.current
-    val controlsEnabled = chromeState.controlsEnabled
-    val controlsAlpha = chromeState.controlsAlpha
-    val zone = rememberUpdatedState(sheetZoneTopPx)
-    var headerH by remember { mutableFloatStateOf(0f) }
-    var ownSettings by remember { mutableStateOf(false) }
-    val settings = settingsOpen ?: ownSettings
-    val hostedSettings = settingsOpen != null
+fun PlayerStage(spec: StageSpec) {
+    val st = remember { StageState() }
+    val m = rememberStageMetrics(spec, st)
+    StageRoot(spec, st, m)
+}
 
-    fun setSettings(open: Boolean) {
-        if (!hostedSettings) ownSettings = open
-        onSettingsOpenChange(open)
-    }
-    val keys = onKeySeek
-    val at = StageAt(intro, recap, outro, durationMs, positionMs)
-    val stageFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (keys != null) stageFocus.requestFocus() }
-    val cfg = LocalConfiguration.current
-    val landscapePhone = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
-        cfg.smallestScreenWidthDp < 600
-    val portrait = cfg.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
-    val atEdge = fullscreen || landscapePhone
-    val ctrlIcon = if (landscapePhone) 24.dp else 20.dp
-    val ctrlBox = if (landscapePhone) 56.dp else 48.dp
-    val ctrlGap = if (landscapePhone) 6.dp else 0.dp
-    val clockSize = if (landscapePhone) 13.sp else 11.sp
-    val topInset = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
-    val edgePx = with(LocalDensity.current) { (if (atEdge) topInset else 0.dp).toPx() }
-    // one bottom inset, never two: caller lift and atEdge must not stack
-    val navPad = if (atEdge) WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() else 0.dp
-    val bottomPad = if (sidebarOpen) 0.dp else navPad
-    val edgeSides = (if (atEdge) WindowInsets.navigationBarsIgnoringVisibility else WindowInsets(0))
-        .union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-    val liveMode = rememberUpdatedState(mode)
-    val liveSafe = rememberUpdatedState(safe)
-    val livePos = rememberUpdatedState(positionMs)
-    val liveDur = rememberUpdatedState(durationMs)
-    val liveControls = rememberUpdatedState(controlsVisible)
-    // fraction swipe is previewing, null when finger is off picture
-    var seekSwipe by remember { mutableStateOf<Float?>(null) }
-    var scrubbing by remember { mutableStateOf(false) }
-    // held after release so readout fades on frame finger left it on
-    var swipeShown by remember { mutableStateOf(0f) }
-    // frame kept up until picture lands on new position, seek moves clock at once but
-    // decoder lags and old frame flashes in gap
-    var seekHold by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(seekHold) {
-        val h = seekHold ?: return@LaunchedEffect
-        val target = (h * liveDur.value).toLong()
-        delay(200)
-        repeat(20) { if (abs(livePos.value - target) > 900) delay(60) }
-        if (seekHold == h) seekHold = null
-    }
-    var seekBack by remember { mutableStateOf<Long?>(null) }
-    var seekBackJob by remember { mutableStateOf<Job?>(null) }
-    val scope = rememberCoroutineScope()
+private fun stageKeysOff(m: StageMetrics, locked: Boolean, e: androidx.compose.ui.input.key.KeyEvent): Boolean =
+    m.keys == null || m.settings || locked || e.type != KeyEventType.KeyDown
 
-    fun seekBarTo(f: Float) {
-        if (durationMs > 0) seekBack = positionMs
-        seekBackJob?.cancel()
-        seekBackJob = scope.launch {
-            delay(4000)
-            seekBack = null
-        }
-        onSeek(f)
-    }
-
-    fun endSeekSwipe() {
-        val f = seekSwipe
-        seekSwipe = null
-        onScrub(null)
-        if (f != null) {
-            seekHold = f
-            seekBarTo(f)
-        }
-    }
-    // second finger makes pinch, first finger drag would seek under it or change brightness
-    val pinch = remember { intArrayOf(0) }
-
-    fun dropSeekSwipe() {
-        seekSwipe = null
-        onScrub(null)
-    }
-    BoxWithConstraints(
-        Modifier.fillMaxSize().background(Color.Black)
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val down = awaitPointerEvent(PointerEventPass.Initial).changes.count { it.pressed }
-                        if (down > 1) {
-                            pinch[0] = 1
-                            if (seekSwipe != null) dropSeekSwipe()
-                        } else if (down == 0) {
-                            pinch[0] = 0
-                        }
-                    }
-                }
-            }
-            .pointerInput(locked) {
-                var startSide = 0
-                var accX = 0f
-                var accY = 0f
-                var vertical = false
-                var horizontal = false
-                var seekFrom = 0f
-                var sheetZone = false
-                var seekZone = false
-                var fromEdge = false
-                val vel = VelocityTracker()
-                detectDragGestures(
-                    onDragStart = {
-                        val mid = size.width / 2f
-                        val dead = 40.dp.toPx()
-                        fromEdge = it.y < edgePx
-                        startSide = when {
-                            fromEdge -> 0
-                            it.x < mid - dead -> 1
-                            it.x > mid + dead -> 2
-                            else -> 0
-                        }
-                        accX = 0f
-                        accY = 0f
-                        vertical = false
-                        horizontal = false
-                        seekFrom = if (liveDur.value > 0) {
-                            (livePos.value.toFloat() / liveDur.value).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                        sheetZone = !fromEdge && it.y >= zone.value()
-                        // seek bar and button row own their own gestures, a horizontal drag
-                        // starting there must not also become a picture seek
-                        seekZone = liveControls.value && !fromEdge && it.y >= size.height - (
-                            8.dp.toPx() + maxOf(seekInset, bottomPad).toPx() +
-                                (if (seekBar) 24.dp.toPx() else 12.dp.toPx()) + ctrlBox.toPx()
-                        )
-                        vel.resetTracking()
-                    },
-                    onDragEnd = {
-                        if (pinch[0] != 0) {
-                            dropSeekSwipe()
-                            onSwipeEnd()
-                        } else if (sheetZone) onSheetDragEnd(vel.calculateVelocity().y)
-                        else if (horizontal) endSeekSwipe()
-                        else if (vertical) onSwipeEnd()
-                    },
-                    onDragCancel = {
-                        if (pinch[0] != 0) {
-                            dropSeekSwipe()
-                            onSwipeEnd()
-                        } else if (sheetZone) onSheetDragEnd(0f)
-                        else if (horizontal) endSeekSwipe()
-                        else if (vertical) onSwipeEnd()
-                    },
-                    onDrag = { change, drag ->
-                        if (!fromEdge) {
-                            if (sheetZone) {
-                                vel.addPointerInputChange(change)
-                                change.consume()
-                                onSheetDrag(drag.y)
-                            } else if (!seekZone && !locked && pinch[0] == 0) {
-                                accX += drag.x
-                                accY += drag.y
-                                if (!vertical && !horizontal) {
-                                    if (abs(accY) > abs(accX) * 1.5f && abs(accY) > 24f) {
-                                        vertical = true
-                                    } else if (abs(accX) > abs(accY) * 1.5f && abs(accX) > 24f) {
-                                        horizontal = true
-                                    }
-                                }
-                                if (vertical && startSide != 0) {
-                                    change.consume()
-                                    onSwipe(startSide == 1, drag.y)
-                                } else if (horizontal) {
-                                    change.consume()
-                                    val dur = liveDur.value
-                                    if (dur > 0) {
-                                        // full stage width is fixed span, predictable at any length
-                                        val span = size.width.toFloat().coerceAtLeast(1f)
-                                        val f = (seekFrom + accX / span * SEEK_SWIPE_MS / dur).coerceIn(0f, 1f)
-                                        seekSwipe = f
-                                        swipeShown = f
-                                        onScrub(f)
-                                    }
-                                }
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+@Suppress("LongMethod")
+private fun StageRoot(spec: StageSpec, st: StageState, m: StageMetrics) {
+    with(spec) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().background(Color.Black)
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitPointerEvent(PointerEventPass.Initial).changes.count { it.pressed }
+                            if (down > 1) {
+                                st.pinch[0] = 1
+                                if (st.seekSwipe != null) m.dropSeekSwipe()
+                            } else if (down == 0) {
+                                st.pinch[0] = 0
                             }
                         }
-                    },
-                )
-            }
-            .then(if (landscapePhone && !locked) Modifier.pinchZoom({ liveMode.value }, { liveSafe.value }, onMode) else Modifier)
-            .focusRequester(stageFocus)
-            .focusTarget()
-            .onPreviewKeyEvent { e ->
-                if (e.type == KeyEventType.KeyDown && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) {
-                    if (e.key == Key.VolumeMute) onToggleMute() else onVolumeKey(if (e.key == Key.VolumeUp) 1 else -1)
-                    return@onPreviewKeyEvent true
+                    }
                 }
-                if (keys == null || e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                onInteract()
-                when {
-                    e.key == Key.Escape && settings -> {
-                        setSettings(false)
-                        true
-                    }
-                    settings || locked -> false
-                    e.key == Key.DirectionLeft -> {
-                        keys(SeekSide.Left)
-                        true
-                    }
-                    e.key == Key.DirectionRight -> {
-                        keys(SeekSide.Right)
-                        true
-                    }
-                    e.key == Key.M -> {
-                        onToggleMute()
-                        true
-                    }
-                    e.key == Key.F -> {
-                        onFullscreen()
-                        true
-                    }
-                    e.key == Key.N && at.inOutro -> {
-                        onNextEpisode?.invoke()
-                        true
-                    }
-                    e.key == Key.S && at.inIntro -> {
-                        onSkipIntro()
-                        true
-                    }
-                    else -> false
+                .pointerInput(locked) {
+                    val dragState = StageDrag(spec, st, m, this)
+                    detectDragGestures(
+                        onDragStart = { dragState.start(it) },
+                        onDragEnd = { dragState.end() },
+                        onDragCancel = { dragState.cancel() },
+                        onDrag = { change, delta -> dragState.drag(change, delta) },
+                    )
                 }
-            }
-            .onKeyEvent { e ->
-                if (keys == null || settings || locked || e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                when (e.key) {
-                    Key.Spacebar, Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
-                        onInteract()
-                        onTogglePlay()
-                        true
+                .then(if (m.landscapePhone && !locked) Modifier.pinchZoom({ m.liveMode.value }, { m.liveSafe.value }, onMode) else Modifier)
+                .focusRequester(m.stageFocus)
+                .focusTarget()
+                .onPreviewKeyEvent { e -> stageKeyPreview(spec, m, e) }
+                .onKeyEvent { e ->
+                    if (stageKeysOff(m, locked, e)) return@onKeyEvent false
+                    when (e.key) {
+                        Key.Spacebar, Key.Enter, Key.NumPadEnter, Key.DirectionCenter -> {
+                            onInteract()
+                            onTogglePlay()
+                            true
+                        }
+                        else -> false
                     }
-                    else -> false
-                }
-            },
-    ) {
-        val seeking = seekSwipe != null || seekHold != null
+                },
+        ) {
+            StageVideoLayer(spec, st, m)
+            StageZoneTaps(spec)
+            StageChromeBar(spec, st, m)
+            StageCenterPlay(spec, st, m)
+            StageLockButton(spec)
+            StageRotateButton(spec)
+            // first in child order would sit under scrim Box
+            StageTopBar(spec, st, m)
+            StageBottomSeekBar(spec, m)
+            StageFlash(spec, maxHeight)
+            StageSwipeHud(spec, m, maxWidth)
+            StageSeekMark(spec)
+            StagePills(spec, st, m)
+            StageSpinner(spec, st, m)
+            StageSettingsHost(spec, st, m)
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageVideoLayer(spec: StageSpec, st: StageState, m: StageMetrics) {
+    with(spec) {
+        val seeking = st.seekSwipe != null || st.seekHold != null
         Box(Modifier.zIndex(if (seeking) 1f else 0f)) {
-            CompositionLocalProvider(LocalSeekSwipe provides (seekSwipe ?: seekHold)) {
+            CompositionLocalProvider(LocalSeekSwipe provides (st.seekSwipe ?: st.seekHold)) {
                 video(Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) })
             }
         }
-        // frame painted by video, only place that knows where pinch zoom put picture,
+        // frame painted by video, only place that knows where st.pinch zoom put picture,
         // this layer is bar and clock
         AnimatedVisibility(
-            visible = seekSwipe != null,
+            visible = st.seekSwipe != null,
             enter = fadeIn(tween(120, easing = FastOutSlowInEasing)),
             exit = fadeOut(tween(220, easing = FastOutSlowInEasing)),
             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().zIndex(2f),
         ) {
-            val at = (swipeShown * liveDur.value).toLong()
+            val previewAt = (st.swipeShown * m.liveDur.value).toLong()
             // bar keeps shape its mode rests on, chrome bar above button row in fullscreen,
             // slim edge bar everywhere else
             Column(
@@ -470,23 +234,23 @@ fun PlayerStage(
                     .then(
                         if (fullscreen) {
                             Modifier.padding(horizontal = 16.dp)
-                                .padding(bottom = 8.dp + maxOf(seekInset, bottomPad))
+                                .padding(bottom = 8.dp + maxOf(seekInset, m.bottomPad))
                         } else {
-                            Modifier.padding(bottom = maxOf(seekInset, bottomPad))
+                            Modifier.padding(bottom = maxOf(seekInset, m.bottomPad))
                         },
                     )
-                    .windowInsetsPadding(edgeSides),
+                    .windowInsetsPadding(m.edgeSides),
             ) {
                 Text(
-                    playerClock(at),
+                    playerClock(previewAt),
                     color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp)
                         .clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.6f))
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
                 PlayerSeekBar(
-                    positionMs = at,
-                    durationMs = liveDur.value,
+                    positionMs = previewAt,
+                    durationMs = m.liveDur.value,
                     bufferedMs = bufferedMs,
                     slim = !fullscreen,
                     // stage owns finger, bar here is readout and must not take it
@@ -499,9 +263,16 @@ fun PlayerStage(
                 )
                 // button row sits under bar in chrome, its height keeps bar on line it always
                 // sits on rather than dropping to edge
-                if (fullscreen) Spacer(Modifier.height(ctrlBox))
+                if (fullscreen) Spacer(Modifier.height(m.ctrlBox))
             }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageZoneTaps(spec: StageSpec) {
+    with(spec) {
         Row(Modifier.fillMaxSize()) {
             ZoneTap.entries.forEach { side ->
                 Box(
@@ -515,122 +286,15 @@ fun PlayerStage(
                 )
             }
         }
-        var longStall by remember { mutableStateOf(false) }
-        LaunchedEffect(stalled) {
-            if (stalled) {
-                delay(3000)
-                longStall = true
-            } else {
-                longStall = false
-            }
-        }
-        val chrome = controlsVisible && !locked && swipeHud == null && seekSwipe == null
-        val controlAlpha = 0.4f + 0.6f * controlsAlpha.coerceIn(0f, 1f)
-        val controlTint = Color.White.copy(alpha = controlAlpha)
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageCenterPlay(spec: StageSpec, st: StageState, m: StageMetrics) {
+    with(spec) {
         AnimatedVisibility(
-            visible = chrome,
-            enter = fadeIn(tween(250, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(250, easing = FastOutSlowInEasing)),
-        ) {
-            Box(Modifier.fillMaxSize()) {
-                Box(
-                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
-                        .offset { IntOffset(0, headerH.roundToInt()) },
-                )
-                Column(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                        .padding(horizontal = 16.dp).padding(bottom = 8.dp + maxOf(seekInset, bottomPad))
-                        .windowInsetsPadding(edgeSides),
-                ) {
-                    if (seekBar) {
-                        PlayerSeekBar(
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            bufferedMs = bufferedMs,
-                            slim = false,
-                            locked = locked || !controlsEnabled,
-                            thumb = true,
-                            onSeek = ::seekBarTo,
-                            onInteract = onInteract,
-                            onScrub = { f -> scrubbing = f != null
-                                onScrub(f) },
-                            preview = preview,
-                            modifier = Modifier.zIndex(1f),
-                        )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(ctrlGap),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "${playerClock(positionMs)} / ${playerClock(durationMs)}",
-                            color = Slate200.copy(alpha = controlAlpha),
-                            fontSize = clockSize, fontFamily = WorkSans,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (fullscreen && landscapePhone && canEpisodes) {
-                            Row(
-                                Modifier.height(ctrlBox).widthIn(min = ctrlBox)
-                                    .clip(RoundedCornerShape(28.dp))
-                                    .focusRing(RoundedCornerShape(28.dp)).clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                                        enabled = controlsEnabled,
-                                    ) { onEpisodes() }
-                                    .padding(horizontal = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                Text(
-                                    stringResource(R.string.player_episodes_short),
-                                    color = controlTint, fontSize = 12.sp, fontFamily = WorkSans,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Icon(
-                                    painterResource(R.drawable.ic_episodes),
-                                    contentDescription = stringResource(R.string.player_episodes),
-                                    tint = controlTint, modifier = Modifier.size(ctrlIcon),
-                                )
-                            }
-                        }
-                        Box(
-                            Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                                enabled = controlsEnabled,
-                            ) { onToggleMute() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painterResource(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on),
-                                contentDescription = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
-                                tint = controlTint, modifier = Modifier.size(ctrlIcon),
-                            )
-                        }
-                        Box(
-                            Modifier.size(ctrlBox).clip(CircleShape).focusRing().clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(color = Color.White.copy(alpha = 0.22f)),
-                                enabled = controlsEnabled,
-                            ) { onFullscreen() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painterResource(if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen),
-                                contentDescription =
-                                    if (fullscreen) stringResource(R.string.player_exit_fullscreen) else stringResource(R.string.player_enter_fullscreen),
-                                tint = controlTint, modifier = Modifier.size(ctrlIcon),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        AnimatedVisibility(
-            visible = chrome && !stalled && !scrubbing,
+            visible = m.chrome && !stalled && !st.scrubbing,
             enter = fadeIn(tween(250, easing = FastOutSlowInEasing)) + scaleIn(
                 tween(300, easing = FastOutSlowInEasing), initialScale = 0.85f,
             ),
@@ -656,6 +320,13 @@ fun PlayerStage(
                 }
             }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageLockButton(spec: StageSpec) {
+    with(spec) {
         AnimatedVisibility(
             visible = fullscreen && lockButton && !sidebarOpen && controlsVisible && swipeHud == null,
             enter = fadeIn(tween(250, easing = FastOutSlowInEasing)),
@@ -679,6 +350,13 @@ fun PlayerStage(
                 )
             }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageRotateButton(spec: StageSpec) {
+    with(spec) {
         AnimatedVisibility(
             visible = fullscreen && rotateButton && controlsVisible && swipeHud == null,
             enter = fadeIn(tween(250, easing = FastOutSlowInEasing)),
@@ -702,23 +380,29 @@ fun PlayerStage(
                 )
             }
         }
-        // first in child order would sit under scrim Box
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageTopBar(spec: StageSpec, st: StageState, m: StageMetrics) {
+    with(spec) {
         AnimatedVisibility(
-            visible = chrome,
+            visible = m.chrome,
             enter = fadeIn(tween(250, easing = FastOutSlowInEasing)),
             exit = fadeOut(tween(150, easing = FastOutSlowInEasing)),
         ) {
             Column(
                 Modifier.fillMaxWidth()
-                    .onGloballyPositioned { headerH = it.size.height.toFloat() }
+                    .onGloballyPositioned { st.headerH = it.size.height.toFloat() }
                     .then(
                         when {
                             topPad != null -> Modifier.padding(top = topPad)
-                            landscapePhone -> Modifier
-                                .padding(top = (topInset - 12.dp).coerceAtLeast(0.dp))
+                            m.landscapePhone -> Modifier
+                                .padding(top = (m.topInset - 12.dp).coerceAtLeast(0.dp))
                                 .windowInsetsPadding(WindowInsets.displayCutout)
                                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                            atEdge -> Modifier
+                            m.atEdge -> Modifier
                                 .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                                 .windowInsetsPadding(WindowInsets.displayCutout)
                                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
@@ -731,15 +415,15 @@ fun PlayerStage(
                     fullscreen = fullscreen,
                     titleBelow = titleBelow,
                     canSettings = canSettings,
-                    topGap = if (landscapePhone) 2.dp else 8.dp,
+                    topGap = if (m.landscapePhone) 2.dp else 8.dp,
                     large = fullscreen && seekBar && !titleBelow && LocalConfiguration.current.smallestScreenWidthDp >= 600,
                     subsOn = subsOn,
                     canSubs = canSubs,
-                    settingsOn = settings,
+                    settingsOn = m.settings,
                     onSettings = {
-                        setSettings(!settings)
+                        m.setSettings(!m.settings)
                         onInteract()
-                        AppLog.d(if (!settings) "settings open" else "settings close")
+                        AppLog.d(if (!m.settings) "settings open" else "settings close")
                     },
                     onBack = onBack,
                     onFullscreen = onFullscreen,
@@ -747,6 +431,13 @@ fun PlayerStage(
                 )
             }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageBottomSeekBar(spec: StageSpec, m: StageMetrics) {
+    with(spec) {
         if (!seekBar || (!controlsVisible && !fullscreen)) {
             PlayerSeekBar(
                 positionMs = positionMs,
@@ -755,16 +446,23 @@ fun PlayerStage(
                 slim = !controlsVisible,
                 locked = locked,
                 thumb = false,
-                onSeek = ::seekBarTo,
+                onSeek = m.seekBarTo,
                 onInteract = { if (controlsVisible) onInteract() },
                 onScrub = onScrub,
                 preview = preview,
                 modifier = Modifier.align(Alignment.BottomStart)
                     .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                    .padding(bottom = maxOf(seekInset, bottomPad))
-                    .windowInsetsPadding(edgeSides),
+                    .padding(bottom = maxOf(seekInset, m.bottomPad))
+                    .windowInsetsPadding(m.edgeSides),
             )
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageFlash(spec: StageSpec, maxHeight: Dp) {
+    with(spec) {
         if (flash != null) {
             Text(
                 flash, color = Color.White, fontSize = 16.sp, fontFamily = WorkSans, fontWeight = FontWeight.Bold,
@@ -774,20 +472,34 @@ fun PlayerStage(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageSwipeHud(spec: StageSpec, m: StageMetrics, maxWidth: Dp) {
+    with(spec) {
         val hud = swipeHud
         var lastHud by remember { mutableStateOf<SwipeHud?>(null) }
         LaunchedEffect(hud) { if (hud != null) lastHud = hud }
         val shownHud = hud ?: lastHud
-        val hudW = if (portrait) minOf(maxWidth * 0.5f, 180.dp) else minOf(maxWidth * 0.62f, 220.dp)
+        val hudW = if (m.portrait) minOf(maxWidth * 0.5f, 180.dp) else minOf(maxWidth * 0.62f, 220.dp)
         AnimatedVisibility(
             visible = hud != null,
             enter = fadeIn(tween(120)),
             exit = fadeOut(tween(200)),
             modifier = Modifier.align(Alignment.TopCenter)
-                .padding(top = (topPad ?: if (atEdge) topInset else 0.dp) + 12.dp),
+                .padding(top = (topPad ?: if (m.atEdge) m.topInset else 0.dp) + 12.dp),
         ) {
             shownHud?.let { SwipeHudPill(it, Modifier.width(hudW)) }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageSeekMark(spec: StageSpec) {
+    with(spec) {
         val mark = seekMark
         var lastMark by remember { mutableStateOf<SeekMark?>(null) }
         LaunchedEffect(mark) { if (mark != null) lastMark = mark }
@@ -807,41 +519,55 @@ fun PlayerStage(
                 }
             }
         }
-        LaunchedEffect(at.inOutro) { if (at.inOutro) AppLog.d("outro pill on ${positionMs / 1000}s") }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StagePills(spec: StageSpec, st: StageState, m: StageMetrics) {
+    with(spec) {
+        LaunchedEffect(m.at.inOutro) { if (m.at.inOutro) AppLog.d("outro pill on ${positionMs / 1000}s") }
         val pillLift by animateDpAsState(
-            targetValue = if (controlsVisible) 16.dp + ctrlBox + if (seekBar) 24.dp else 0.dp else 16.dp,
+            targetValue = if (controlsVisible) 16.dp + m.ctrlBox + if (seekBar) 24.dp else 0.dp else 16.dp,
             animationSpec = tween(220, easing = FastOutSlowInEasing),
             label = "skipPillLift",
         )
-        if (at.inIntro || at.inOutro) {
+        if (m.at.inIntro || m.at.inOutro) {
             PlayerPill(
-                text = stringResource(pillText(at.inRecap, at.inIntro)),
-                compact = portrait && !fullscreen,
+                text = stringResource(pillText(m.at.inRecap, m.at.inIntro)),
+                compact = m.portrait && !fullscreen,
                 modifier = Modifier.align(Alignment.BottomEnd)
                     .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                    .padding(end = 16.dp, bottom = maxOf(seekInset, bottomPad) + pillLift)
-                    .windowInsetsPadding(edgeSides),
-            ) { if (at.inIntro || at.inRecap) onSkipIntro() else onNextEpisode?.invoke() }
+                    .padding(end = 16.dp, bottom = maxOf(seekInset, m.bottomPad) + pillLift)
+                    .windowInsetsPadding(m.edgeSides),
+            ) { if (m.at.inIntro || m.at.inRecap) onSkipIntro() else onNextEpisode?.invoke() }
         }
-        seekBack?.let { back ->
+        st.seekBack?.let { back ->
             if (durationMs > 0) {
                 PlayerPill(
                     text = stringResource(R.string.player_seek_back),
                     icon = R.drawable.ic_revert,
                     iconBefore = true,
                     iconSize = 16.dp,
-                    compact = portrait && !fullscreen,
+                    compact = m.portrait && !fullscreen,
                     modifier = Modifier.align(Alignment.BottomEnd)
                         .offset { IntOffset(0, -shiftPx().roundToInt()) }
-                        .padding(end = 16.dp, bottom = maxOf(seekInset, bottomPad) + pillLift)
-                        .windowInsetsPadding(edgeSides),
+                        .padding(end = 16.dp, bottom = maxOf(seekInset, m.bottomPad) + pillLift)
+                        .windowInsetsPadding(m.edgeSides),
                 ) {
-                    seekBackJob?.cancel()
-                    seekBack = null
+                    st.seekBackJob?.cancel()
+                    st.seekBack = null
                     onSeek(back.toFloat() / durationMs)
                 }
             }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageSpinner(spec: StageSpec, st: StageState, m: StageMetrics) {
+    with(spec) {
         AnimatedVisibility(
             visible = stalled && showSpinner,
             enter = fadeIn(tween(180, easing = FastOutSlowInEasing)),
@@ -849,42 +575,246 @@ fun PlayerStage(
             modifier = Modifier.fillMaxSize().offset { IntOffset(0, -(videoShiftPx() / 2f).roundToInt()) },
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (chromeState.torrentStarted) {
-                    if (longStall) {
+                if (m.chromeState.torrentStarted) {
+                    if (st.longStall) {
                         CircularProgressIndicator(color = Cyan, modifier = Modifier.size(48.dp))
                     }
                 } else {
                     PlayerLoader(
                         torrentStageMessage(
-                            chromeState.torrentStage,
-                            chromeState.torrentRetrying,
-                            chromeState.resolvingProviders,
+                            m.chromeState.torrentStage,
+                            m.chromeState.torrentRetrying,
+                            m.chromeState.resolvingProviders,
                         ) ?: stringResource(R.string.player_buffering_stream),
                     )
                 }
             }
         }
-        if (settings && !hostedSettings) {
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageSettingsHost(spec: StageSpec, st: StageState, m: StageMetrics) {
+    with(spec) {
+        if (m.settings && !m.hostedSettings) {
             PlayerSettingsMenu(
-                topPad = with(LocalDensity.current) { headerH.toDp() } + 4.dp,
-                paneH = paneH,
-                qualities = qualities,
-                quality = quality,
-                qualityNow = qualityNow,
-                onPickQuality = onPickQuality,
-                speed = speed,
-                onPickSpeed = onPickSpeed,
-                dubs = dubs,
-                current = currentDub,
-                onPick = onPickDub,
-                subs = subs,
-                currentSub = currentSub,
-                subsOff = subsOff,
-                onPickSub = onPickSub,
-                providers = providers,
-                onDismiss = { setSettings(false) },
-                bottomPad = settingsBottom,
+                SettingsMenu(
+                    topPad = with(LocalDensity.current) { st.headerH.toDp() } + 4.dp,
+                    paneH = paneH,
+                    qualities = qualities,
+                    quality = quality,
+                    qualityNow = qualityNow,
+                    onPickQuality = onPickQuality,
+                    speed = speed,
+                    onPickSpeed = onPickSpeed,
+                    dubs = dubs,
+                    current = currentDub,
+                    onPick = onPickDub,
+                    subs = subs,
+                    currentSub = currentSub,
+                    subsOff = subsOff,
+                    onPickSub = onPickSub,
+                    providers = providers,
+                    onDismiss = { m.setSettings(false) },
+                    bottomPad = settingsBottom,
+                ),
             )
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun StageControlRow(spec: StageSpec, m: StageMetrics) {
+    with(spec) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(m.ctrlGap),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${playerClock(positionMs)} / ${playerClock(durationMs)}",
+                color = Slate200.copy(alpha = m.controlAlpha),
+                fontSize = m.clockSize, fontFamily = WorkSans,
+                modifier = Modifier.weight(1f),
+            )
+            StageEpisodesChip(spec, m)
+            StageRoundButton(
+                icon = if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume_on,
+                description = if (muted) stringResource(R.string.player_unmute) else stringResource(R.string.player_mute),
+                m = m,
+                onClick = onToggleMute,
+            )
+            StageRoundButton(
+                icon = if (fullscreen) R.drawable.ic_fullscreen_exit else R.drawable.ic_fullscreen,
+                description = if (fullscreen) stringResource(R.string.player_exit_fullscreen)
+                else stringResource(R.string.player_enter_fullscreen),
+                m = m,
+                onClick = onFullscreen,
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun BoxScope.StageChromeBar(spec: StageSpec, st: StageState, m: StageMetrics) {
+    with(spec) {
+        LaunchedEffect(stalled) {
+            if (stalled) {
+                delay(3000)
+                st.longStall = true
+            } else {
+                st.longStall = false
+            }
+        }
+        val chrome = controlsVisible && !locked && swipeHud == null && st.seekSwipe == null
+        val controlAlpha = 0.4f + 0.6f * m.controlsAlpha.coerceIn(0f, 1f)
+        val controlTint = Color.White.copy(alpha = controlAlpha)
+        AnimatedVisibility(
+            visible = m.chrome,
+            enter = fadeIn(tween(250, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(250, easing = FastOutSlowInEasing)),
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f))
+                        .offset { IntOffset(0, st.headerH.roundToInt()) },
+                )
+                Column(
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .offset { IntOffset(0, -shiftPx().roundToInt()) }
+                        .padding(horizontal = 16.dp).padding(bottom = 8.dp + maxOf(seekInset, m.bottomPad))
+                        .windowInsetsPadding(m.edgeSides),
+                ) {
+                    if (seekBar) {
+                        PlayerSeekBar(
+                            positionMs = positionMs,
+                            durationMs = durationMs,
+                            bufferedMs = bufferedMs,
+                            slim = false,
+                            locked = locked || !m.controlsEnabled,
+                            thumb = true,
+                            onSeek = m.seekBarTo,
+                            onInteract = onInteract,
+                            onScrub = { f -> st.scrubbing = f != null
+                                onScrub(f) },
+                            preview = preview,
+                            modifier = Modifier.zIndex(1f),
+                        )
+                    }
+                    StageControlRow(spec, m)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StageRoundButton(icon: Int, description: String, m: StageMetrics, onClick: () -> Unit) {
+    Box(
+        Modifier.size(m.ctrlBox).clip(CircleShape).focusRing().clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+            enabled = m.controlsEnabled,
+        ) { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = description,
+            tint = m.controlTint, modifier = Modifier.size(m.ctrlIcon),
+        )
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun StageEpisodesChip(spec: StageSpec, m: StageMetrics) {
+    with(spec) {
+        if (fullscreen && m.landscapePhone && canEpisodes) {
+            Row(
+                Modifier.height(m.ctrlBox).widthIn(min = m.ctrlBox)
+                    .clip(RoundedCornerShape(28.dp))
+                    .focusRing(RoundedCornerShape(28.dp)).clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = Color.White.copy(alpha = 0.22f)),
+                        enabled = m.controlsEnabled,
+                    ) { onEpisodes() }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    stringResource(R.string.player_episodes_short),
+                    color = m.controlTint, fontSize = 12.sp, fontFamily = WorkSans,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    painterResource(R.drawable.ic_episodes),
+                    contentDescription = stringResource(R.string.player_episodes),
+                    tint = m.controlTint, modifier = Modifier.size(m.ctrlIcon),
+                )
+            }
+        }
+    }
+}
+
+private fun stageKeyPreview(spec: StageSpec, m: StageMetrics, e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+    with(spec) {
+        if (e.type == KeyEventType.KeyDown && (e.key == Key.VolumeUp || e.key == Key.VolumeDown || e.key == Key.VolumeMute)) {
+            if (e.key == Key.VolumeMute) onToggleMute() else onVolumeKey(if (e.key == Key.VolumeUp) 1 else -1)
+            return true
+        }
+        if (m.keys == null || e.type != KeyEventType.KeyDown) return false
+        onInteract()
+        return stageKeyAction(spec, m, e.key)
+    }
+}
+
+private fun stageKeyAction(spec: StageSpec, m: StageMetrics, key: Key): Boolean {
+    with(spec) {
+        if (key == Key.Escape && m.settings) {
+            m.setSettings(false)
+            return true
+        }
+        if (m.settings || locked) return false
+        return stageSeekKey(spec, m, key) || stageMiscKey(spec, m, key)
+    }
+}
+
+private fun stageSeekKey(spec: StageSpec, m: StageMetrics, key: Key): Boolean {
+    with(spec) {
+        return when (key) {
+            Key.DirectionLeft -> {
+                m.keys?.invoke(SeekSide.Left)
+                true
+            }
+            Key.DirectionRight -> {
+                m.keys?.invoke(SeekSide.Right)
+                true
+            }
+            else -> false
+        }
+    }
+}
+
+private fun stageMiscKey(spec: StageSpec, m: StageMetrics, key: Key): Boolean {
+    with(spec) {
+        return when (key) {
+            Key.M -> {
+                onToggleMute()
+                true
+            }
+            Key.F -> {
+                onFullscreen()
+                true
+            }
+            Key.N -> m.at.inOutro.also { if (it) onNextEpisode?.invoke() }
+            Key.S -> m.at.inIntro.also { if (it) onSkipIntro() }
+            else -> false
         }
     }
 }

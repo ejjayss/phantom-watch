@@ -609,10 +609,10 @@ internal fun CommentsSheet(
                                             .clip(RoundedCornerShape(50))
                                             .background(MetaInk.copy(alpha = 0.45f)),
                                     )
-                                    ReactionRow { index ->
+                                    ReactionRow({ index ->
                                         castComment(target, vm.reactionValue(index))
                                         closeActions()
-                                    }
+                                    }, modifier = Modifier.fillMaxWidth())
                                     if (target.mine) {
                                         ActionRow(R.drawable.ic_edit, stringResource(R.string.comments_edit)) {
                                             closeActions()
@@ -647,29 +647,6 @@ internal fun CommentsSheet(
             }
         }
     }
-}
-
-@Composable
-private fun ReactionRow(onPick: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 25.dp, top = 14.dp, end = 25.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ReactionFiles.forEachIndexed { index, file ->
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).clickable { onPick(index) },
-                contentAlignment = Alignment.Center,
-            ) {
-                ReactionArt(file, 36.dp)
-            }
-        }
-    }
-    Text(
-        stringResource(R.string.comments_react), color = MetaInk, fontSize = 16.sp,
-        fontFamily = WorkSans, textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
-    )
 }
 
 @Composable

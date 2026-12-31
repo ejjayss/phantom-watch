@@ -200,6 +200,7 @@ enum class SettingsAction {
     Licences,
     Privacy,
     ReportProblem,
+    MessageDeveloper,
     GetPhantom,
     Announcements,
     PreferredLanguage,

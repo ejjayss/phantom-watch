@@ -104,6 +104,40 @@ internal fun LogsScreen(onBack: () -> Unit) {
 }
 
 @Composable
+internal fun LogsViewerScreen(lines: List<String>, title: String, onBack: () -> Unit) {
+    val clip = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    val visible = remember(lines, query) {
+        val q = query.trim()
+        if (q.isEmpty()) lines.mapIndexed { i, line -> i to line }
+        else lines.mapIndexed { i, line -> i to line }.filter { it.second.contains(q, ignoreCase = true) }
+    }
+    val listState = rememberLazyListState()
+    BackHandler(onBack = onBack)
+    LaunchedEffect(visible.size, query) {
+        if (visible.isNotEmpty() && query.isBlank()) listState.scrollToItem(visible.lastIndex)
+    }
+    Box(
+        Modifier.fillMaxSize().background(Bg).windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(Modifier.fillMaxHeight().widthIn(max = 760.dp).fillMaxWidth()) {
+            LogsTopBar(visible.size, onBack, title)
+            LogsSearch(query) { query = it }
+            LogsBody(visible, listState, Modifier.fillMaxWidth().weight(1f))
+            LogsFooter(
+                onClear = null,
+                onCopy = {
+                    clip.setText(AnnotatedString(visible.joinToString("\n") { it.second }))
+                    Toast.makeText(ctx, R.string.logs_copied, Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
+    }
+}
+
+@Composable
 private fun LogsBody(lines: List<Pair<Int, String>>, state: LazyListState, modifier: Modifier) {
     if (lines.isEmpty()) {
         Box(modifier, contentAlignment = Alignment.Center) {
@@ -150,14 +184,16 @@ private fun LogLine(index: Int, line: String) {
 }
 
 @Composable
-private fun LogsFooter(onClear: () -> Unit, onCopy: () -> Unit) {
+private fun LogsFooter(onClear: (() -> Unit)?, onCopy: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onClear) {
-            Text(stringResource(R.string.approot_logs_clear), color = Slate300, fontFamily = WorkSans)
+        if (onClear != null) {
+            TextButton(onClick = onClear) {
+                Text(stringResource(R.string.approot_logs_clear), color = Slate300, fontFamily = WorkSans)
+            }
         }
         TextButton(onClick = onCopy) {
             Text(stringResource(R.string.approot_logs_copy), color = Cyan, fontFamily = WorkSans)
@@ -166,7 +202,7 @@ private fun LogsFooter(onClear: () -> Unit, onCopy: () -> Unit) {
 }
 
 @Composable
-private fun LogsTopBar(count: Int, onBack: () -> Unit) {
+private fun LogsTopBar(count: Int, onBack: () -> Unit, title: String? = null) {
     Row(
         Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -184,7 +220,7 @@ private fun LogsTopBar(count: Int, onBack: () -> Unit) {
         }
         Spacer(Modifier.size(4.dp))
         Text(
-            stringResource(R.string.you_about_logs),
+            title ?: stringResource(R.string.you_about_logs),
             color = Slate100,
             fontSize = 20.sp,
             fontFamily = WorkSans,

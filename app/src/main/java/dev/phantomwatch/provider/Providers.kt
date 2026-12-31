@@ -11,11 +11,17 @@ import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
 import dev.phantomwatch.data.withDub
 import dev.phantomwatch.provider.DeadHosts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -41,6 +47,13 @@ data class VideoFormat(
 )
 
 object Providers {
+    data class LateLeg(
+        val tmdbId: String, val kind: String, val season: String, val episode: String,
+        val formats: List<VideoFormat>, val subs: List<Sub>,
+    )
+
+    val lateLegs = MutableSharedFlow<LateLeg>(extraBufferCapacity = 16)
+
     @Volatile
     internal var bridgeOverride: ProviderBridge? = null
 
@@ -135,63 +148,101 @@ object Providers {
             if (TorrentEngine.providersOff()) return@withContext Triple(emptyList(), emptyList(), null)
             AppLog.d("direct $kind/$tmdbId s=$season e=$episode \"$title\"")
             withTimeoutOrNull(40000) {
-                coroutineScope {
-                    val t0 = System.currentTimeMillis()
-                    val imdb = async { Tmdb.imdbOf(tmdbId, kind, RemoteConfig.tmdbKey()) }
-                    val order = listOf("hianime", "allanime", "paradise", "rock", "vix", "zee", "vap", "vidlink")
-                    val imdbLegs = setOf("vap", "vidora")
-                    val names = order + RemoteConfig.providerNames().filter { it !in order }
-                    val ch = Channel<LegResult>(Channel.UNLIMITED)
-                    val jobs = names.map { name ->
-                        launch {
-                            val tLeg = System.currentTimeMillis()
-                            if (!RemoteConfig.isEnabled(name)) {
-                                ch.send(LegResult(name, emptyList(), emptyList(), true, 0, kind = "skipped"))
-                                return@launch
-                            }
-                            val imdbArg = if (name in imdbLegs) imdb.await() else null
-                            val args = jsArgs(name, tmdbId, kind, season, episode, title, imdbArg)
-                            val js = bridge.resolve(name, args, legBudget(name))
-                            if (js == null) AppLog.d("leg $name no js result")
-                            // dead bridge is not provider outage, kind keeps it out of leg stats
-                            val formats = formatsOf(js)
-                            val kind = legKind(js, formats)
-                            val skipped = kind == "dead" || kind == "skipped"
-                            // head of order carries 1080p subs dubs, its hosts survive hang
-                            if (name == order.first()) formats.forEach { DeadHosts.keepHost(it.url) }
-                            ch.send(
-                                LegResult(
-                                    name,
-                                    formats,
-                                    subsOf(js),
-                                    skipped,
-                                    System.currentTimeMillis() - tLeg,
-                                    kind = kind,
-                                ),
-                            )
-                        }
+                val t0 = System.currentTimeMillis()
+                val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+                val imdb = scope.async { Tmdb.imdbOf(tmdbId, kind, RemoteConfig.tmdbKey()) }
+                val order = listOf("hianime", "allanime", "paradise", "rock", "vix", "zee", "vap", "vidlink")
+                val imdbLegs = setOf("vap", "vidora")
+                val names = order + RemoteConfig.providerNames().filter { it !in order }
+                val ch = Channel<LegResult>(Channel.UNLIMITED)
+                val jobs = names.map { name ->
+                    scope.launch {
+                        runLeg(LegJob(name, tmdbId, kind, season, episode, title, imdb, imdbLegs, order.first(), ch))
                     }
-                    val results = collectLegs(names, ch).also { jobs.forEach { j -> j.cancel() } }
-                    AppLog.d(
-                        "direct legs " + results.joinToString(" ") { "${it.name}=${it.formats.size}/${it.kind}" } +
-                            " @${System.currentTimeMillis() - t0}ms",
-                    )
-                    val byName = results.associateBy { it.name }
-                    val all = names.flatMap { byName[it]?.formats.orEmpty() }
-                    val subs = names.flatMap { byName[it]?.subs.orEmpty() }
-                    // bans outlive 403/429, one 1 byte probe readmits host that recovered
-                    val blocked = all.filter { DeadHosts.blocked(it.url) }
-                        .distinctBy { DeadHosts.hostOf(it.url) }
-                    forgiveBlocked(blocked)
-                    val live = all.filter { it.url !in DeadReleases.urls }.distinctBy { it.url }
-                    val ordered = rankLast(bridge.sortOrder(live) ?: FormatOrder.sort(live)) {
-                        DeadHosts.blocked(it)
-                    }
-                    Triple(ordered, subs.distinctBy { it.url }, imdb.await())
-                        .also { report(tmdbId, kind, season, episode, System.currentTimeMillis() - t0, live.size, ordered.firstOrNull(), results) }
                 }
+                val results = collectLegs(names, ch)
+                collectLateLegs(scope, ch, jobs) { leg ->
+                    val live = leg.formats.filter { it.url !in DeadReleases.urls }
+                    if (live.isNotEmpty() || leg.subs.isNotEmpty()) {
+                        AppLog.d("direct late ${leg.name} formats=${live.size}")
+                        lateLegs.tryEmit(LateLeg(tmdbId, kind, season, episode, live, leg.subs))
+                    }
+                }
+                AppLog.d(
+                    "direct legs " + results.joinToString(" ") { "${it.name}=${it.formats.size}/${it.kind}" } +
+                        " @${System.currentTimeMillis() - t0}ms",
+                )
+                val byName = results.associateBy { it.name }
+                val all = names.flatMap { byName[it]?.formats.orEmpty() }
+                val subs = names.flatMap { byName[it]?.subs.orEmpty() }
+                // bans outlive 403/429, one 1 byte probe readmits host that recovered
+                val blocked = all.filter { DeadHosts.blocked(it.url) }
+                    .distinctBy { DeadHosts.hostOf(it.url) }
+                forgiveBlocked(blocked)
+                val live = all.filter { it.url !in DeadReleases.urls }.distinctBy { it.url }
+                val ordered = rankLast(bridge.sortOrder(live) ?: FormatOrder.sort(live)) {
+                    DeadHosts.blocked(it)
+                }
+                Triple(ordered, subs.distinctBy { it.url }, imdb.await())
+                    .also { report(tmdbId, kind, season, episode, System.currentTimeMillis() - t0, live.size, ordered.firstOrNull(), results) }
             } ?: Triple(emptyList(), emptyList(), null)
         }
+
+    private data class LegJob(
+        val name: String,
+        val tmdbId: String,
+        val kind: String,
+        val season: String,
+        val episode: String,
+        val title: String,
+        val imdb: Deferred<String?>,
+        val imdbLegs: Set<String>,
+        val head: String,
+        val ch: Channel<LegResult>,
+    )
+
+    private suspend fun runLeg(job: LegJob) {
+        val tLeg = System.currentTimeMillis()
+        if (!RemoteConfig.isEnabled(job.name)) {
+            job.ch.send(LegResult(job.name, emptyList(), emptyList(), true, 0, kind = "skipped"))
+            return
+        }
+        val imdbArg = if (job.name in job.imdbLegs) job.imdb.await() else null
+        val args = jsArgs(job.name, job.tmdbId, job.kind, job.season, job.episode, job.title, imdbArg)
+        val js = bridge.resolve(job.name, args, legBudget(job.name))
+        if (js == null) AppLog.d("leg ${job.name} no js result")
+        // dead bridge is not provider outage, kind keeps it out of leg stats
+        val formats = formatsOf(js)
+        val legK = legKind(js, formats)
+        // head of order carries 1080p subs dubs, its hosts survive hang
+        if (job.name == job.head) formats.forEach { DeadHosts.keepHost(it.url) }
+        job.ch.send(
+            LegResult(
+                job.name,
+                formats,
+                subsOf(js),
+                legK == "dead" || legK == "skipped",
+                System.currentTimeMillis() - tLeg,
+                kind = legK,
+            ),
+        )
+    }
+
+    private fun collectLateLegs(
+        scope: CoroutineScope,
+        ch: Channel<LegResult>,
+        jobs: List<Job>,
+        onLate: (LegResult) -> Unit,
+    ) {
+        scope.launch {
+            val deadline = System.currentTimeMillis() + 10_000L
+            while (isActive && System.currentTimeMillis() < deadline) {
+                val leg = withTimeoutOrNull(deadline - System.currentTimeMillis()) { ch.receive() } ?: break
+                onLate(leg)
+            }
+            jobs.forEach { it.cancel() }
+        }
+    }
 
     private suspend fun forgiveBlocked(blocked: List<VideoFormat>) {
         if (blocked.isEmpty()) return

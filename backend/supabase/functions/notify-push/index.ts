@@ -94,10 +94,11 @@ interface NotificationRow {
   kind: string;
   title: string;
   body: string;
+  actor_id: string | null;
   actor_avatar: string | null;
   media_kind: string;
   tmdb_id: number;
-  comment_id: number;
+  comment_id: number | null;
   root_id: number;
   sent_at: string | null;
   claimed_at: string | null;
@@ -177,10 +178,11 @@ Deno.serve(async (req: Request) => {
       return json(200, { delivered: 0, reason: "no-tokens" });
     }
 
-    const commentRows = (await rest(
-      `comments?id=eq.${n.comment_id}&select=image_path`,
-    )) as { image_path: string | null }[];
-    const imagePath = commentRows[0]?.image_path ?? "";
+    const imagePath = n.comment_id
+      ? ((await rest(
+        `comments?id=eq.${n.comment_id}&select=image_path`,
+      )) as { image_path: string | null }[])[0]?.image_path ?? ""
+      : "";
 
     let delivered = 0;
     let invalid = 0;
@@ -204,10 +206,11 @@ Deno.serve(async (req: Request) => {
                 title: n.title,
                 body: n.body,
                 avatar: n.actor_avatar ?? "",
+                sender_id: n.actor_id ?? "",
                 image_path: imagePath,
                 media_kind: n.media_kind,
                 tmdb_id: String(n.tmdb_id),
-                comment_id: String(n.comment_id),
+                comment_id: n.comment_id == null ? "" : String(n.comment_id),
                 root_id: String(n.root_id),
                 notification_id: String(n.id),
               },
@@ -266,6 +269,10 @@ Deno.serve(async (req: Request) => {
     return json(502, { delivered, failed: failedTokens.length, error: lastErr });
   } catch (e) {
     console.error("notify-push", e);
+    await rest(`notifications?id=eq.${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ last_error: String(e).slice(0, 200) }),
+    }).catch(() => null);
     return json(500, { error: "internal" });
   }
 });

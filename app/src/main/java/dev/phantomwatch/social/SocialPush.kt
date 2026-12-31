@@ -121,13 +121,15 @@ data class InboxItem(
     val rootId: Long,
     val at: Long,
     val read: Boolean,
+    val actorId: String? = null,
+    val threadUser: String? = null,
 )
 
 internal suspend fun Social.fetchNotificationsRemote(limit: Int = 60): List<InboxItem> {
     val (at, _) = session() ?: return emptyList()
     val r = call(
-        "/rest/v1/notifications?select=id,kind,title,body,actor_avatar,media_kind,tmdb_id,comment_id" +
-            ",root_id,created_at,read_at&order=created_at.desc&limit=$limit",
+        "/rest/v1/notifications?select=id,kind,title,body,actor_id,actor_avatar,media_kind,tmdb_id,comment_id" +
+            ",root_id,created_at,read_at,thread_user_id&order=created_at.desc&limit=$limit",
         "GET", at,
     )
     if (r.code !in 200..299) return emptyList()
@@ -147,6 +149,8 @@ internal suspend fun Social.fetchNotificationsRemote(limit: Int = 60): List<Inbo
             rootId = o.optLong("root_id"),
             at = parseTime(o.optString("created_at")),
             read = !o.isNull("read_at"),
+            actorId = o.optString("actor_id").takeIf { it.isNotBlank() && it != "null" },
+            threadUser = o.optString("thread_user_id").takeIf { it.isNotBlank() && it != "null" },
         )
     }
 }
@@ -186,6 +190,14 @@ internal suspend fun Social.markNotificationReadForComment(commentId: Long) {
     val (at, _) = session() ?: return
     call(
         "/rest/v1/notifications?comment_id=eq.$commentId&read_at=is.null", "PATCH", at,
+        JSONObject().put("read_at", java.time.Instant.now().toString()).toString(),
+    )
+}
+
+internal suspend fun Social.markDevNotificationsRead() {
+    val (at, _) = session() ?: return
+    call(
+        "/rest/v1/notifications?kind=in.(dev_message,dev_reaction)&read_at=is.null", "PATCH", at,
         JSONObject().put("read_at", java.time.Instant.now().toString()).toString(),
     )
 }

@@ -35,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.phantomwatch.data.Account
 import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.ic_row_devchat
 import dev.phantomwatch.res.you_profile_anonymous
+import dev.phantomwatch.res.you_support_message_dev
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -52,6 +54,7 @@ internal fun SettingsRail(
     avatar: ImageBitmap? = null,
     onEditAvatar: (() -> Unit)? = null,
     onSelect: (Int) -> Unit,
+    onMessageDeveloper: () -> Unit,
 ) {
     Column(
         Modifier.width(width)
@@ -71,7 +74,15 @@ internal fun SettingsRail(
             anonymous = account == null,
             onEditAvatar = onEditAvatar,
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
+        RailItem(
+            icon = null,
+            label = Res.string.you_support_message_dev,
+            scale = 1f,
+            selected = false,
+            onClick = onMessageDeveloper,
+        )
+        Spacer(Modifier.height(12.dp))
         categories.forEachIndexed { index, category ->
             RailItem(
                 icon = category.icon,
@@ -86,7 +97,7 @@ internal fun SettingsRail(
 
 @Composable
 private fun RailItem(
-    icon: DrawableResource,
+    icon: DrawableResource?,
     label: StringResource,
     scale: Float,
     selected: Boolean,
@@ -107,13 +118,15 @@ private fun RailItem(
                 .background(if (selected) SettingsAccent else Color.Transparent),
         )
         Spacer(Modifier.width(10.dp))
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = if (selected) SettingsText else SettingsText2,
-            modifier = Modifier.size(20.dp).scale(scale),
-        )
-        Spacer(Modifier.width(12.dp))
+        if (icon != null) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = if (selected) SettingsText else SettingsText2,
+                modifier = Modifier.size(20.dp).scale(scale),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
         Text(
             stringResource(label),
             style = MaterialTheme.typography.titleMedium,

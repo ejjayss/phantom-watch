@@ -142,6 +142,7 @@ fun SettingsScreen(data: SettingsData) {
                                 qualityOpen = false
                                 sourceOpen = false
                             },
+                            onMessageDeveloper = { data.onAction(SettingsAction.MessageDeveloper) },
                         )
                         Box(Modifier.width(1.dp).fillMaxHeight().background(SettingsHairline))
                         Box(Modifier.weight(1f).fillMaxHeight()) {

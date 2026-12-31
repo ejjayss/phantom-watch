@@ -1,6 +1,18 @@
 {
   "entries": [
     {
+      "version": "Dec 31, 2026",
+      "title": "Manual source picker for better language options & dev chat",
+      "highlight": true,
+      "body": "You can now switch sources yourself if a stream acts up, customize your subtitle/dub languages, and message me directly inside the app.",
+      "bullets": [
+        "Manual provider picker with language tags on each source",
+        "Slower providers now load into the picker in the background instead of holding up results",
+        "Choose subs and dubs by language, with more subtitle options and custom ordering in Settings",
+        "New 'Message Developer' chat pinned under Settings — supports photos, replies, and reactions (with push notifications when I reply)"
+      ]
+    },
+    {
       "version": "Dec 22, 2026",
       "title": "Torrent streaming and smarter picks",
       "highlight": true,

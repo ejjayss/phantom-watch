@@ -218,6 +218,18 @@ internal class Social(context: Context) : SocialRepository {
         prefs?.edit()?.putString(avatarPref(), key)?.putBoolean(avatarPendingPref(), pending)?.apply()
     }
 
+    fun avatarKeyOf(uid: String): String? = prefs?.getString(avatarPref(uid), null)?.takeIf { it.isNotEmpty() }
+
+    fun cacheAvatarKey(uid: String, key: String) {
+        prefs?.edit()?.putString(avatarPref(uid), key)?.apply()
+    }
+
+    fun chatPeerUid(): String? = prefs?.getString("devchat_peer_uid", null)?.takeIf { it.isNotEmpty() }
+
+    fun setChatPeerUid(uid: String) {
+        prefs?.edit()?.putString("devchat_peer_uid", uid)?.apply()
+    }
+
     // a pick made offline stays on this device until row accepts it, remote must not win
     fun avatarPending(): Boolean = prefs?.getBoolean(avatarPendingPref(), false) == true
 
@@ -368,6 +380,11 @@ internal class Social(context: Context) : SocialRepository {
         countFetchedAt.clear()
         pageCache.clear()
         StatsCodec.clearReactors()
+        DevChatCache.isDev = null
+        DevChatCache.openThread = null
+        DevChatCache.threads = emptyList()
+        DevChatCache.messages.clear()
+        DevChatCache.logsPushAt = 0
         prefs?.edit()?.apply {
             prefs?.all?.keys?.filter {
                 it.startsWith("stats_") || it.startsWith("reactors_") || it.startsWith("page_")
@@ -600,7 +617,7 @@ internal class Social(context: Context) : SocialRepository {
         val handles: Map<String, String> = emptyMap(),
     )
 
-    private suspend fun profileBits(ids: List<String>): ProfileBits {
+    internal suspend fun profileBits(ids: List<String>): ProfileBits {
         if (ids.isEmpty()) return ProfileBits()
         val (at, _) = session() ?: return ProfileBits()
         val csv = ids.joinToString(",") { "\"$it\"" }
@@ -652,6 +669,55 @@ internal class Social(context: Context) : SocialRepository {
             null
         }
     }
+
+    suspend fun uploadChatImage(jpeg: ByteArray): String? {
+        val (at, uid) = session() ?: return null
+        val path = "$uid/${java.util.UUID.randomUUID()}.jpg"
+        return uploadTo("dev-chat-photos", path, at, jpeg)
+    }
+
+    suspend fun deleteChatImage(path: String): Boolean {
+        val (at, _) = session() ?: return false
+        val r = call("/storage/v1/object/dev-chat-photos/$path", "DELETE", at)
+        return r.code in 200..299
+    }
+
+    suspend fun signedChatImageUrl(path: String): String? {
+        val (at, _) = session() ?: return null
+        val r = call(
+            "/storage/v1/object/sign/dev-chat-photos/$path", "POST", at,
+            JSONObject().put("expiresIn", 3600).toString(),
+        )
+        // photos from before the private bucket still sit in the public one
+        if (r.code !in 200..299) return imageUrl(path)
+        val signed = runCatching { JSONObject(r.body).optString("signedURL") }.getOrNull().orEmpty()
+        if (signed.isEmpty()) return imageUrl(path)
+        // storage answers a relative /object/sign path, the api prefix is ours to add
+        val base = BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1"
+        return base + (if (signed.startsWith("/")) signed else "/$signed")
+    }
+
+    private suspend fun uploadTo(bucket: String, path: String, at: String, jpeg: ByteArray): String? =
+        withContext(Dispatchers.IO) {
+            repeat(2) { attempt ->
+                try {
+                    val req = Request.Builder()
+                        .url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/$bucket/$path")
+                        .header("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                        .header("Authorization", "Bearer $at")
+                        .post(jpeg.toRequestBody("image/jpeg".toMediaType()))
+                        .build()
+                    val ok = Http.client.newCall(req).execute().use { it.isSuccessful }
+                    if (ok) return@withContext path
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLog.d("community upload ${e.javaClass.simpleName}")
+                }
+                if (attempt == 0) delay(600)
+            }
+            null
+        }
 
     override suspend fun deleteImage(path: String): Boolean {
         val (at, _) = session() ?: return false

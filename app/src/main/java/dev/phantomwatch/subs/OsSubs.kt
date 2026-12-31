@@ -122,6 +122,19 @@ object OsSubs {
         }
     }
 
+    private class LangCandidate(val lang: String, val id: Long, val rank: Int, val dl: Int)
+
+    private fun langCandidate(row: JSONObject?, langs: List<String>): LangCandidate? {
+        val a = row?.optJSONObject("attributes") ?: return null
+        val files = a.optJSONArray("files") ?: return null
+        if (files.length() == 0) return null
+        val id = files.optJSONObject(0)?.optLong("file_id")?.takeIf { it > 0 } ?: return null
+        val lang = a.optString("language").lowercase().ifEmpty { "en" }
+        val idx = langs.indexOfFirst { it.equals(lang, true) || lang.startsWith(it.lowercase() + "-") }
+        val rank = if (idx < 0) langs.size else idx
+        return LangCandidate(lang, id, rank, a.optInt("download_count", 0))
+    }
+
     internal fun pickFileLang(body: String, langs: List<String>): Pair<String, Long>? {
         val data = try {
             JSONObject(body).optJSONArray("data") ?: return null
@@ -132,18 +145,11 @@ object OsSubs {
         var bestRank = Int.MAX_VALUE
         var bestDl = -1
         for (i in 0 until data.length()) {
-            val a = data.optJSONObject(i)?.optJSONObject("attributes") ?: continue
-            val files = a.optJSONArray("files") ?: continue
-            if (files.length() == 0) continue
-            val id = files.optJSONObject(0)?.optLong("file_id")?.takeIf { it > 0 } ?: continue
-            val lang = a.optString("language").lowercase().ifEmpty { "en" }
-            val idx = langs.indexOfFirst { it.equals(lang, true) || lang.startsWith(it.lowercase() + "-") }
-            val rank = if (idx < 0) langs.size else idx
-            val dl = a.optInt("download_count", 0)
-            if (rank < bestRank || (rank == bestRank && dl > bestDl)) {
-                bestRank = rank
-                bestDl = dl
-                best = lang to id
+            val c = langCandidate(data.optJSONObject(i), langs) ?: continue
+            if (c.rank < bestRank || (c.rank == bestRank && c.dl > bestDl)) {
+                bestRank = c.rank
+                bestDl = c.dl
+                best = c.lang to c.id
             }
         }
         return best

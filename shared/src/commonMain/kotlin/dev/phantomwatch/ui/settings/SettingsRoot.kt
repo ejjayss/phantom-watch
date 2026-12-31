@@ -49,7 +49,9 @@ import androidx.compose.ui.unit.sp
 import dev.phantomwatch.res.Res
 import dev.phantomwatch.res.common_close
 import dev.phantomwatch.res.ic_cat_notifications
+import dev.phantomwatch.res.ic_chevron_right
 import dev.phantomwatch.res.ic_close
+import dev.phantomwatch.res.ic_row_devchat
 import dev.phantomwatch.res.ic_search
 import dev.phantomwatch.res.you_profile_anonymous
 import dev.phantomwatch.res.you_profile_note
@@ -58,12 +60,16 @@ import dev.phantomwatch.res.you_search_settings
 import dev.phantomwatch.res.you_section_general
 import dev.phantomwatch.res.you_section_notifications
 import dev.phantomwatch.res.you_section_playback
+import dev.phantomwatch.res.you_support_message_dev
+import dev.phantomwatch.res.you_support_message_dev_note
+import dev.phantomwatch.res.you_support_message_dev_pin
 import dev.phantomwatch.res.you_title_settings
 import dev.phantomwatch.ui.Badge
 import dev.phantomwatch.ui.Cyan
 import dev.phantomwatch.ui.Lilita
 import dev.phantomwatch.ui.PlatformBackHandler
 import dev.phantomwatch.ui.Slate200
+import dev.phantomwatch.ui.Slate400
 import dev.phantomwatch.ui.SurfaceColor
 import dev.phantomwatch.ui.WorkSans
 import org.jetbrains.compose.resources.painterResource
@@ -206,6 +212,35 @@ internal fun SettingsRoot(
                                 Spacer(Modifier.height(8.dp))
                                 Text(it, color = SettingsError, style = MaterialTheme.typography.labelSmall)
                             }
+                        }
+                    }
+                    item("message_dev") {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable(role = Role.Button) { data.onAction(SettingsAction.MessageDeveloper) }
+                                .heightIn(min = 52.dp)
+                                .padding(start = gutter, end = gutter, top = 24.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                                Text(stringResource(Res.string.you_support_message_dev_pin), fontSize = 17.sp)
+                            }
+                            Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp)) {
+                                Text(
+                                    stringResource(Res.string.you_support_message_dev),
+                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                                    color = SettingsText,
+                                )
+                                Text(
+                                    stringResource(Res.string.you_support_message_dev_note),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = SettingsText2,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                            SettingsChevron()
                         }
                     }
                     item("playback") {

@@ -82,6 +82,11 @@ class SubtitlesTest {
         assertEquals("hi", Subtitles.langCodeFor("हिन्दी"))
         assertEquals("en", Subtitles.langCodeFor("SDH"))
         assertEquals("es", Subtitles.langCodeFor("Spanish SDH"))
+        assertEquals("ta", Subtitles.langCodeFor("Tamil"))
+        assertEquals("te", Subtitles.langCodeFor("Telugu"))
+        assertEquals("bg", Subtitles.langCodeFor("Bulgarian"))
+        assertEquals("el", Subtitles.langCodeFor("Greek"))
+        assertEquals("ta", Subtitles.langCodeFor("ta"))
         assertEquals(null, Subtitles.langCodeFor("Malayalam"))
     }
 

@@ -565,7 +565,7 @@ internal fun PlayerScreen(title: String,
                 resolvingProviders = controller.resolvingProviders,
             ),
         ) {
-            PlayerStage(
+            PlayerStage(StageSpec(
                 title = if (season.isNotEmpty() && episode.isNotEmpty()) "$title · S$season E$episode" else title,
                 fullscreen = fsUi, seekBar = seekBar,
                 isPlaying = controller.playing,
@@ -663,7 +663,7 @@ internal fun PlayerScreen(title: String,
                         )
                     }
                 },
-            )
+            ))
         }
     }
     val wide = cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -916,19 +916,24 @@ internal fun PlayerScreen(title: String,
                         }
                         if (controller.settingsOpen) {
                             PlayerSettingsMenu(
-                                topPad = 0.dp,
-                                qualities = q.rungs, quality = q.current, qualityNow = controller.nowLabel,
-                                onPickQuality = { pickQuality(exo, q.group, it) },
-                                speed = controller.speed,
-                                onPickSpeed = controller::setSpeed,
-                                dubs = controller.current.dubs, current = controller.current.dub, onPick = controller::playDub,
-                                subs = textTrackLabels(controller.latestTracks),
-                                currentSub = selectedTextLabel(controller.latestTracks),
-                                subsOff = controller.subs.subsOff,
-                                onPickSub = controller.subs::pick,
-                                providers = providerChoices(controller.resolvedFormats, controller.current.url, controller::playSource),
-                                onDismiss = { controller.settingsOpen = false },
-                                bottomPad = navBottom,
+                                SettingsMenu(
+                                    topPad = 0.dp,
+                                    qualities = q.rungs, quality = q.current, qualityNow = controller.nowLabel,
+                                    onPickQuality = { pickQuality(exo, q.group, it) },
+                                    speed = controller.speed,
+                                    onPickSpeed = controller::setSpeed,
+                                    dubs = controller.current.dubs, current = controller.current.dub,
+                                    onPick = controller::playDub,
+                                    subs = textTrackLabels(controller.latestTracks),
+                                    currentSub = selectedTextLabel(controller.latestTracks),
+                                    subsOff = controller.subs.subsOff,
+                                    onPickSub = controller.subs::pick,
+                                    providers = providerChoices(
+                                        controller.resolvedFormats, controller.current.url, controller::playSource,
+                                    ),
+                                    onDismiss = { controller.settingsOpen = false },
+                                    bottomPad = navBottom,
+                                ),
                             )
                         }
                     }
