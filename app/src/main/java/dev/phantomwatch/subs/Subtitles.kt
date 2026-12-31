@@ -50,6 +50,25 @@ object Subtitles {
         "ur" to "ur", "urd" to "ur", "urdu" to "ur",
         "pa" to "pa", "pan" to "pa", "punjabi" to "pa", "panjabi" to "pa",
         "vi" to "vi", "vie" to "vi", "vietnamese" to "vi",
+        "ta" to "ta", "tam" to "ta", "tamil" to "ta",
+        "te" to "te", "tel" to "te", "telugu" to "te",
+        "bg" to "bg", "bul" to "bg", "bulgarian" to "bg",
+        "ca" to "ca", "cat" to "ca", "catalan" to "ca",
+        "hr" to "hr", "hrv" to "hr", "croatian" to "hr",
+        "cs" to "cs", "ces" to "cs", "czech" to "cs",
+        "da" to "da", "dan" to "da", "danish" to "da",
+        "et" to "et", "est" to "et", "estonian" to "et",
+        "fi" to "fi", "fin" to "fi", "finnish" to "fi",
+        "el" to "el", "ell" to "el", "greek" to "el",
+        "hu" to "hu", "hun" to "hu", "hungarian" to "hu",
+        "no" to "no", "nor" to "no", "norwegian" to "no",
+        "ro" to "ro", "ron" to "ro", "romanian" to "ro",
+        "sk" to "sk", "slk" to "sk", "slovak" to "sk",
+        "sl" to "sl", "slv" to "sl", "slovenian" to "sl",
+        "sv" to "sv", "swe" to "sv", "swedish" to "sv",
+        "uk" to "uk", "ukr" to "uk", "ukrainian" to "uk",
+        "he" to "he", "heb" to "he", "hebrew" to "he",
+        "fa" to "fa", "fas" to "fa", "persian" to "fa",
     )
 
     private val langNames = mapOf(
@@ -59,6 +78,11 @@ object Subtitles {
         "id" to "Indonesian", "hi" to "Hindi", "tr" to "Turkish", "pl" to "Polish",
         "nl" to "Dutch", "bn" to "Bengali", "tl" to "Filipino", "ms" to "Malay",
         "ur" to "Urdu", "pa" to "Punjabi", "vi" to "Vietnamese",
+        "ta" to "Tamil", "te" to "Telugu", "bg" to "Bulgarian", "ca" to "Catalan",
+        "hr" to "Croatian", "cs" to "Czech", "da" to "Danish", "et" to "Estonian",
+        "fi" to "Finnish", "el" to "Greek", "hu" to "Hungarian", "no" to "Norwegian",
+        "ro" to "Romanian", "sk" to "Slovak", "sl" to "Slovenian", "sv" to "Swedish",
+        "uk" to "Ukrainian", "he" to "Hebrew", "fa" to "Persian",
     )
 
     // provider labels sometimes carry language in its own script, vidlink ships these verbatim
@@ -107,6 +131,13 @@ object Subtitles {
     }
 
     fun langNameFor(code: String): String? = langNames[code]
+
+    fun langHint(codes: Collection<String>): String? {
+        if (codes.isEmpty()) return null
+        val distinct = codes.distinct().map { it.uppercase() }
+        val head = distinct.take(2).joinToString(" ")
+        return if (distinct.size > 2) "$head +${distinct.size - 2}" else head
+    }
 
     private fun ms(h: String, m: String, s: String, ms: String): Long =
         h.ifEmpty { "0" }.toLong() * 3600000 + m.toLong() * 60000 + s.toLong() * 1000 +
