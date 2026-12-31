@@ -322,6 +322,7 @@ internal class PlayerViewModel(
             // resolve ranks banned host last, filtering it out erased provider from picker and dub menu
             val liveFormats = bundle.formats.filter { it.url !in DeadReleases.urls }
             resolvedFormats = liveFormats
+            PlayerLateLegs.collect(scope, media, season, episode) { f -> resolvedFormats = resolvedFormats + f }
             resolvedSubs = bundle.subs
             AppLog.d("direct ${liveFormats.size} formats subs=${bundle.subs.size}")
             if (liveFormats.isEmpty()) {
@@ -340,10 +341,8 @@ internal class PlayerViewModel(
             )
             val best = liveFormats.first()
             val streamSubs = Providers.subsFor(best, bundle.subs).cached(context, best.url, best.headers, best.referer)
-            AppLog.d(
-                "direct play provider=${Providers.providerName(best)} label=${best.label} " +
-                    "height=${best.height} hls=${best.isHls} enSubs=${best.enSubs} enAudio=${best.enAudio} streamSubs=${streamSubs.size}",
-            )
+            AppLog.d("direct play provider=${Providers.providerName(best)} label=${best.label} " +
+                "height=${best.height} hls=${best.isHls} enSubs=${best.enSubs} enAudio=${best.enAudio} streamSubs=${streamSubs.size}")
             val base = Stream(
                 best.url, best.isHls, streamSubs, best.referer, null, imdb = bundle.imdb,
                 headers = best.headers, enSubs = best.enSubs, intro = best.intro, recap = best.recap, dub = best.dub,
