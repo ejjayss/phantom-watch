@@ -1,14 +1,10 @@
 package dev.phantomwatch.player
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +23,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -110,7 +107,6 @@ class ProviderChoice(
     val height: Int,
     val selected: Boolean,
     val onPick: () -> Unit,
-    val hint: String? = null,
 )
 
 internal fun providerChoices(
@@ -125,22 +121,8 @@ internal fun providerChoices(
             height = list.maxOfOrNull { it.height } ?: 0,
             selected = list.any { it.url == currentUrl },
             onPick = { onPick(list.first()) },
-            hint = providerLangs(list),
         )
     }
-}
-
-// what this provider can serve, so a missing language is findable without trial and error
-internal fun providerLangs(formats: List<dev.phantomwatch.provider.VideoFormat>): String? {
-    val codes = linkedSetOf<String>()
-    formats.forEach { f ->
-        f.dub?.let { d -> Subtitles.langCodeFor(d) }?.let { codes.add(it.uppercase()) }
-        f.subs.forEach { s -> Subtitles.langCodeFor(s.label)?.let { codes.add(it.uppercase()) } }
-        if (f.enSubs) codes.add("EN")
-    }
-    if (codes.isEmpty()) return null
-    val head = codes.take(2).joinToString(" ")
-    return if (codes.size > 2) "$head +${codes.size - 2}" else head
 }
 
 internal fun filterDubs(dubs: List<Dub>, langs: List<String>): List<Dub> {
@@ -221,8 +203,8 @@ internal fun PlayerSettingsMenu(m: SettingsMenu) {
                 onClick = { close() },
             ),
     ) {
-        SettingsMenuShell(ShellSpec(m, floating, enter, first, page)) {
-            SettingsMenuPages(page, m, PageSpec(shownSubs, shownDubs, phone, { page = it }, ::close))
+        SettingsMenuShell(ShellSpec(m, floating, enter, first, page)) { p ->
+            SettingsMenuPages(p, m, PageSpec(shownSubs, shownDubs, phone, floating, { page = it }, ::close))
         }
     }
 }
@@ -239,6 +221,7 @@ private data class PageSpec(
     val shownSubs: List<String>,
     val shownDubs: List<Dub>,
     val phone: Boolean,
+    val floating: Boolean,
     val onPage: (Int) -> Unit,
     val close: () -> Unit,
 )
@@ -246,7 +229,7 @@ private data class PageSpec(
 @Composable
 private fun BoxWithConstraintsScope.SettingsMenuShell(
     spec: ShellSpec,
-    content: @Composable () -> Unit,
+    content: @Composable (Int) -> Unit,
 ) {
     val m = spec.m
     val floating = spec.floating
@@ -259,6 +242,7 @@ private fun BoxWithConstraintsScope.SettingsMenuShell(
             .padding(start = 20.dp, end = 20.dp, bottom = 12.dp + m.bottomPad)
             .fillMaxWidth()
             .heightIn(max = (maxHeight - m.bottomPad).coerceAtLeast(96.dp))
+            .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
     } else {
         Modifier.align(Alignment.TopEnd).padding(top = m.topPad, end = 12.dp)
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
@@ -282,16 +266,8 @@ private fun BoxWithConstraintsScope.SettingsMenuShell(
             .verticalScroll(rememberScrollState())
             .padding(vertical = 4.dp),
     ) {
-        AnimatedContent(
-            targetState = page,
-            transitionSpec = {
-                (fadeIn(tween(150, easing = FastOutSlowInEasing)) +
-                    slideInVertically(tween(190, easing = FastOutSlowInEasing)) { it / 32 })
-                    .togetherWith(fadeOut(tween(110, easing = FastOutSlowInEasing)))
-            },
-            label = "settingsPage",
-        ) { _ ->
-            Column(Modifier.fillMaxWidth()) { content() }
+        Column(Modifier.fillMaxWidth().animateContentSize(alignment = Alignment.TopStart)) {
+            content(page)
         }
     }
 }
@@ -364,7 +340,7 @@ private fun ProvidersPage(m: SettingsMenu, p: PageSpec) {
         val badge = qualityBadge("${p.height}p") ?: if (p.height > 0) "${p.height}p" else null
         SettingsRow(RowSpec(
             p.name, null, 0, chevron = false,
-            extra = RowExtra(selected = p.selected, badge = badge, extraBadge = p.hint),
+            extra = RowExtra(selected = p.selected, badge = badge),
         )) {
             AppLog.d("settings provider ${p.name} h=${p.height}")
             p.onPick()
@@ -447,10 +423,8 @@ private fun RootPage(m: SettingsMenu, p: PageSpec) {
 
 // tells the row which languages the picker holds before it is opened
 private fun langPill(labels: List<String>): String? {
-    val codes = labels.mapNotNull { Subtitles.langCodeFor(it) }.distinct().map { it.uppercase() }
-    if (codes.isEmpty()) return null
-    val head = codes.take(2).joinToString(" ")
-    return if (codes.size > 2) "$head +${codes.size - 2}" else head
+    val codes = labels.mapNotNull { Subtitles.langCodeFor(it) }.map { it.uppercase() }
+    return Subtitles.langHint(codes)
 }
 
 @Composable
@@ -464,7 +438,7 @@ private fun RootTrackRows(m: SettingsMenu, p: PageSpec) {
             else (m.currentSub ?: stringResource(R.string.player_settings_auto)),
             R.drawable.ic_cc_off,
             chevron = true,
-            extra = RowExtra(badge = langPill(m.subs)),
+            extra = RowExtra(badge = if (p.floating) langPill(m.subs) else null),
         )) {
             onPage(4)
             AppLog.d("settings subs=${m.subs.size} cur=${m.currentSub ?: "auto"}")
@@ -478,7 +452,7 @@ private fun RootTrackRows(m: SettingsMenu, p: PageSpec) {
             m.current?.let(::dubLabel) ?: base,
             R.drawable.ic_dubs,
             chevron = true,
-            extra = RowExtra(badge = langPill(shownDubs.map { dubLabel(it.label) })),
+            extra = RowExtra(badge = if (p.floating) langPill(shownDubs.map { dubLabel(it.label) }) else null),
         )) {
             onPage(2)
             AppLog.d("settings dubs=${m.dubs.size} current=${m.current ?: "sub"}")
@@ -556,7 +530,6 @@ private data class RowExtra(
     val selected: Boolean = false,
     val note: String? = null,
     val badge: String? = null,
-    val extraBadge: String? = null,
     val info: String? = null,
 )
 
@@ -597,7 +570,6 @@ private fun SettingsRow(spec: RowSpec, onClick: () -> Unit) {
     val selected = spec.extra.selected
     val note = spec.extra.note
     val badge = spec.extra.badge
-    val extraBadge = spec.extra.extraBadge
     val info = spec.extra.info
     val pill = badge ?: qualityBadge(label)
     Row(
@@ -614,7 +586,7 @@ private fun SettingsRow(spec: RowSpec, onClick: () -> Unit) {
                 },
                 fontSize = 14.sp, fontFamily = WorkSans,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = if (info != null) Modifier.weight(1f, fill = false) else Modifier.weight(1f, fill = pill == null && extraBadge == null),
+                modifier = if (info != null) Modifier.weight(1f, fill = false) else Modifier.weight(1f, fill = pill == null),
             )
             if (info != null) {
                 Spacer(Modifier.width(4.dp))
@@ -623,10 +595,6 @@ private fun SettingsRow(spec: RowSpec, onClick: () -> Unit) {
             if (pill != null) {
                 Spacer(Modifier.width(6.dp))
                 QualityBadge(pill)
-            }
-            if (extraBadge != null) {
-                Spacer(Modifier.width(6.dp))
-                QualityBadge(extraBadge)
             }
         }
         if (value != null) {
