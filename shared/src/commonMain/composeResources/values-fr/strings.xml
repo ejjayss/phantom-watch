@@ -87,7 +87,7 @@
 <string name="player_torrent_buffering">Chargement des premiers morceaux</string>
 <string name="player_torrent_retrying">Essai d’un autre torrent</string>
 <string name="player_searching_providers">Recherche de fournisseurs</string>
-<string name="player_buffering_stream">Mise en mémoire du flux</string>
+<string name="player_buffering_stream">Mise en mémoire tampon du flux</string>
 <string name="history_empty_title">Rien de regardé pour l’instant.</string>
 <string name="history_empty_body">Lancez un épisode et il apparaîtra ici</string>
 <string name="history_removed">%1$s retiré</string>
@@ -176,11 +176,11 @@
 <string name="you_about_logs_note">Événements récents du lecteur et erreurs</string>
 <string name="you_about_sources">À propos des sources</string>
 <string name="you_source_what_title">C’est quoi ?</string>
-<string name="you_source_what_providers">&quot;Fournisseurs&quot; désigne des sites de streaming externes que Phantom Watch vérifie à la main pour trouver des flux lisibles.</string>
+<string name="you_source_what_providers">&quot;Fournisseurs&quot; désignent des sites de streaming externes que Phantom Watch vérifie à la main pour trouver des flux lisibles.</string>
 <string name="you_source_what_torrents">&quot;Torrents&quot; désigne des fichiers partagés morceau par morceau par des spectateurs du monde entier (pair-à-pair)</string>
 <string name="you_source_when_title">Quand privilégier l’un ou l’autre ?</string>
 <string name="you_source_when_providers">Les fournisseurs démarrent presque tout de suite, mais ils cassent souvent, donc l’application a besoin de mises à jour régulières pour qu’ils remarchent.</string>
-<string name="you_source_when_torrents">Les torrents mettent un moment à se connecter aux partageurs. Les titres populaires peuvent durer des années sur beaucoup d’appareils, mais les fichiers sans partageur ne se lisent pas et les partageurs lents causent des mises en mémoire.</string>
+<string name="you_source_when_torrents">Les torrents mettent un moment à se connecter aux partageurs. Les titres populaires peuvent durer des années sur beaucoup d’appareils, mais les fichiers sans partageur ne se lisent pas et les partageurs lents provoquent une mise en mémoire tampon.</string>
 <string name="you_source_why_title">Pourquoi les deux ?</string>
 <string name="you_source_why_text">Ils cassent de façons différentes, donc l’un prend le relais de l’autre. Les fournisseurs donnent un départ rapide, les torrents continuent quand les fournisseurs tombent.</string>
 <string name="you_source_pick_title">Lequel choisir ?</string>

@@ -180,11 +180,11 @@
 <string name="you_source_what_torrents">&quot;Torrents&quot; son copias de archivos compartidas en trozos por espectadores de todo el mundo (peer-to-peer)</string>
 <string name="you_source_when_title">¿Cuándo conviene cada uno?</string>
 <string name="you_source_when_providers">Los proveedores empiezan a reproducir casi al instante, pero suelen romperse, así que la app necesita actualizaciones constantes para que funcionen otra vez.</string>
-<string name="you_source_when_torrents">Los torrents tardan un poco en conectar con las personas que comparten. Los títulos populares pueden durar años entre muchos dispositivos, pero los archivos sin nadie compartiéndolos no se reproducen y las conexiones lentas causan carga.</string>
+<string name="you_source_when_torrents">Los torrents tardan un poco en conectar con las personas que comparten. Los títulos populares pueden durar años entre muchos dispositivos, pero los archivos sin que nadie los comparta no se reproducen y las conexiones lentas provocan buffering.</string>
 <string name="you_source_why_title">¿Por qué los dos?</string>
 <string name="you_source_why_text">Se rompen de formas distintas, así que uno respalda al otro. Los proveedores dan un inicio rápido y los torrents siguen funcionando cuando los proveedores caen.</string>
 <string name="you_source_pick_title">¿Cuál elegir?</string>
-<string name="you_source_pick_first">Proveedores primero (recomendado) — Inicio más rápido. Cambia solo a torrents si los proveedores no tienen nada que funcione.</string>
+<string name="you_source_pick_first">Proveedores primero (recomendado) — Inicio más rápido. Cambia automáticamente a torrents si los proveedores no tienen nada que funcione.</string>
 <string name="you_source_pick_torrent_first">Torrents primero — Mejor si los proveedores te fallan y no te importa un inicio algo más lento.</string>
 <string name="you_source_pick_only">Solo — Sin respaldo. Si esa fuente no tiene el título, no se reproduce.</string>
 <string name="you_sources_language">Idioma preferido</string>

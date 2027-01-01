@@ -81,7 +81,7 @@
 <string name="player_subs_on">Включить субтитры</string>
 <string name="player_no_subs">Субтитров нет</string>
 <string name="player_settings">Настройки плеера</string>
-<string name="player_skip_recap">Пропустить повтор</string>
+<string name="player_skip_recap">Пропустить рекап</string>
 <string name="player_skip_intro">Пропустить интро</string>
 <string name="player_next_episode">Следующая серия</string>
 <string name="player_seek_back">Вернуть</string>
@@ -111,7 +111,7 @@
 <string name="player_settings_speed">Скорость</string>
 <string name="player_settings_normal">(Обычная)</string>
 <string name="player_settings_dubs">Озвучка</string>
-<string name="player_settings_sub">Субтитры</string>
+<string name="player_settings_sub">Sub</string>
 <string name="player_settings_subs">Субтитры</string>
 <string name="player_settings_off">Выкл</string>
 <string name="player_settings_providers">Источники</string>
@@ -175,7 +175,7 @@
 <string name="you_sign_in_failed">Не удалось войти. Попробуйте снова.</string>
 <string name="you_name_saved">Сохранено</string>
     <string name="you_name_failed">Не удалось сохранить имя. Попробуйте снова.</string>
-<string name="you_about_up_to_date">Phantom Watch обновлён</string>
+<string name="you_about_up_to_date">Установлена последняя версия Phantom Watch</string>
 <string name="clips_empty">Клипов сейчас нет.</string>
 <string name="whats_new_okay">Ок</string>
 <string name="dev_chat_title">Написать разработчику</string>

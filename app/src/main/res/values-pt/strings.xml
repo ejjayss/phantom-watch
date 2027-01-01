@@ -28,7 +28,7 @@
 <string name="update_applied">Atualizado para %1$s</string>
 <string name="phantom_progress_title">Obtendo o Phantom</string>
 <string name="phantom_installed">Phantom instalado, abrindo…</string>
-<string name="phantom_downloader_installed">Baixador do Phantom instalado</string>
+<string name="phantom_downloader_installed">Downloader do Phantom instalado</string>
 <string name="push_channel_releases">Atualizações</string>
 <string name="push_channel_releases_note">Novas versões do Phantom Watch</string>
 <string name="push_release_title">Nova atualização disponível ✨</string>
@@ -176,7 +176,7 @@
 <string name="whats_new_okay">Ok</string>
 <string name="dev_chat_title">Falar com o desenvolvedor</string>
 <string name="dev_chat_developer">Desenvolvedor</string>
-<string name="dev_chat_dev_replied_me">O desenvolvedor respondeu você</string>
+<string name="dev_chat_dev_replied_me">O desenvolvedor respondeu a você</string>
 <string name="dev_chat_photo">Foto</string>
 <string name="dev_chat_slow">Mais devagar — tente de novo em instantes</string>
 <string name="dev_chat_sending">Enviando…</string>

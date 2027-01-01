@@ -80,7 +80,7 @@
 <string name="rail_action">Action</string>
 <string name="rail_family">Familie</string>
 <string name="player_no_streams">Keine direkten Streams gefunden</string>
-<string name="player_resolve_failed">Quelle nicht gefunden</string>
+<string name="player_resolve_failed">Auflösung fehlgeschlagen</string>
 <string name="player_torrent_searching">Suche Torrents</string>
 <string name="player_torrent_metadata">Metadaten werden geladen</string>
 <string name="player_torrent_probing">Verbindung zu Peers</string>

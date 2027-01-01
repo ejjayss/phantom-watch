@@ -8,6 +8,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APP = ROOT / "app/src/main/res/values/strings.xml"
 SHARED = ROOT / "shared/src/commonMain/composeResources/values/strings.xml"
+RES_ROOTS = [ROOT / "app/src/main/res", ROOT / "shared/src/commonMain/composeResources"]
 KT_ROOTS = [ROOT / "app/src/main", ROOT / "shared/src", ROOT / "web/src"]
 
 TEXT_LITERAL = re.compile(r'\bText\(\s*(?:text\s*=\s*)?("(?:[^"\\]|\\.)*")')
@@ -43,10 +44,32 @@ def literal_ui_text():
     return found
 
 
+def locale_parity():
+    """Shipped locales match their base keys and exist in both resource trees."""
+    problems = []
+    locales = []
+    for root in RES_ROOTS:
+        base = keys(root / "values/strings.xml")
+        found = {}
+        for directory in sorted(root.glob("values-*")):
+            path = directory / "strings.xml"
+            if not path.is_file():
+                continue
+            found[directory.name] = keys(path)
+            for key in sorted(base - found[directory.name]):
+                problems.append(f"{path.relative_to(ROOT)}: missing {key}")
+            for key in sorted(found[directory.name] - base):
+                problems.append(f"{path.relative_to(ROOT)}: extra {key}")
+        locales.append(set(found))
+    for name in sorted(locales[0] ^ locales[1]):
+        problems.append(f"{name}: locale present in only one resource tree")
+    return problems
+
+
 def main():
     app_keys = keys(APP)
     shared_keys = keys(SHARED)
-    problems = []
+    problems = locale_parity()
 
     for key in sorted(app_keys & shared_keys):
         problems.append(f"{key}: defined in both app and shared resources")

@@ -91,7 +91,7 @@
 <string name="player_reactions_failed">रिएक्शन लोड नहीं हुए</string>
 <string name="player_download_opening">Phantom खोला जा रहा है…</string>
 <string name="player_download_needs_update">Phantom को अपडेट चाहिए। नया वर्शन इंस्टॉल करें और फिर कोशिश करें।</string>
-<string name="player_local_failed">यह डाउनलोड नहीं चल सकता — फ़ाइल हटाई या हट गई हो सकती है।</string>
+<string name="player_local_failed">यह डाउनलोड नहीं चल सकता — फ़ाइल का स्थान बदला या वह हटाई गई हो सकती है।</string>
 <string name="phantom_install_title">Phantom</string>
 <string name="phantom_install_subtitle">उन ऐप्स से डाउनलोड करें जो आप पहले से उपयोग करते हैं।</string>
 <string name="phantom_install_sites">इनके साथ काम करता है</string>
@@ -109,7 +109,7 @@
 <string name="player_settings_speed">गति</string>
 <string name="player_settings_normal">(सामान्य)</string>
 <string name="player_settings_dubs">डब</string>
-<string name="player_settings_sub">सब</string>
+<string name="player_settings_sub">Sub</string>
 <string name="player_settings_subs">सबटाइटल</string>
 <string name="player_settings_off">बंद</string>
 <string name="player_settings_providers">स्रोत</string>

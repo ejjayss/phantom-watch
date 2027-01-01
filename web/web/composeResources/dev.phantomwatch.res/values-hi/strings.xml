@@ -184,7 +184,7 @@
 <string name="you_source_why_title">दोनों क्यों?</string>
 <string name="you_source_why_text">दोनों अलग-अलग तरह से टूटते हैं, इसलिए एक दूसरे का सहारा बनते हैं। स्रोत जल्दी शुरुआत देते हैं और टोरेंट तब तक चलते रहते हैं जब स्रोत बंद हो जाएँ।</string>
 <string name="you_source_pick_title">कौन सा चुनें?</string>
-<string name="you_source_pick_first">पहले स्रोत (सुझाव) — सबसे तेज़ शुरुआत। स्रोतों में कुछ चलने लायक न हो तो अपने आप टोरेंट पर चला जाता है।</string>
+<string name="you_source_pick_first">पहले स्रोत (अनुशंसित) — सबसे तेज़ शुरुआत। स्रोतों में कुछ चलने लायक न हो तो अपने आप टोरेंट पर चला जाता है।</string>
 <string name="you_source_pick_torrent_first">पहले टोरेंट — तब बेहतर जब आपके यहाँ स्रोत बार-बार फ़ेल हों और शुरुआत थोड़ी धीमी हो तो चलेगा।</string>
 <string name="you_source_pick_only">सिर्फ़ — कोई बैकअप नहीं। उस स्रोत में टाइटल न हो तो कुछ नहीं चलेगा।</string>
 <string name="you_sources_language">पसंदीदा भाषा</string>

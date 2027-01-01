@@ -146,7 +146,7 @@
 <string name="you_notify_replies">Respostas</string>
 <string name="you_notify_replies_note">Quando alguém responde ao seu comentário</string>
 <string name="you_notify_mentions">Menções</string>
-<string name="you_notify_mentions_note">Quando alguém te menciona com @</string>
+<string name="you_notify_mentions_note">Quando alguém menciona você com @</string>
 <string name="you_notify_all">Todas as notificações</string>
 <string name="you_notify_all_note">Avisos de respostas e menções</string>
 <string name="you_notify_releases">Novas versões</string>
@@ -182,7 +182,7 @@
 <string name="you_source_when_providers">Os provedores começam a tocar quase na hora, mas costumam quebrar, então o app precisa de atualizações constantes para eles voltarem a funcionar.</string>
 <string name="you_source_when_torrents">Os torrents levam um tempo para conectar com quem compartilha. Títulos populares podem durar anos em muitos aparelhos, mas arquivos sem ninguém compartilhando não tocam e pares lentos causam buffering.</string>
 <string name="you_source_why_title">Por que os dois?</string>
-<string name="you_source_why_text">Eles quebram de formas diferentes, então um dá suporte ao outro. Os provedores dão um início rápido e os torrents continuam funcionando quando os provedores caem.</string>
+<string name="you_source_why_text">Eles quebram de formas diferentes, então um serve de reserva para o outro. Os provedores dão um início rápido e os torrents continuam funcionando quando os provedores caem.</string>
 <string name="you_source_pick_title">Qual escolher?</string>
 <string name="you_source_pick_first">Provedores primeiro (recomendado) — Início mais rápido. Troca sozinho para torrents se os provedores não tiverem nada funcionando.</string>
 <string name="you_source_pick_torrent_first">Torrents primeiro — Melhor se os provedores vivem falhando e você não se importa com um início um pouco mais lento.</string>
@@ -242,7 +242,7 @@
 <string name="you_subs_background">Fundo</string>
 <string name="you_subs_bg_note">Fundo atrás das legendas</string>
 <string name="you_subs_bg_off">Desligado</string>
-<string name="you_subs_bg_dim">Escuro</string>
+<string name="you_subs_bg_dim">Escurecido</string>
 <string name="you_subs_bg_solid">Sólido</string>
 <string name="you_subs_style">Estilo</string>
 <string name="you_subs_style_boxed">Com caixa</string>

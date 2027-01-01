@@ -44,7 +44,7 @@
 <string name="detail_unavailable">Недоступно</string>
 <string name="detail_load_failed">Phantom не смог загрузить это</string>
 <string name="detail_view_all_episodes">Все серии (%1$d)</string>
-<string name="detail_playing">СМОТРИТЕ</string>
+<string name="detail_playing">ВОСПРОИЗВОДИТСЯ</string>
 <string name="detail_watch_now">Смотреть</string>
 <string name="detail_search_hint">Серия или название…</string>
 <string name="detail_no_matches">Нет совпадений для \"%1$s\"</string>
@@ -121,7 +121,7 @@
 <string name="you_section_player_blurb">Автоплей, перемотка и пропуск</string>
 <string name="you_section_sources">Источники</string>
 <string name="you_section_sources_blurb">Источник, язык, качество</string>
-<string name="you_sources_footer">Настройки меняют только то, что пробуется в первую очередь. Если этого нет, берётся следующее лучшее.</string>
+<string name="you_sources_footer">Настройки меняют только то, что пробуется в первую очередь. Если этого нет, берётся следующий лучший вариант.</string>
 <string name="you_player_seek">Перемотка двойным нажатием</string>
 <string name="you_player_seek_note">Сколько секунд на одно двойное нажатие</string>
 <string name="you_player_seek_5">5 с</string>
@@ -164,7 +164,7 @@
 <string name="you_section_support_blurb">Приватность, статистика и отзывы</string>
 <string name="you_playback_autoplay">Автозапуск следующей серии</string>
 <string name="you_playback_autoplay_note">Запускает следующую серию сама</string>
-<string name="you_playback_skip">Пропуск интро и повторов</string>
+<string name="you_playback_skip">Пропуск интро и рекапов</string>
 <string name="you_playback_skip_note">Кнопка пропуска над интро</string>
 <string name="you_playback_source">Режим источника</string>
 <string name="you_playback_source_note">Источники сначала или торренты</string>
@@ -180,7 +180,7 @@
 <string name="you_source_what_torrents">&quot;Торренты&quot; — это файлы, которые участники со всего мира раздают кусками напрямую друг другу (peer-to-peer)</string>
 <string name="you_source_when_title">Когда что лучше?</string>
 <string name="you_source_when_providers">Источники запускаются почти сразу, но часто ломаются, поэтому приложению нужны постоянные обновления, чтобы они снова работали.</string>
-<string name="you_source_when_torrents">Торрентам нужно время, чтобы подключиться к раздающим. Популярные тайтлы живут годами на множестве устройств, а файлы без раздающих не воспроизводятся, и медленные раздачи могут вызывать буферизацию.</string>
+<string name="you_source_when_torrents">Торрентам нужно время, чтобы подключиться к раздающим. Популярные тайтлы живут годами на множестве устройств, а файлы без раздающих не воспроизводятся, и медленные раздающие могут вызывать буферизацию.</string>
 <string name="you_source_why_title">Зачем оба?</string>
 <string name="you_source_why_text">Они ломаются по-разному, поэтому подстраховывают друг друга. Источники дают быстрый старт, а торренты работают, когда источники недоступны.</string>
 <string name="you_source_pick_title">Что выбрать?</string>
@@ -254,7 +254,7 @@
 <string name="you_library_history_note">Хранить просмотренное в Истории</string>
 <string name="you_library_clear">Очистить историю</string>
 <string name="you_region_country">Страна подборок</string>
-<string name="you_region_country_note">Переопределить определённую страну</string>
+<string name="you_region_country_note">Изменить страну, определённую автоматически</string>
 <string name="country_auto">Авто</string>
 <string name="country_ph">Филиппины</string>
 <string name="country_us">США</string>

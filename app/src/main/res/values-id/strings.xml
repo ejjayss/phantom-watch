@@ -53,7 +53,7 @@
 <string name="inbox_kind_reply">Balasan</string>
 <string name="inbox_kind_mention">Sebutan</string>
 <string name="next_up_title">BERIKUTNYA</string>
-<string name="next_up_playing_in">Berikutnya dalam %1$sd</string>
+<string name="next_up_playing_in">Berikutnya dalam %1$d dtk</string>
 <string name="next_up_autoplay">Putar otomatis</string>
 <string name="next_up_stay">Tetap di episode ini</string>
 <string name="player_build_failed">Pemutar gagal: %1$s</string>
