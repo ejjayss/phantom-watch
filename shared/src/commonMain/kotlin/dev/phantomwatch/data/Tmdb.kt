@@ -11,10 +11,13 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 object Tmdb {
+    private suspend fun tmdbJson(url: String, referer: String) =
+        httpJson(TmdbHost.localized(url), referer)
+
     suspend fun imdbOf(tmdb: String, kind: String, key: String): String? = kotlinx.coroutines.withContext(ioDispatcher) {
         try {
             val path = if (kind == "movie") "movie" else "tv"
-            val data = httpJson(
+            val data = tmdbJson(
                 "${TmdbHost.base}/$path/$tmdb/external_ids?api_key=$key",
                 "https://www.themoviedb.org/",
             ) ?: return@withContext null
@@ -76,7 +79,7 @@ object Tmdb {
     }
 
     suspend fun trending(apiKey: String): List<Title> = try {
-        val data = httpJson(
+        val data = tmdbJson(
             "${TmdbHost.base}/trending/all/week?api_key=$apiKey",
             "https://www.themoviedb.org/",
         ) ?: return emptyList()
@@ -95,10 +98,10 @@ object Tmdb {
         emptyList()
     }
 
-    // null means the request failed; a page count of 1 would end pagination
+    // null means the request failed, a page count of 1 would end pagination
     suspend fun rail(apiKey: String, path: String, page: Int = 1): RailPage? {
         return try {
-            val data = httpJson(
+            val data = tmdbJson(
                 // discover path has its own query, key cannot assume leading ?
                 "${TmdbHost.base}/$path${if ('?' in path) "&" else "?"}api_key=$apiKey&page=$page",
                 "https://www.themoviedb.org/",
@@ -120,7 +123,7 @@ object Tmdb {
     suspend fun poster(apiKey: String, kind: String, id: String): String? {
         return try {
             val path = if (kind == "movie") "movie" else "tv"
-            val e = httpJson(
+            val e = tmdbJson(
                 "${TmdbHost.base}/$path/$id?api_key=$apiKey",
                 "https://www.themoviedb.org/",
             ) ?: return null
@@ -133,7 +136,7 @@ object Tmdb {
     suspend fun detail(apiKey: String, kind: String, id: String): TitleDetail? {
         return try {
             val path = if (kind == "movie") "movie" else "tv"
-            val e = httpJson(
+            val e = tmdbJson(
                 "${TmdbHost.base}/$path/$id?api_key=$apiKey&append_to_response=credits,content_ratings,release_dates,videos",
                 "https://www.themoviedb.org/",
             ) ?: return null
@@ -232,17 +235,17 @@ object Tmdb {
             val (anchor, recs, sims) = coroutineScope {
                 val a = async {
                     runCatching {
-                        httpJson("${TmdbHost.base}/$path/$id?api_key=$apiKey&append_to_response=credits", ref)
+                        tmdbJson("${TmdbHost.base}/$path/$id?api_key=$apiKey&append_to_response=credits", ref)
                     }.getOrNull()
                 }
                 val r = async {
                     runCatching {
-                        httpJson("${TmdbHost.base}/$path/$id/recommendations?api_key=$apiKey", ref)
+                        tmdbJson("${TmdbHost.base}/$path/$id/recommendations?api_key=$apiKey", ref)
                     }.getOrNull()
                 }
                 val s = async {
                     runCatching {
-                        httpJson("${TmdbHost.base}/$path/$id/similar?api_key=$apiKey", ref)
+                        tmdbJson("${TmdbHost.base}/$path/$id/similar?api_key=$apiKey", ref)
                     }.getOrNull()
                 }
                 Triple(a.await(), r.await(), s.await())
@@ -268,7 +271,7 @@ object Tmdb {
                     director?.let { "${TmdbHost.base}/discover/movie?api_key=$apiKey&with_crew=$it&sort_by=vote_count.desc&vote_count.gte=300" to 3.0 },
                     lead?.let { "${TmdbHost.base}/discover/movie?api_key=$apiKey&with_cast=$it&sort_by=vote_count.desc&vote_count.gte=300" to 2.6 },
                 ).map { (url, weight) ->
-                    async { picks(runCatching { httpJson(url, ref) }.getOrNull(), weight) }
+                    async { picks(runCatching { tmdbJson(url, ref) }.getOrNull(), weight) }
                 }.awaitAll()
             }
 
@@ -283,7 +286,7 @@ object Tmdb {
                 var s = p.source
                 if (lang.isNotEmpty() && p.lang == lang) s += 2.5
                 s += p.genres.count { it in genres }.coerceAtMost(2) * 1.2
-                // IMDb-style weighted rating: a 7.5 from 118 votes must not beat an 8.2 from 2 000
+                // IMDb style weighted rating: a 7.5 from 118 votes must not beat an 8.2 from 2 000
                 val w = p.votes.toDouble()
                 s += ((w * p.rating + 500 * 6.5) / (w + 500) - 6.5) * 0.9
                 if (year > 0 && p.year > 0) s -= kotlin.math.abs(p.year - year).coerceAtMost(40) * 0.012
@@ -298,7 +301,7 @@ object Tmdb {
             if (ranked.size < 8 && genres.isNotEmpty()) {
                 val langParam = if (lang.isNotEmpty()) "&with_original_language=$lang" else ""
                 val extra = runCatching {
-                    httpJson(
+                    tmdbJson(
                         "${TmdbHost.base}/discover/$path?api_key=$apiKey&with_genres=${genres.joinToString(",")}" +
                             "&sort_by=vote_count.desc&vote_count.gte=300$langParam",
                         ref,
@@ -376,7 +379,7 @@ object Tmdb {
 
     suspend fun season(apiKey: String, tvId: String, season: Int): List<Episode> {
         return try {
-            val e = httpJson(
+            val e = tmdbJson(
                 "${TmdbHost.base}/tv/$tvId/season/$season?api_key=$apiKey",
                 "https://www.themoviedb.org/",
             ) ?: return emptyList()
@@ -411,7 +414,7 @@ object Tmdb {
     // clip feed wants a key per title, no full detail call needed
     suspend fun clipKey(apiKey: String, kind: String, id: String): String? = try {
         val path = if (kind == "movie") "movie" else "tv"
-        val e = httpJson("${TmdbHost.base}/$path/$id/videos?api_key=$apiKey", "https://www.themoviedb.org/")
+        val e = tmdbJson("${TmdbHost.base}/$path/$id/videos?api_key=$apiKey", "https://www.themoviedb.org/")
         pickVideo(e?.optJSONArray("results"))
     } catch (_: Exception) {
         null

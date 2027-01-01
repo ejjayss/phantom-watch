@@ -132,5 +132,5 @@ actual fun deviceCountry(): Country {
 
 private fun nameOf(code: String): String {
     val name = runCatching { regionName(code) }.getOrNull()?.takeIf { it.isNotBlank() } ?: code
-    return countryName(code, name)
+    return countryName(code, name, window.navigator.language.substringBefore('-').lowercase())
 }

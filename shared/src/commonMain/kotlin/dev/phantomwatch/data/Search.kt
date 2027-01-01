@@ -10,7 +10,7 @@ object Search {
         if (q.length < 2) return emptyList()
         val url = "${TmdbHost.base}/search/multi?api_key=${TmdbHost.key}" +
             "&query=${urlEncode(q)}"
-        val data = httpJson(url, "https://www.themoviedb.org/") ?: return emptyList()
+        val data = httpJson(TmdbHost.localized(url), "https://www.themoviedb.org/") ?: return emptyList()
         val results = data.optJSONArray("results") ?: return emptyList()
         val out = mutableListOf<Title>()
         for (i in 0 until results.length()) {

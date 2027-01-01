@@ -62,6 +62,7 @@ fun initialLanguageOrder(packed: Int, primary: Int, region: Int? = null): List<I
     return if (hint != null) listOf(0, hint) else listOf(0)
 }
 
+// content language for a country: index into Languages.codes, not the ui locale in AppLanguages
 fun regionLanguageIndex(country: String): Int? = when (country.uppercase()) {
     "PH" -> "tl"
     "FR" -> "fr"

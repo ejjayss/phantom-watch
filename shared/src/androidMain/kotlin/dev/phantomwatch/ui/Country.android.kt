@@ -8,8 +8,7 @@ import java.util.Locale
 @Composable
 actual fun deviceCountry(): Country {
     Geo.overrideCode.takeIf { it.length == 2 }?.let { code ->
-        val name = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH).ifBlank { code }
-        return Country(code, countryName(code, name))
+        return Country(code, displayName(code))
     }
     val tm = LocalContext.current.getSystemService(TelephonyManager::class.java)
     // a roaming or unprovisioned sim reports no country, but the carrier id still names it
@@ -21,8 +20,14 @@ actual fun deviceCountry(): Country {
         Locale.getDefault().country,
     ).mapNotNull { it?.uppercase()?.takeIf { c -> c.length == 2 } }.firstOrNull()
         ?: return Country("", "")
-    val name = Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH).ifBlank { code }
-    return Country(code, countryName(code, name))
+    return Country(code, displayName(code))
+}
+
+// the article is an english tic, a translated rail would read "top 10 sa the pilipinas"
+private fun displayName(code: String): String {
+    val locale = Locale.getDefault()
+    val name = Locale.Builder().setRegion(code).build().getDisplayCountry(locale).ifBlank { code }
+    return if (locale.language == "en") countryName(code, name) else name
 }
 
 private val McCountry = mapOf(515 to "PH", 310 to "US", 302 to "CA", 214 to "ES", 262 to "DE", 234 to "GB")
