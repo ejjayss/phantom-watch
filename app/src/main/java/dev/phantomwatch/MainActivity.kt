@@ -29,6 +29,10 @@ class MainActivity : ComponentActivity() {
             androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
         ) {}
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(dev.phantomwatch.core.AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -38,6 +42,7 @@ class MainActivity : ComponentActivity() {
         if (resources.configuration.smallestScreenWidthDp < 600) {
             requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
+        dev.phantomwatch.core.AppLocale.reload = { recreate() }
         Pip.inPip = false
         PlayRequest.take(intent)
         PushOpen.take(intent)
@@ -83,6 +88,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        dev.phantomwatch.core.AppLocale.reload = null
         try {
             unregisterReceiver(pipRecv)
         } catch (_: Exception) {

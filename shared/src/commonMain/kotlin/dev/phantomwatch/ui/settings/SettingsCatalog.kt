@@ -4,6 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.app_lang_de
+import dev.phantomwatch.res.app_lang_en
+import dev.phantomwatch.res.app_lang_es
+import dev.phantomwatch.res.app_lang_fr
+import dev.phantomwatch.res.app_lang_hi
+import dev.phantomwatch.res.app_lang_id
+import dev.phantomwatch.res.app_lang_pt
+import dev.phantomwatch.res.app_lang_ru
+import dev.phantomwatch.res.app_lang_system
+import dev.phantomwatch.res.app_lang_tl
 import dev.phantomwatch.res.country_au
 import dev.phantomwatch.res.country_auto
 import dev.phantomwatch.res.country_ca
@@ -64,6 +74,8 @@ import dev.phantomwatch.res.you_about_updates_note
 import dev.phantomwatch.res.you_about_version
 import dev.phantomwatch.res.you_about_whats_new
 import dev.phantomwatch.res.you_about_whats_new_note
+import dev.phantomwatch.res.you_app_lang
+import dev.phantomwatch.res.you_app_lang_note
 import dev.phantomwatch.res.you_library_clear
 import dev.phantomwatch.res.you_library_continue
 import dev.phantomwatch.res.you_library_continue_note
@@ -452,6 +464,20 @@ fun settingsCatalog(
         title = Res.string.you_section_region,
         blurb = Res.string.you_section_region_blurb,
         items = listOf(
+            SettingItem.Choice(
+                SettingsKeys.APP_LANG,
+                Res.string.you_app_lang,
+                Res.drawable.ic_row_globe,
+                Res.string.you_app_lang_note,
+                options = listOf(
+                    Res.string.app_lang_system, Res.string.app_lang_en, Res.string.app_lang_ru,
+                    Res.string.app_lang_es, Res.string.app_lang_pt, Res.string.app_lang_fr,
+                    Res.string.app_lang_de, Res.string.app_lang_id, Res.string.app_lang_tl,
+                    Res.string.app_lang_hi,
+                ),
+                shortLabels = listOf("auto", "EN", "RU", "ES", "PT", "FR", "DE", "ID", "TL", "HI"),
+                default = 0,
+            ),
             SettingItem.Choice(
                 SettingsKeys.COUNTRY,
                 Res.string.you_region_country,

@@ -1,4 +1,14 @@
 version:0
+string|app_lang_de|RGV1dHNjaA==
+string|app_lang_en|RW5nbGlzaA==
+string|app_lang_es|RXNwYcOxb2w=
+string|app_lang_fr|RnJhbsOnYWlz
+string|app_lang_hi|4KS54KS/4KSo4KWN4KSm4KWA
+string|app_lang_id|QmFoYXNhIEluZG9uZXNpYQ==
+string|app_lang_pt|UG9ydHVndcOqcw==
+string|app_lang_ru|0KDRg9GB0YHQutC40Lk=
+string|app_lang_system|U3lzdGVtIGRlZmF1bHQ=
+string|app_lang_tl|RmlsaXBpbm8=
 string|browse_all_pages|VGhhdCBpcyBldmVyeXRoaW5nIOKAlCAlMSRkIHBhZ2Vz
 string|browse_brand|UGhhbnRvbQ==
 string|browse_explore_more|RXhwbG9yZSBNb3Jl
@@ -119,8 +129,8 @@ string|tab_search|U2VhcmNo
 string|tab_you|WW91
 string|you_about_licences_note|T3BlbnNvdXJjZSwgbGljZW5zZWQgdW5kZXIgQUdQTHYz
 string|you_about_licences|U291cmNlIENvZGU=
-string|you_about_logs|RGVidWcgbG9ncw==
 string|you_about_logs_note|UmVjZW50IHBsYXliYWNrIGFuZCBlcnJvciBldmVudHM=
+string|you_about_logs|RGVidWcgbG9ncw==
 string|you_about_sources|QWJvdXQgc291cmNlcw==
 string|you_about_update_now|VXBkYXRlIG5vdw==
 string|you_about_updates_note|Q2hlY2sgZm9yIGEgbmV3ZXIgdmVyc2lvbg==
@@ -129,6 +139,8 @@ string|you_about_version|VmVyc2lvbg==
 string|you_about_whats_new_note|U2VlIHdoYXQgY2hhbmdlZCBhY3Jvc3MgcmVsZWFzZXM=
 string|you_about_whats_new|V2hhdOKAmXMgbmV3
 string|you_add_language|QWRkIGxhbmd1YWdl
+string|you_app_lang_note|Rm9sbG93IHRoZSBkZXZpY2Ugb3IgcGljayBvbmUgeW91cnNlbGY=
+string|you_app_lang|QXBwIGxhbmd1YWdl
 string|you_avatar_bmo|Qk1P
 string|you_avatar_creatures|TWFza3MgYW5kIGNyZWF0dXJlcw==
 string|you_avatar_faces|RmFjZXM=
@@ -279,8 +291,8 @@ string|you_subs_style|U3R5bGU=
 string|you_support_get_phantom_note|Q29tcGFuaW9uIGFwcCBmb3IgZG93bmxvYWRz
 string|you_support_get_phantom|UGhhbnRvbSBETA==
 string|you_support_message_dev_note|UmVwb3J0IGJ1Z3Mgb3IgYSBzdWdnZXN0aW9u
-string|you_support_message_dev|TWVzc2FnZSBEZXZlbG9wZXI=
 string|you_support_message_dev_pin|8J+TjA==
+string|you_support_message_dev|TWVzc2FnZSBEZXZlbG9wZXI=
 string|you_support_open_phantom|T3BlbiBQaGFudG9tIERM
 string|you_support_privacy_note|V2hhdCB0aGUgYXBwIHN0b3JlcyBhbmQgc2VuZHM=
 string|you_support_privacy|UHJpdmFjeSBwb2xpY3k=
