@@ -44,24 +44,58 @@ def literal_ui_text():
     return found
 
 
+def entries(path):
+    """key -> text of every string and plurals block, so translations can be compared."""
+    text = path.read_text()
+    found = {}
+    for key, body in re.findall(r'<string\b[^>]*\bname="([^"]+)"[^>]*>(.*?)</string>', text, re.S):
+        found[key] = body
+    for key, body in re.findall(r'<plurals\b[^>]*\bname="([^"]+)"[^>]*>(.*?)</plurals>', text, re.S):
+        found[key] = " ".join(sorted(set(re.findall(r'%(?:\d+\$)?[sdf]', body))))
+    return found
+
+
+PLACEHOLDER = re.compile(r'%(?:\d+\$)?[sdf]')
+
+
+def app_language_locales():
+    """Locale folders that AppLanguages picks between, english being the base one."""
+    source = ROOT / "shared/src/commonMain/kotlin/dev/phantomwatch/data/AppLanguages.kt"
+    match = re.search(r'tags\s*=\s*listOf\(([^)]*)\)', source.read_text())
+    tags = re.findall(r'"([^"]*)"', match.group(1)) if match else []
+    return {tag.split("-")[0] for tag in tags if tag} - {"en"}
+
+
 def locale_parity():
     """Shipped locales match their base keys and exist in both resource trees."""
     problems = []
     locales = []
     for root in RES_ROOTS:
-        base = keys(root / "values/strings.xml")
+        name = root.relative_to(ROOT)
+        base = entries(root / "values/strings.xml")
         found = {}
         for directory in sorted(root.glob("values-*")):
             path = directory / "strings.xml"
             if not path.is_file():
                 continue
-            found[directory.name] = keys(path)
-            for key in sorted(base - found[directory.name]):
+            found[directory.name] = entries(path)
+            for key in sorted(set(base) - set(found[directory.name])):
                 problems.append(f"{path.relative_to(ROOT)}: missing {key}")
-            for key in sorted(found[directory.name] - base):
+            for key in sorted(set(found[directory.name]) - set(base)):
                 problems.append(f"{path.relative_to(ROOT)}: extra {key}")
-        locales.append(set(found))
-    for name in sorted(locales[0] ^ locales[1]):
+            for key in sorted(set(base) & set(found[directory.name])):
+                if sorted(PLACEHOLDER.findall(base[key])) != sorted(
+                    PLACEHOLDER.findall(found[directory.name][key])
+                ):
+                    problems.append(f"{path.relative_to(ROOT)}: placeholders differ for {key}")
+        expected = app_language_locales()
+        shipped = {key[len("values-"):] for key in found}
+        for locale in sorted(expected - shipped):
+            problems.append(f"{name}: values-{locale} missing, AppLanguages offers it")
+        for locale in sorted(shipped - expected):
+            problems.append(f"{name}: values-{locale} has no AppLanguages entry")
+        locales.append((name, set(found)))
+    for name in sorted(locales[0][1] ^ locales[1][1]):
         problems.append(f"{name}: locale present in only one resource tree")
     return problems
 
