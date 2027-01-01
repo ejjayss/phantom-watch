@@ -35,6 +35,19 @@ class WhatsNewsTest {
     }
 
     @Test
+    fun parsePicksTheEntryLocaleAndFallsBackToEnglish() {
+        val json = "{\"entries\":[{\"version\":\"v\",\"title\":\"t\",\"body\":\"b\",\"bullets\":[\"one\"]," +
+            "\"locales\":{\"ru\":{\"title\":\"t-ru\",\"body\":\"b-ru\",\"bullets\":[\"raz\"]}}}]}"
+        val ru = WhatsNews.parse(json, "ru").single()
+        assertEquals("t-ru", ru.title)
+        assertEquals("b-ru", ru.body)
+        assertEquals(listOf("raz"), ru.bullets)
+        val de = WhatsNews.parse(json, "de").single()
+        assertEquals("t", de.title)
+        assertEquals("b", de.body)
+    }
+
+    @Test
     fun badEntryDoesNotSinkGoodOnes() {
         val json = """{"entries":[{"version":"v1","title":"one","highlight":true},"junk",{"version":"v2","title":"two","highlight":false}]}"""
         val entries = WhatsNews.parse(json)

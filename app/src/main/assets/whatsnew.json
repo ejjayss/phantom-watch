@@ -10,7 +10,89 @@
         "Slower providers now load into the picker in the background instead of holding up results",
         "Choose subs and dubs by language, with more subtitle options and custom ordering in Settings",
         "New 'Message Developer' chat pinned under Settings — supports photos, replies, and reactions (with push notifications when I reply)"
-      ]
+      ],
+      "locales": {
+        "ru": {
+          "title": "Ручной выбор источника, языки и чат с разработчиком",
+          "body": "Теперь можно самому переключить источник, если поток не работает, настроить языки субтитров и дубляжа и написать мне прямо из приложения.",
+          "bullets": [
+            "Ручной выбор провайдера с языковыми метками у каждого источника",
+            "Медленные провайдеры теперь дозагружаются в список в фоне и не задерживают результаты",
+            "Субтитры и дубляж выбираются по языку, больше вариантов субтитров и свой порядок в настройках",
+            "Новый чат «Сообщение разработчику» закреплён в настройках — фото, ответы и реакции, плюс push, когда я отвечаю"
+          ]
+        },
+        "fr": {
+          "title": "Choix manuel des sources, langues et chat avec le développeur",
+          "body": "Tu peux maintenant changer de source toi-même si un flux bug, choisir tes langues de sous-titres et de doublage, et m'écrire directement dans l'app.",
+          "bullets": [
+            "Choix manuel du fournisseur, avec les langues sur chaque source",
+            "Les fournisseurs lents arrivent dans la liste en arrière-plan au lieu de bloquer les résultats",
+            "Sous-titres et doublages choisis par langue, plus d'options de sous-titres et un ordre personnalisé dans les réglages",
+            "Nouveau chat « Message au développeur » dans les réglages : photos, réponses et réactions, avec une notification quand je réponds"
+          ]
+        },
+        "es": {
+          "title": "Selector manual de fuentes, idiomas y chat con el desarrollador",
+          "body": "Ahora puedes cambiar de fuente tú mismo si un stream falla, elegir tus idiomas de subtítulos y doblaje, y escribirme directamente desde la app.",
+          "bullets": [
+            "Selector manual de proveedor con etiquetas de idioma en cada fuente",
+            "Los proveedores lentos ahora cargan en la lista en segundo plano en lugar de bloquear los resultados",
+            "Elige subtítulos y doblajes por idioma, con más opciones de subtítulos y orden personalizado en Ajustes",
+            "Nuevo chat «Mensaje al desarrollador» en Ajustes: fotos, respuestas y reacciones, con notificación cuando respondo"
+          ]
+        },
+        "pt": {
+          "title": "Escolha manual de fontes, idiomas e chat com o desenvolvedor",
+          "body": "Agora você pode trocar de fonte se o stream falhar, escolher seus idiomas de legenda e dublagem, e falar comigo direto no app.",
+          "bullets": [
+            "Escolha manual de provedor com etiquetas de idioma em cada fonte",
+            "Provedores lentos agora carregam na lista em segundo plano em vez de travar os resultados",
+            "Escolha legendas e dublagens por idioma, com mais opções de legenda e ordem personalizada em Configurações",
+            "Novo chat «Mensagem ao desenvolvedor» fixado em Configurações: fotos, respostas e reações, com notificação quando eu responder"
+          ]
+        },
+        "de": {
+          "title": "Manuelle Quellenwahl, Sprachen und Entwicklerchat",
+          "body": "Du kannst jetzt selbst die Quelle wechseln, wenn ein Stream zickt, Sprachen für Untertitel und Synchro wählen und mir direkt in der App schreiben.",
+          "bullets": [
+            "Manuelle Anbieterauswahl mit Sprachangabe pro Quelle",
+            "Langsame Anbieter laden im Hintergrund in die Liste, statt die Ergebnisse aufzuhalten",
+            "Untertitel und Synchro nach Sprache wählen, mehr Untertiteloptionen und eigene Reihenfolge in den Einstellungen",
+            "Neuer Chat „Nachricht an den Entwickler“ in den Einstellungen: Fotos, Antworten und Reaktionen, mit Benachrichtigung, wenn ich antworte"
+          ]
+        },
+        "id": {
+          "title": "Pemilih sumber manual, pilihan bahasa, dan chat pengembang",
+          "body": "Sekarang kamu bisa ganti sumber sendiri kalau stream bermasalah, atur bahasa subtitle dan dubbing, dan kirim pesan langsung ke saya dari dalam app.",
+          "bullets": [
+            "Pemilih provider manual dengan label bahasa di tiap sumber",
+            "Provider yang lambat kini dimuat ke daftar di latar belakang, bukan menahan hasil",
+            "Pilih subtitle dan dubbing berdasarkan bahasa, dengan lebih banyak pilihan subtitle dan urutan sendiri di Pengaturan",
+            "Chat baru «Pesan Pengembang» di Pengaturan: foto, balasan, dan reaksi, plus notifikasi saat saya membalas"
+          ]
+        },
+        "fil": {
+          "title": "Manual na pagpili ng source, wika, at chat sa developer",
+          "body": "Pwede mo nang palitan ang source mismo kapag may problema ang stream, pumili ng wika ng subtitle at dub, at mag-mensahe sa akin direkta sa loob ng app.",
+          "bullets": [
+            "Manual na pagpili ng provider na may label ng wika sa bawat source",
+            "Ang mabagal na provider ay dumadagdag na lang sa listahan sa background, hindi na hinihintay ang resulta",
+            "Pumili ng subtitle at dub ayon sa wika, may dagdag na opsyon sa subtitle at sariling ayos sa Settings",
+            "Bagong chat na «Mensahe sa Developer» sa Settings: may larawan, sagot at reaksyon, may notification kapag sumagot ako"
+          ]
+        },
+        "hi": {
+          "title": "मैनुअल सोर्स पिकर, भाषा विकल्प और डेवलपर चैट",
+          "body": "अब स्ट्रीम में दिक्कत हो तो आप खुद दूसरा सोर्स चुन सकते हैं, सबटाइटल और डब की भाषा तय कर सकते हैं, और ऐप के अंदर से सीधे मुझे मैसेज कर सकते हैं।",
+          "bullets": [
+            "हर सोर्स पर भाषा टैग के साथ मैनुअल प्रोवाइडर पिकर",
+            "धीमे प्रोवाइडर अब बैकग्राउंड में लिस्ट में जुड़ते हैं, नतीजे रुकते नहीं",
+            "भाषा के हिसाब से सबटाइटल और डब चुनें, सेटिंग्स में ज़्यादा सबटाइटल विकल्प और अपना क्रम",
+            "सेटिंग्स में नया 'डेवलपर को मैसेज' चैट — फोटो, जवाब और रिएक्शन, जवाब देने पर नोटिफिकेशन भी"
+          ]
+        }
+      }
     },
     {
       "version": "Dec 22, 2026",
@@ -22,7 +104,89 @@
         "Choose your preferred language and quality in Settings",
         "Better audio support for more titles",
         "More reliable playback and subtitles"
-      ]
+      ],
+      "locales": {
+        "ru": {
+          "title": "Торрент-стриминг и более умный выбор",
+          "body": "Провайдеры часто ломаются, поэтому торренты теперь подстрахуют и не дадут прервать просмотр.",
+          "bullets": [
+            "Торрент-стриминг как новый источник и настройка режима источника",
+            "Выбор языка и качества в настройках",
+            "Лучшая поддержка аудио для большего числа титлов",
+            "Более надёжное воспроизведение и субтитры"
+          ]
+        },
+        "fr": {
+          "title": "Streaming torrent et choix plus intelligents",
+          "body": "Les fournisseurs cassent souvent, donc les torrents prennent le relais pour que tu continues à regarder.",
+          "bullets": [
+            "Le streaming torrent comme nouvelle source, avec un réglage de mode de source",
+            "Choisis ta langue et ta qualité dans les réglages",
+            "Meilleur support audio pour plus de titres",
+            "Lecture et sous-titres plus fiables"
+          ]
+        },
+        "es": {
+          "title": "Streaming por torrent y elecciones más inteligentes",
+          "body": "Los proveedores fallan a menudo, así que ahora los torrents los respaldan y no te dejan sin ver.",
+          "bullets": [
+            "Streaming por torrent como nueva fuente, con un ajuste de modo de fuente",
+            "Elige tu idioma y calidad preferidos en Ajustes",
+            "Mejor soporte de audio para más títulos",
+            "Reproducción y subtítulos más fiables"
+          ]
+        },
+        "pt": {
+          "title": "Streaming por torrent e escolhas mais inteligentes",
+          "body": "Os provedores falham muito, então os torrents agora servem de reserva e mantêm você assistindo.",
+          "bullets": [
+            "Streaming por torrent como nova fonte, com um ajuste de modo de fonte",
+            "Escolha seu idioma e qualidade preferidos em Configurações",
+            "Melhor suporte de áudio para mais títulos",
+            "Reprodução e legendas mais confiáveis"
+          ]
+        },
+        "de": {
+          "title": "Torrent-Streaming und schlauere Auswahl",
+          "body": "Anbieter gehen oft kaputt, deshalb springen jetzt Torrents ein, damit du weiter schauen kannst.",
+          "bullets": [
+            "Torrent-Streaming als neue Quelle, mit einer Einstellung für den Quellmodus",
+            "Bevorzugte Sprache und Qualität in den Einstellungen wählen",
+            "Bessere Audiounterstützung für mehr Titel",
+            "Zuverlässigere Wiedergabe und Untertitel"
+          ]
+        },
+        "id": {
+          "title": "Streaming torrent dan pilihan yang lebih pintar",
+          "body": "Provider sering mati, jadi torrent sekarang jadi cadangan supaya kamu tetap nonton.",
+          "bullets": [
+            "Streaming torrent sebagai sumber baru, dengan pengaturan mode sumber",
+            "Pilih bahasa dan kualitas favoritmu di Pengaturan",
+            "Dukungan audio lebih baik untuk lebih banyak judul",
+            "Pemutaran dan subtitle lebih andal"
+          ]
+        },
+        "fil": {
+          "title": "Torrent streaming at mas matalinong pagpili",
+          "body": "Madalas mabagsak ang provider, kaya may torrent na ngayong reserba para tuloy lang ang panonood.",
+          "bullets": [
+            "Torrent streaming bilang bagong source, may setting para sa mode ng source",
+            "Piliin ang gustong wika at kalidad sa Settings",
+            "Mas mahusay na audio para sa mas maraming title",
+            "Mas maaasahang playback at subtitle"
+          ]
+        },
+        "hi": {
+          "title": "टोरेंट स्ट्रीमिंग और बेहतर चुनाव",
+          "body": "प्रोवाइडर अक्सर बंद हो जाते हैं, इसलिए अब टोरेंट उनकी जगह लेते हैं और आपका देखना जारी रहता है।",
+          "bullets": [
+            "नया सोर्स के रूप में टोरेंट स्ट्रीमिंग, साथ में सोर्स मोड की सेटिंग",
+            "सेटिंग्स में अपनी पसंदीदा भाषा और क्वालिटी चुनें",
+            "ज़्यादा टाइटल के लिए बेहतर ऑडियो सपोर्ट",
+            "ज़्यादा भरोसेमंद प्लेबैक और सबटाइटल"
+          ]
+        }
+      }
     },
     {
       "version": "Dec 10, 2026",
@@ -34,7 +198,89 @@
         "Profiles, avatars and names across the whole app",
         "Clips now carry the full comments and reactions experience",
         "Notifications for replies and mentions, all in one inbox"
-      ]
+      ],
+      "locales": {
+        "ru": {
+          "title": "Комментарии, реакции и уведомления готовы",
+          "body": "Социальная часть приложения наконец закончена.",
+          "bullets": [
+            "Комментарии в любом месте, с фото и реакциями",
+            "Профили, аватары и имена по всему приложению",
+            "В клипах теперь те же комментарии и реакции",
+            "Уведомления об ответах и упоминаниях в одном месте"
+          ]
+        },
+        "fr": {
+          "title": "Commentaires, réactions et notifications terminés",
+          "body": "Le côté social de l'app est enfin complet.",
+          "bullets": [
+            "Commente partout, avec photos et réactions",
+            "Profils, avatars et noms dans toute l'app",
+            "Les clips ont maintenant les mêmes commentaires et réactions",
+            "Notifications de réponses et de mentions dans une seule boîte"
+          ]
+        },
+        "es": {
+          "title": "Comentarios, reacciones y notificaciones completos",
+          "body": "La parte social de la app ya está terminada.",
+          "bullets": [
+            "Comenta en cualquier sitio, con fotos y reacciones",
+            "Perfiles, avatares y nombres en toda la app",
+            "Los clips ya tienen la misma experiencia de comentarios y reacciones",
+            "Notificaciones de respuestas y menciones en una sola bandeja"
+          ]
+        },
+        "pt": {
+          "title": "Comentários, reações e notificações completos",
+          "body": "A parte social do app finalmente está pronta.",
+          "bullets": [
+            "Comente em qualquer lugar, com fotos e reações",
+            "Perfis, avatares e nomes em todo o app",
+            "Os clipes agora têm a mesma experiência de comentários e reações",
+            "Notificações de respostas e menções em uma só caixa"
+          ]
+        },
+        "de": {
+          "title": "Kommentare, Reaktionen und Benachrichtigungen fertig",
+          "body": "Die soziale Seite der App ist endlich komplett.",
+          "bullets": [
+            "Überall kommentieren, mit Fotos und Reaktionen",
+            "Profile, Avatare und Namen in der ganzen App",
+            "Clips haben jetzt die gleichen Kommentare und Reaktionen",
+            "Benachrichtigungen für Antworten und Erwähnungen in einem Posteingang"
+          ]
+        },
+        "id": {
+          "title": "Komentar, reaksi, dan notifikasi sudah lengkap",
+          "body": "Sisi sosial aplikasi ini akhirnya selesai.",
+          "bullets": [
+            "Komentar di mana saja, dengan foto dan reaksi",
+            "Profil, avatar, dan nama di seluruh app",
+            "Klip sekarang punya pengalaman komentar dan reaksi yang sama",
+            "Notifikasi balasan dan sebutan dalam satu kotak masuk"
+          ]
+        },
+        "fil": {
+          "title": "Kumpleto na ang komento, reaksyon at notification",
+          "body": "Tapos na rin ang social na bahagi ng app.",
+          "bullets": [
+            "Magkomento kahit saan, may larawan at reaksyon",
+            "Profile, avatar at pangalan sa buong app",
+            "May parehong komento at reaksyon na rin ang clips",
+            "Notification para sa sagot at mention sa iisang inbox"
+          ]
+        },
+        "hi": {
+          "title": "कमेंट, रिएक्शन और नोटिफिकेशन पूरे हुए",
+          "body": "ऐप का सोशल हिस्सा आखिरकार पूरा हो गया।",
+          "bullets": [
+            "कहीं भी कमेंट करें, फोटो और रिएक्शन के साथ",
+            "पूरे ऐप में प्रोफ़ाइल, अवतार और नाम",
+            "क्लिप्स में भी अब वही कमेंट और रिएक्शन",
+            "जवाब और मेंशन के नोटिफिकेशन एक ही इनबॉक्स में"
+          ]
+        }
+      }
     }
   ]
 }
