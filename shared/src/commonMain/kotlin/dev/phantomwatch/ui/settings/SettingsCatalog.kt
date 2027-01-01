@@ -241,6 +241,7 @@ fun settingsCatalog(
     developer: Boolean = false,
     sourcePrefs: Boolean = true,
     logs: Boolean = true,
+    appLanguage: Boolean = true,
 ): List<SettingCategory> = listOf(
     SettingCategory(
         id = "playback",
@@ -463,21 +464,25 @@ fun settingsCatalog(
         icon = Res.drawable.ic_row_globe,
         title = Res.string.you_section_region,
         blurb = Res.string.you_section_region_blurb,
-        items = listOf(
-            SettingItem.Choice(
-                SettingsKeys.APP_LANG,
-                Res.string.you_app_lang,
-                Res.drawable.ic_row_globe,
-                Res.string.you_app_lang_note,
-                options = listOf(
-                    Res.string.app_lang_system, Res.string.app_lang_en, Res.string.app_lang_ru,
-                    Res.string.app_lang_es, Res.string.app_lang_pt, Res.string.app_lang_fr,
-                    Res.string.app_lang_de, Res.string.app_lang_id, Res.string.app_lang_tl,
-                    Res.string.app_lang_hi,
-                ),
-                shortLabels = listOf("auto", "EN", "RU", "ES", "PT", "FR", "DE", "ID", "FIL", "HI"),
-                default = 0,
-            ),
+        items = listOfNotNull(
+            if (appLanguage) {
+                SettingItem.Choice(
+                    SettingsKeys.APP_LANG,
+                    Res.string.you_app_lang,
+                    Res.drawable.ic_row_globe,
+                    Res.string.you_app_lang_note,
+                    options = listOf(
+                        Res.string.app_lang_system, Res.string.app_lang_en, Res.string.app_lang_ru,
+                        Res.string.app_lang_es, Res.string.app_lang_pt, Res.string.app_lang_fr,
+                        Res.string.app_lang_de, Res.string.app_lang_id, Res.string.app_lang_tl,
+                        Res.string.app_lang_hi,
+                    ),
+                    shortLabels = listOf("auto", "EN", "RU", "ES", "PT", "FR", "DE", "ID", "FIL", "HI"),
+                    default = 0,
+                )
+            } else {
+                null
+            },
             SettingItem.Choice(
                 SettingsKeys.COUNTRY,
                 Res.string.you_region_country,
