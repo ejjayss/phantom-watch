@@ -16,9 +16,9 @@ internal object AppLocale {
     // notification builders run on the app context and keep the language it attached with
     fun of(base: Context): Context {
         val tag = AppLanguages.tagOf(Settings.choice(base, SettingsKeys.APP_LANG, 0))
-        if (tag.isEmpty()) return base
+        val locale = if (tag.isEmpty()) Resources.getSystem().configuration.locales[0] else Locale.forLanguageTag(tag)
         val cfg = Configuration(base.resources.configuration)
-        cfg.setLocale(Locale.forLanguageTag(tag))
+        cfg.setLocale(locale)
         return base.createConfigurationContext(cfg)
     }
 

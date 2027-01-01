@@ -57,7 +57,11 @@ object Settings {
     private fun regionLanguage(ctx: Context): Int? {
         val code = Geo.overrideCode.takeIf { it.length == 2 } ?: run {
             val tm = ctx.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
-            sequenceOf(tm?.networkCountryIso, tm?.simCountryIso, java.util.Locale.getDefault().country)
+            sequenceOf(
+                tm?.networkCountryIso,
+                tm?.simCountryIso,
+                android.content.res.Resources.getSystem().configuration.locales[0].country,
+            )
                 .firstOrNull { it != null && it.length == 2 }
         }
         return code?.let { regionLanguageIndex(it) }

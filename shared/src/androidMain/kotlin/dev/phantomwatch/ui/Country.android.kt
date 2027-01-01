@@ -1,5 +1,6 @@
 package dev.phantomwatch.ui
 
+import android.content.res.Resources
 import android.telephony.TelephonyManager
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
@@ -17,7 +18,7 @@ actual fun deviceCountry(): Country {
         tm?.simCountryIso,
         tm?.simOperator?.takeIf { it.length >= 5 }?.let { it.substring(0, 3) }
             ?.toIntOrNull()?.let { mcc -> McCountry[mcc] },
-        Locale.getDefault().country,
+        Resources.getSystem().configuration.locales[0].country,
     ).mapNotNull { it?.uppercase()?.takeIf { c -> c.length == 2 } }.firstOrNull()
         ?: return Country("", "")
     return Country(code, displayName(code))

@@ -127,7 +127,11 @@ import kotlin.math.roundToInt
 
 private val RouteSaver = Saver<Route, String>(
     save = { it.path },
-    restore = { Route.fromPath(it) },
+    restore = { path ->
+        // a playing route has no data in its path, the live one still holds the title
+        Playback.lastScreen?.takeIf { path.startsWith("/player/") && Playback.player?.isPlaying == true }
+            ?: Route.fromPath(path)
+    },
 )
 
 @Composable

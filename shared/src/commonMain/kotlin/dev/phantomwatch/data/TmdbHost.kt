@@ -10,8 +10,10 @@ object TmdbHost {
     var lang: String = "en-US"
 
     // tmdb answers in english until the query names a language
-    fun localized(url: String): String =
-        if (bases.any { url.startsWith(it) } && !url.contains("language=")) "$url&language=$lang" else url
+    fun localized(url: String): String {
+        val named = url.contains("&language=") || url.contains("?language=")
+        return if (bases.any { url.startsWith(it) } && !named) "$url&language=$lang" else url
+    }
 
     fun hostsFor(url: String): List<String> {
         val hit = bases.firstOrNull { url.startsWith(it) } ?: return listOf(url)

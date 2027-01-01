@@ -57,4 +57,41 @@ class TmdbHostTest {
             TmdbHost.localized("https://example.com/x"),
         )
     }
+
+    @Test
+    fun localizedIgnoresOriginalLanguageParam() {
+        TmdbHost.lang = "ru-RU"
+        assertEquals(
+            "https://api.tmdb.org/3/discover/tv?api_key=k&with_original_language=ja&language=ru-RU",
+            TmdbHost.localized("https://api.tmdb.org/3/discover/tv?api_key=k&with_original_language=ja"),
+        )
+        assertEquals(
+            "https://api.tmdb.org/3/movie/1?api_key=k&language=fr-FR",
+            TmdbHost.localized("https://api.tmdb.org/3/movie/1?api_key=k&language=fr-FR"),
+        )
+    }
+
+    @Test
+    fun localizedStillAppendsWhenTheUrlOnlyMentionsOriginalLanguage() {
+        TmdbHost.lang = "fr-FR"
+        assertEquals(
+            "https://api.themoviedb.org/3/discover/tv?api_key=k&with_original_language=ja&language=fr-FR",
+            TmdbHost.localized("https://api.themoviedb.org/3/discover/tv?api_key=k&with_original_language=ja"),
+        )
+    }
+
+    @Test
+    fun localizedStillAppendsNextToAnOriginalLanguageFilter() {
+        TmdbHost.lang = "ru-RU"
+        val anime = "https://api.tmdb.org/3/discover/tv?api_key=k&with_original_language=ja"
+        assertEquals("$anime&language=ru-RU", TmdbHost.localized(anime))
+    }
+
+    @Test
+    fun localizedSkipsTheOriginalLanguageFilter() {
+        assertEquals(
+            "https://api.themoviedb.org/3/discover/tv?api_key=k&with_original_language=ja&language=en-US",
+            TmdbHost.localized("https://api.themoviedb.org/3/discover/tv?api_key=k&with_original_language=ja"),
+        )
+    }
 }
