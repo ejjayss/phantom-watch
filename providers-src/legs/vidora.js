@@ -7,6 +7,7 @@
     if (body === null) return empty();
     var tracks = [];
     try { tracks = (JSON.parse(body) || {}).tracks || []; } catch (e) { return empty(); }
+    tracks = tracks.filter(function (t) { return t.url && t.url.indexOf('atlantic.st') === -1; });
     var mk = function (t) {
       var f = fmt(t.url, false, 'vidora-' + (t.quality || 'auto'), parseInt(t.quality, 10) || 0);
       if (t.lang && !/^english$/i.test(t.lang)) f.english = false;

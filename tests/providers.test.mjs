@@ -485,6 +485,30 @@ test('vidora reads mbox mp4 tracks without leg subs', async () => {
   assert.deepEqual(res.subs, []);
 });
 
+test('vidora skips atlantic placeholder tracks', async () => {
+  doneCalls.length = 0;
+  await withHttp(
+    (id, json) => {
+      const u = JSON.parse(json).url;
+      let body = '{}';
+      if (u.includes('/mbox')) body = JSON.stringify({ server: 'Lyra', subtitles: [], tracks: [
+        { quality: '1080p', lang: 'English', mode: 'original', codec: 'h264', url: 'https://atlantic.st/edge-x/official/abc.mp4' },
+        { quality: '720p', lang: 'English', mode: 'original', codec: 'h264', url: 'https://cdn.example/v720.mp4' },
+      ] });
+      window.__pwBridge.httpDone(id, JSON.stringify({ code: 200, body }));
+    },
+    async () => {
+      window.__pwRun('vo4', 'vidora', JSON.stringify({
+        kind: 'movie', tmdbId: '1690098', title: 'Test', imdb: 'tt42576213',
+        cfg: { mbox: 'https://stream.hls.lol/mbox', referer: 'https://vidora.ac/' },
+      }));
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  );
+  const res = JSON.parse(doneCalls[0].out);
+  assert.deepEqual(res.formats.map((f) => f.label), ['vidora-720p']);
+});
+
 test('hianime resolves a movie to its own entry, not the series', async () => {
   doneCalls.length = 0;
   const asked = [];
