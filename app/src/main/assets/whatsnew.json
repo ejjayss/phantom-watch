@@ -1,6 +1,100 @@
 {
   "entries": [
     {
+      "version": "Jan 2, 2027",
+      "title": "App now supports 8 more languages",
+      "highlight": true,
+      "body": "The app is now available in 8 new languages: Russian, Spanish, Portuguese, French, German, Indonesian, Filipino, and Hindi. Titles and descriptions are translated too.",
+      "bullets": [
+        "Matches your device language by default",
+        "Change it anytime in Settings > Region > App language",
+        "Show and movie names, synopses, and genres are now translated",
+        "Subtitles and dubs prioritize your selected language first"
+      ],
+      "locales": {
+        "ru": {
+          "title": "Приложение теперь поддерживает ещё 8 языков",
+          "body": "Приложение доступно на 8 новых языках: русский, испанский, португальский, французский, немецкий, индонезийский, филиппинский и хинди. Названия и описания тоже переведены.",
+          "bullets": [
+            "По умолчанию берётся язык устройства",
+            "Сменить можно в Настройки > Регион > Язык приложения",
+            "Названия фильмов и сериалов, описания и жанры теперь переведены",
+            "Субтитры и дубляж сначала ищутся на выбранном языке"
+          ]
+        },
+        "fr": {
+          "title": "L'app prend en charge 8 nouvelles langues",
+          "body": "L'app est maintenant disponible en 8 nouvelles langues : russe, espagnol, portugais, français, allemand, indonésien, filipino et hindi. Les titres et les descriptions sont traduits aussi.",
+          "bullets": [
+            "Suit la langue de ton appareil par défaut",
+            "Modifiable à tout moment dans Réglages > Région > Langue de l'app",
+            "Les noms des films et séries, les synopsis et les genres sont traduits",
+            "Les sous-titres et les doublages privilégient la langue choisie"
+          ]
+        },
+        "es": {
+          "title": "La app ya tiene 8 idiomas nuevos",
+          "body": "La app está disponible en 8 idiomas nuevos: ruso, español, portugués, francés, alemán, indonesio, filipino e hindi. Los títulos y las descripciones también están traducidos.",
+          "bullets": [
+            "Usa el idioma del dispositivo por defecto",
+            "Cámbialo cuando quieras en Ajustes > Región > Idioma de la app",
+            "Los nombres de películas y series, las sinopsis y los géneros ya están traducidos",
+            "Los subtítulos y doblajes priorizan el idioma elegido"
+          ]
+        },
+        "pt": {
+          "title": "O app agora tem 8 idiomas novos",
+          "body": "O app está disponível em 8 idiomas novos: russo, espanhol, português, francês, alemão, indonésio, filipino e híndi. Os títulos e descrições também estão traduzidos.",
+          "bullets": [
+            "Segue o idioma do aparelho por padrão",
+            "Dá para trocar a qualquer momento em Configurações > Região > Idioma do app",
+            "Os nomes de filmes e séries, as sinopses e os gêneros agora estão traduzidos",
+            "Legendas e dublagens dão prioridade ao idioma escolhido"
+          ]
+        },
+        "de": {
+          "title": "Die App spricht jetzt 8 neue Sprachen",
+          "body": "Die App gibt es jetzt in 8 neuen Sprachen: Russisch, Spanisch, Portugiesisch, Französisch, Deutsch, Indonesisch, Filipino und Hindi. Titel und Beschreibungen sind ebenfalls übersetzt.",
+          "bullets": [
+            "Folgt standardmäßig der Gerätesprache",
+            "Jederzeit änderbar unter Einstellungen > Region > App-Sprache",
+            "Film- und Serientitel, Beschreibungen und Genres sind jetzt übersetzt",
+            "Untertitel und Synchro bevorzugen die gewählte Sprache"
+          ]
+        },
+        "id": {
+          "title": "Aplikasi sekarang punya 8 bahasa baru",
+          "body": "Aplikasi tersedia dalam 8 bahasa baru: Rusia, Spanyol, Portugis, Prancis, Jerman, Indonesia, Filipino, dan Hindi. Judul dan deskripsi juga sudah diterjemahkan.",
+          "bullets": [
+            "Mengikuti bahasa perangkat secara default",
+            "Bisa diganti kapan saja di Pengaturan > Wilayah > Bahasa aplikasi",
+            "Nama film dan serial, sinopsis, dan genre sudah diterjemahkan",
+            "Subtitle dan dubbing mengutamakan bahasa yang dipilih"
+          ]
+        },
+        "fil": {
+          "title": "May 8 bagong wika na ang app",
+          "body": "Available na ang app sa 8 bagong wika: Russian, Spanish, Portuguese, French, German, Indonesian, Filipino, at Hindi. May salin na rin ang mga title at description.",
+          "bullets": [
+            "Susunod sa wika ng device bilang default",
+            "Pwede palitan kahit kailan sa Settings > Region > Wika ng app",
+            "May salin na ang pangalan ng pelikula at serye, synopsis, at genre",
+            "Mas inuuna ng subtitle at dub ang napiling wika"
+          ]
+        },
+        "hi": {
+          "title": "ऐप अब 8 नई भाषाओं में उपलब्ध है",
+          "body": "ऐप अब 8 नई भाषाओं में है: रूसी, स्पेनिश, पुर्तगाली, फ़्रेंच, जर्मन, इंडोनेशियाई, फ़िलिपीनो और हिंदी। टाइटल और विवरण भी अनूदित हैं।",
+          "bullets": [
+            "डिफ़ॉल्ट रूप से डिवाइस की भाषा अपनाता है",
+            "सेटिंग्स > क्षेत्र > ऐप भाषा में कभी भी बदलें",
+            "फ़िल्म और सीरीज़ के नाम, सारांश और शैलियाँ अब अनूदित हैं",
+            "सबटाइटल और डब चुनी हुई भाषा को पहले प्राथमिकता देते हैं"
+          ]
+        }
+      }
+    },
+    {
       "version": "Dec 31, 2026",
       "title": "Manual source picker for better language options & dev chat",
       "highlight": true,
