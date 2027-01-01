@@ -33,6 +33,15 @@ object DetailCache {
         bySeason[Triple(kind, id, n)] = eps
     }
 
+    // episode and similar names are saved in the language they were fetched in
+    fun clear() {
+        key = null
+        last = null
+        lastSeason = -1
+        bySeason.clear()
+        similarByKey.clear()
+    }
+
     fun similar(kind: String, id: String): List<Title>? = similarByKey[k(kind, id)]
 
     fun putSimilar(kind: String, id: String, list: List<Title>) {

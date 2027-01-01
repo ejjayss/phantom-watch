@@ -29,6 +29,9 @@ class MainActivity : ComponentActivity() {
             androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
         ) {}
 
+    // a recreate can create this instance before the old one is destroyed
+    private val localeReload = { recreate() }
+
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(dev.phantomwatch.core.AppLocale.wrap(newBase))
     }
@@ -42,7 +45,7 @@ class MainActivity : ComponentActivity() {
         if (resources.configuration.smallestScreenWidthDp < 600) {
             requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
-        dev.phantomwatch.core.AppLocale.reload = { recreate() }
+        dev.phantomwatch.core.AppLocale.reload = localeReload
         Pip.inPip = false
         PlayRequest.take(intent)
         PushOpen.take(intent)
@@ -88,7 +91,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        dev.phantomwatch.core.AppLocale.reload = null
+        if (dev.phantomwatch.core.AppLocale.reload === localeReload) dev.phantomwatch.core.AppLocale.reload = null
         try {
             unregisterReceiver(pipRecv)
         } catch (_: Exception) {

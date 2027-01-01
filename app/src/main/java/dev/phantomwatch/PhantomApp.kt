@@ -18,7 +18,7 @@ import dev.phantomwatch.ui.countryChoiceCode
 class PhantomApp : Application() {
     internal val container: AppContainer by lazy { AppContainer(this) }
 
-    // notifications and other non activity contexts read the same language as the screen
+    // as good as the language on screen at process start, later switch refreshes it through AppLocale.of
     override fun attachBaseContext(base: android.content.Context) {
         super.attachBaseContext(dev.phantomwatch.core.AppLocale.wrap(base))
     }

@@ -18,13 +18,15 @@ class SettingsRepository(context: Context) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
-    fun on(key: String, fallback: Boolean): Boolean = prefs.getBoolean(key, fallback)
+    fun on(key: String, fallback: Boolean): Boolean =
+        runCatching { prefs.getBoolean(key, fallback) }.getOrDefault(fallback)
 
     fun setOn(key: String, value: Boolean) {
         prefs.edit().putBoolean(key, value).apply()
     }
 
-    fun choice(key: String, fallback: Int): Int = prefs.getInt(key, fallback)
+    fun choice(key: String, fallback: Int): Int =
+        runCatching { prefs.getInt(key, fallback) }.getOrDefault(fallback)
 
     fun setChoice(key: String, value: Int) {
         prefs.edit().putInt(key, value).apply()
@@ -60,6 +62,7 @@ class SettingsRepository(context: Context) {
         SettingsKeys.NOTIFY_MENTIONS to if (on(SettingsKeys.NOTIFY_MENTIONS, true)) 1 else 0,
         SettingsKeys.NOTIFY_ALL to if (on(SettingsKeys.NOTIFY_ALL, true)) 1 else 0,
         SettingsKeys.NOTIFY_RELEASES to if (on(SettingsKeys.NOTIFY_RELEASES, true)) 1 else 0,
+        SettingsKeys.APP_LANG to choice(SettingsKeys.APP_LANG, 0),
     )
 
     fun applyValue(key: String, value: Int) {
@@ -67,7 +70,7 @@ class SettingsRepository(context: Context) {
             Settings.SUBS_SIZE, Settings.SUBS_BG, Settings.SUBS_STYLE, Settings.SEEK_STEP,
             Settings.NEXT_COUNT, Settings.STREAM_SOURCE, Settings.SOURCE_AUDIO, Settings.SOURCE_QUALITY,
             Settings.SOURCE_SUB_LANG, Settings.SOURCE_AUDIO_LANG, SettingsKeys.COUNTRY,
-            SettingsKeys.SOURCE_SUB_LANGS, SettingsKeys.SOURCE_AUDIO_LANGS,
+            SettingsKeys.SOURCE_SUB_LANGS, SettingsKeys.SOURCE_AUDIO_LANGS, SettingsKeys.APP_LANG,
             -> setChoice(key, value)
             Settings.SHARE_USAGE -> setShareUsage(value != 0)
             else -> setOn(key, value != 0)

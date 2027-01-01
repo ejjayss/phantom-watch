@@ -42,8 +42,9 @@ object Settings {
     const val STYLE_BOXED = SettingsKeys.STYLE_BOXED
     const val STYLE_OUTLINED = SettingsKeys.STYLE_OUTLINED
 
+    // applicationContext is null while the application is still being attached and the locale is read there
     fun prefs(ctx: Context) =
-        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        (ctx.applicationContext ?: ctx).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun langOrder(ctx: Context, listKey: String, primaryKey: String): List<Int> =
         initialLanguageOrder(choice(ctx, listKey, 0), choice(ctx, primaryKey, 0), regionLanguage(ctx))
@@ -67,14 +68,15 @@ object Settings {
         langOrder(ctx, SettingsKeys.SOURCE_AUDIO_LANGS, SOURCE_AUDIO_LANG).map { Languages.name(it) }
 
     fun on(ctx: Context, key: String, fallback: Boolean): Boolean =
-        prefs(ctx).getBoolean(key, fallback)
+        runCatching { prefs(ctx).getBoolean(key, fallback) }.getOrDefault(fallback)
 
     fun setOn(ctx: Context, key: String, value: Boolean) {
         prefs(ctx).edit().putBoolean(key, value).apply()
     }
 
+    // a pref stored under the wrong type must not take the process down on every launch
     fun choice(ctx: Context, key: String, fallback: Int): Int =
-        prefs(ctx).getInt(key, fallback)
+        runCatching { prefs(ctx).getInt(key, fallback) }.getOrDefault(fallback)
 
     fun setChoice(ctx: Context, key: String, value: Int) {
         prefs(ctx).edit().putInt(key, value).apply()
