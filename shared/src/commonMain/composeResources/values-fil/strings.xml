@@ -9,7 +9,7 @@
 <string name="common_share">Ibahagi</string>
 <string name="season_episode">S%1$s E%2$s</string>
 <string name="episodes_title">Mga Episode</string>
-<string name="history_title">Kasaysayan</string>
+<string name="history_title">History</string>
 <string name="library_title">Library</string>
 <string name="library_downloaded">Na-download</string>
 <string name="stat_rating">Rating</string>
@@ -29,7 +29,7 @@
 <string name="browse_brand" translatable="false">Phantom</string>
 <string name="browse_search_hint">Maghanap ng pelikula o serye</string>
 <string name="browse_tmdb_failed">Hindi maabot ang TMDB.</string>
-<string name="browse_tap_retry">I-tap ang &quot;Subukan ulit&quot; sa ibaba</string>
+<string name="browse_tap_retry">I-tap ang subukan ulit sa ibaba</string>
 <string name="browse_explore_more">Tuklasin Pa</string>
 <string name="browse_see_all">Tingnan lahat</string>
 <string name="browse_searching">Hinahanap ang “%1$s”…</string>
@@ -70,12 +70,12 @@
 <string name="exit_body">Bumalik ka ulit.</string>
 <string name="exit_confirm">Lumabas</string>
 <string name="rail_popular">Top 10 Pelikula</string>
-<string name="rail_top">Pinakamataas na Rating</string>
+<string name="rail_top">Top Rating</string>
 <string name="rail_local">Top 10 Serye mula sa %1$s</string>
 <string name="rail_chart">Top 10 sa %1$s</string>
 <string name="rail_continue">Ituloy ang Panonood</string>
 <string name="rail_tv_popular">Sikat na Serye</string>
-<string name="rail_tv_top">Pinakamataas na Rating na Serye</string>
+<string name="rail_tv_top">Top Rating na Serye</string>
 <string name="rail_anime">Anime</string>
 <string name="rail_action">Aksyon</string>
 <string name="rail_family">Pampamilya</string>
@@ -136,7 +136,7 @@
 <string name="you_section_subtitles">Mga Subtitle</string>
 <string name="you_section_subtitles_blurb">Laki, estilo at background</string>
 <string name="you_section_library">Library</string>
-<string name="you_section_library_blurb">Kasaysayan at pagpapatuloy</string>
+<string name="you_section_library_blurb">History at pagpapatuloy</string>
 <string name="you_section_region">Rehiyon</string>
 <string name="you_section_region_blurb">Mga chart at pamagat sa rehiyon</string>
 <string name="you_section_about">Tungkol</string>
@@ -241,8 +241,8 @@
 <string name="you_subs_size_large">Malaki</string>
 <string name="you_subs_background">Background</string>
 <string name="you_subs_bg_note">Sa likod ng subtitle</string>
-<string name="you_subs_bg_off">Patay</string>
-<string name="you_subs_bg_dim">Madilim</string>
+<string name="you_subs_bg_off">Off</string>
+<string name="you_subs_bg_dim">Naka-dim</string>
 <string name="you_subs_bg_solid">Solid</string>
 <string name="you_subs_style">Estilo</string>
 <string name="you_subs_style_boxed">May kahon</string>
@@ -250,9 +250,9 @@
 <string name="you_subs_style_sample">Subtitle</string>
 <string name="you_library_continue">Ipagpatuloy ang panonood</string>
 <string name="you_library_continue_note">Ipakita ang hindi pa tapos</string>
-<string name="you_library_history">I-save ang kasaysayan</string>
-<string name="you_library_history_note">Itago ang napanood sa Kasaysayan</string>
-<string name="you_library_clear">Burahin ang kasaysayan</string>
+<string name="you_library_history">I-save ang history</string>
+<string name="you_library_history_note">Itago ang napanood sa History</string>
+<string name="you_library_clear">Burahin ang history</string>
 <string name="you_region_country">Bansa ng mga chart</string>
 <string name="you_region_country_note">Palitan ang natukoy na bansa</string>
 <string name="country_auto">Auto</string>
@@ -267,7 +267,7 @@
 <string name="country_id">Indonesia</string>
 <string name="country_sg">Singapore</string>
 <string name="country_my">Malaysia</string>
-<string name="you_clear_title">Burahin ang kasaysayan</string>
+<string name="you_clear_title">Burahin ang history</string>
 <string name="you_clear_body">Hindi na ito maibabalik.</string>
 <string name="you_clear_confirm">Burahin</string>
 <string name="you_about_version">Bersyon</string>
