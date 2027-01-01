@@ -183,6 +183,8 @@ abstract class SyncSharedStrings : DefaultTask() {
 val syncSharedStrings = tasks.register<SyncSharedStrings>("syncSharedStrings") {
     source.set(rootProject.file("shared/src/commonMain/composeResources/values/strings.xml"))
     outputDir.set(layout.buildDirectory.dir("generated/sharedStrings/res"))
+    // the locale folders are read too, a plain input hash on the base file misses them
+    outputs.upToDateWhen { false }
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {

@@ -47,7 +47,12 @@ object Settings {
         (ctx.applicationContext ?: ctx).getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun langOrder(ctx: Context, listKey: String, primaryKey: String): List<Int> =
-        initialLanguageOrder(choice(ctx, listKey, 0), choice(ctx, primaryKey, 0), regionLanguage(ctx))
+        initialLanguageOrder(
+            choice(ctx, listKey, 0),
+            choice(ctx, primaryKey, 0),
+            regionLanguage(ctx),
+            localeLanguageIndex(java.util.Locale.getDefault().toLanguageTag()),
+        )
 
     private fun regionLanguage(ctx: Context): Int? {
         val code = Geo.overrideCode.takeIf { it.length == 2 } ?: run {

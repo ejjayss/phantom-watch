@@ -20,6 +20,8 @@ internal fun countryName(code: String, name: String, locale: String = "en"): Str
 @Composable
 expect fun deviceCountry(): Country
 
+expect fun deviceLanguageTag(): String
+
 // where host without own geo route asks for visitor country, blank means this origin
 object Geo {
     var url: String = ""

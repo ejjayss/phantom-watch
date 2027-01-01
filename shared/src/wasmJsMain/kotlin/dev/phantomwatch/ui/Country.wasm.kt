@@ -134,3 +134,5 @@ private fun nameOf(code: String): String {
     val name = runCatching { regionName(code) }.getOrNull()?.takeIf { it.isNotBlank() } ?: code
     return countryName(code, name, window.navigator.language.substringBefore('-').lowercase())
 }
+
+actual fun deviceLanguageTag(): String = window.navigator.language

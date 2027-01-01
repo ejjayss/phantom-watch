@@ -53,12 +53,21 @@ private fun validOrder(slots: List<Int>, empty: Int, maxId: Int): List<Int>? {
     return out.takeIf { it.isNotEmpty() && 0 in it }
 }
 
-// english stays first, the sim country only borrows second place as a hint
-fun initialLanguageOrder(packed: Int, primary: Int, region: Int? = null): List<Int> {
+fun localeLanguageIndex(tag: String): Int? =
+    Languages.codes.indexOf(if (tag.substringBefore('-').lowercase() == "fil") "tl" else tag.substringBefore('-').lowercase())
+        .takeIf { it >= 0 }
+
+// the language the app is being read in comes first, english only backs it up
+fun initialLanguageOrder(packed: Int, primary: Int, region: Int? = null, locale: Int? = null): List<Int> {
     unpackLanguageOrder(packed)?.let { return it }
     val first = primary.coerceIn(0, Languages.codes.lastIndex)
     if (first != 0) return listOf(first, 0)
-    val hint = region?.takeIf { it != 0 && it != first }
+    val spoken = locale?.takeIf { it != 0 }
+    if (spoken != null) {
+        val hint = region?.takeIf { it != 0 && it != spoken }
+        return if (hint != null) listOf(spoken, 0, hint) else listOf(spoken, 0)
+    }
+    val hint = region?.takeIf { it != 0 }
     return if (hint != null) listOf(0, hint) else listOf(0)
 }
 

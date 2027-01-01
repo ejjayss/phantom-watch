@@ -31,3 +31,5 @@ private fun displayName(code: String): String {
 }
 
 private val McCountry = mapOf(515 to "PH", 310 to "US", 302 to "CA", 214 to "ES", 262 to "DE", 234 to "GB")
+
+actual fun deviceLanguageTag(): String = Locale.getDefault().toLanguageTag()

@@ -45,9 +45,11 @@ import dev.phantomwatch.res.ic_row_caption_bg
 import dev.phantomwatch.res.ic_row_cc
 import dev.phantomwatch.res.ic_row_clock
 import dev.phantomwatch.res.ic_row_countdown
+import dev.phantomwatch.res.ic_row_country
 import dev.phantomwatch.res.ic_row_download
 import dev.phantomwatch.res.ic_row_forward
 import dev.phantomwatch.res.ic_row_globe
+import dev.phantomwatch.res.ic_row_lang
 import dev.phantomwatch.res.ic_row_mention
 import dev.phantomwatch.res.ic_row_message
 import dev.phantomwatch.res.ic_row_open
@@ -469,7 +471,7 @@ fun settingsCatalog(
                 SettingItem.Choice(
                     SettingsKeys.APP_LANG,
                     Res.string.you_app_lang,
-                    Res.drawable.ic_row_globe,
+                    Res.drawable.ic_row_lang,
                     Res.string.you_app_lang_note,
                     options = listOf(
                         Res.string.app_lang_system, Res.string.app_lang_en, Res.string.app_lang_ru,
@@ -486,7 +488,7 @@ fun settingsCatalog(
             SettingItem.Choice(
                 SettingsKeys.COUNTRY,
                 Res.string.you_region_country,
-                Res.drawable.ic_row_globe,
+                Res.drawable.ic_row_country,
                 Res.string.you_region_country_note,
                 options = listOf(
                     Res.string.country_auto, Res.string.country_ph, Res.string.country_us,

@@ -87,7 +87,7 @@
 <string name="player_torrent_buffering">Chargement des premiers morceaux</string>
 <string name="player_torrent_retrying">Essai d’un autre torrent</string>
 <string name="player_searching_providers">Recherche de fournisseurs</string>
-<string name="player_buffering_stream">Mise en mémoire tampon du flux</string>
+<string name="player_buffering_stream">Chargement du flux</string>
 <string name="history_empty_title">Rien de regardé pour l’instant.</string>
 <string name="history_empty_body">Lancez un épisode et il apparaîtra ici</string>
 <string name="history_removed">%1$s retiré</string>
