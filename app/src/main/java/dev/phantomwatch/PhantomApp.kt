@@ -18,6 +18,11 @@ import dev.phantomwatch.ui.countryChoiceCode
 class PhantomApp : Application() {
     internal val container: AppContainer by lazy { AppContainer(this) }
 
+    // notifications and other non activity contexts read the same language as the screen
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(dev.phantomwatch.core.AppLocale.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         AppLog.init(this)

@@ -475,7 +475,7 @@ fun settingsCatalog(
                     Res.string.app_lang_de, Res.string.app_lang_id, Res.string.app_lang_tl,
                     Res.string.app_lang_hi,
                 ),
-                shortLabels = listOf("auto", "EN", "RU", "ES", "PT", "FR", "DE", "ID", "TL", "HI"),
+                shortLabels = listOf("auto", "EN", "RU", "ES", "PT", "FR", "DE", "ID", "FIL", "HI"),
                 default = 0,
             ),
             SettingItem.Choice(
