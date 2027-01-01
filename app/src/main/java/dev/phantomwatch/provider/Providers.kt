@@ -9,6 +9,7 @@ import dev.phantomwatch.data.Stream
 import dev.phantomwatch.data.Sub
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.Tmdb
+import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.data.withDub
 import dev.phantomwatch.provider.DeadHosts
 import kotlinx.coroutines.CoroutineScope
@@ -92,7 +93,7 @@ object Providers {
     ): JSONObject = jsArg(tmdbId, kind, season, episode, title, imdb).apply {
         put("cfg", RemoteConfig.providerJson(leg))
         put("tmdbKey", RemoteConfig.tmdbKey())
-        put("tmdbBase", RemoteConfig.tmdbBase())
+        put("tmdbBase", TmdbHost.base)
     }
 
     // a non English dub is not the cut the user wants, it would cut the slower legs early

@@ -11,8 +11,26 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
 object Tmdb {
-    private suspend fun tmdbJson(url: String, referer: String) =
-        httpJson(TmdbHost.localized(url), referer)
+    // some ISPs block one tmdb host, walk the configured hosts before giving up
+    internal suspend fun tmdbJson(url: String, referer: String): JSONObject? {
+        var last: Exception? = null
+        for (candidate in TmdbHost.hostsFor(TmdbHost.localized(url))) {
+            try {
+                httpJson(candidate, referer)?.let {
+                    TmdbHost.promote(candidate)
+                    return it
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // a host that answered with an http code is reachable, the next one would say the same
+                if (e is RuntimeException && e.message?.startsWith("http ") == true) throw e
+                last = e
+            }
+        }
+        last?.let { throw it }
+        return null
+    }
 
     suspend fun imdbOf(tmdb: String, kind: String, key: String): String? = kotlinx.coroutines.withContext(ioDispatcher) {
         try {

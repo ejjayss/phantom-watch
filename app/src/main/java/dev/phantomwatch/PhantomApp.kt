@@ -34,7 +34,8 @@ class PhantomApp : Application() {
         TorrentEngine.init(this)
         Log.sink = AppLog::d
         TmdbHost.key = RemoteConfig.tmdbKey()
-        TmdbHost.base = RemoteConfig.tmdbBase()
+        TmdbHost.bases = RemoteConfig.tmdbBases()
+        TmdbHost.base = TmdbHost.bases.first()
         TmdbHost.image = RemoteConfig.tmdbImage()
         Chart.url = BuildConfig.TELEMETRY_URL.removeSuffix("/e")
         Chart.key = BuildConfig.TELEMETRY_KEY
