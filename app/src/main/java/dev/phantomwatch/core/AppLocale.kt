@@ -17,7 +17,8 @@ internal object AppLocale {
     fun of(base: Context): Context {
         val tag = AppLanguages.tagOf(Settings.choice(base, SettingsKeys.APP_LANG, 0))
         val locale = if (tag.isEmpty()) Resources.getSystem().configuration.locales[0] else Locale.forLanguageTag(tag)
-        val cfg = Configuration(base.resources.configuration)
+        // blank so the override stays locale-only and rotation/size keep updating
+        val cfg = Configuration()
         cfg.setLocale(locale)
         return base.createConfigurationContext(cfg)
     }

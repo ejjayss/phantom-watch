@@ -1,6 +1,91 @@
 {
   "entries": [
     {
+      "version": "Jan 3, 2027",
+      "title": "Bug fix: fullscreen when rotating your phone",
+      "highlight": true,
+      "body": "On some phones, rotating during playback or tapping the fullscreen button didn't go fullscreen. That's fixed now.",
+      "bullets": [
+        "Tap the fullscreen button and the video fills your screen in landscape",
+        "Rotate your phone while watching and playback follows automatically",
+        "Thanks to JollyBuffalo for reporting this"
+      ],
+      "locales": {
+        "ru": {
+          "title": "Исправление бага: полноэкранный режим при повороте телефона",
+          "body": "На некоторых телефонах поворот во время просмотра или кнопка полноэкранного режима не включали полноэкранный режим. Теперь исправлено.",
+          "bullets": [
+            "Нажмите кнопку полноэкранного режима — видео заполнит экран в альбомной ориентации",
+            "Поверните телефон во время просмотра — воспроизведение само переключится в альбомную ориентацию",
+            "Спасибо JollyBuffalo за сообщение об этой проблеме"
+          ]
+        },
+        "fr": {
+          "title": "Bug corrigé : le plein écran à la rotation du téléphone",
+          "body": "Sur certains téléphones, faire pivoter l'écran pendant la lecture ou toucher le bouton plein écran ne passait pas en plein écran. C'est corrigé.",
+          "bullets": [
+            "Touche le bouton plein écran et la vidéo remplit l'écran en paysage",
+            "Tourne ton téléphone pendant la lecture, la vidéo suit automatiquement en paysage",
+            "Merci à JollyBuffalo d'avoir signalé ce bug"
+          ]
+        },
+        "es": {
+          "title": "Bug corregido: pantalla completa al girar tu teléfono",
+          "body": "En algunos teléfonos, girar durante la reproducción o tocar el botón de pantalla completa no activaba el modo completo. Ya está corregido.",
+          "bullets": [
+            "Toca el botón de pantalla completa y el video llena la pantalla en horizontal",
+            "Gira tu teléfono mientras ves algo y la reproducción cambia sola a horizontal",
+            "Gracias a JollyBuffalo por reportar este bug"
+          ]
+        },
+        "pt": {
+          "title": "Bug corrigido: tela cheia ao girar o telefone",
+          "body": "Em alguns aparelhos, girar durante a reprodução ou tocar no botão de tela cheia não entrava em tela cheia. Corrigido agora.",
+          "bullets": [
+            "Toque no botão de tela cheia e o vídeo preenche a tela na horizontal",
+            "Gire o telefone enquanto assiste e a reprodução acompanha automaticamente",
+            "Obrigado ao JollyBuffalo por reportar este bug"
+          ]
+        },
+        "de": {
+          "title": "Bugfix: Vollbild beim Drehen des Handys",
+          "body": "Auf manchen Handys hat das Drehen während der Wiedergabe oder die Vollbild-Schaltfläche den Vollbildmodus nicht aktiviert. Das ist jetzt behoben.",
+          "bullets": [
+            "Tippe auf die Vollbild-Schaltfläche und das Video füllt den Bildschirm im Querformat",
+            "Drehe dein Handy während der Wiedergabe und es wechselt automatisch ins Querformat",
+            "Danke an JollyBuffalo für die Meldung dieses Bugs"
+          ]
+        },
+        "id": {
+          "title": "Bugfix: fullscreen saat memutar ponsel",
+          "body": "Di beberapa ponsel, memutar ponsel saat menonton atau menekan tombol fullscreen tidak masuk fullscreen. Sekarang sudah diperbaiki.",
+          "bullets": [
+            "Tekan tombol fullscreen dan video akan memenuhi layar secara landscape",
+            "Putar ponselmu saat menonton dan pemutaran ikut berubah otomatis",
+            "Terima kasih kepada JollyBuffalo yang melaporkan bug ini"
+          ]
+        },
+        "fil": {
+          "title": "Bug fix: fullscreen pag iniikot ang phone",
+          "body": "Sa ilang phone, hindi gumagana ang fullscreen pag iniikot habang nanonood o pag pinindot ang fullscreen button. Naayos na ngayon.",
+          "bullets": [
+            "Pindutin ang fullscreen button at mapupuno ng video ang screen nang landscape",
+            "Ikutin ang phone habang nanonood at automatic nang magla-landscape ang playback",
+            "Salamat kay JollyBuffalo sa pag-report ng bug na ito"
+          ]
+        },
+        "hi": {
+          "title": "बग फिक्स: फ़ोन घुमाने पर फुलस्क्रीन",
+          "body": "कुछ फ़ोन पर वीडियो देखते समय फ़ोन घुमाने या फुलस्क्रीन बटन दबाने से फुलस्क्रीन नहीं खुलता था। अब यह ठीक हो गया है।",
+          "bullets": [
+            "फुलस्क्रीन बटन दबाएं और वीडियो लैंडस्केप में पूरी स्क्रीन पर चलेगा",
+            "देखते समय फ़ोन घुमाएं, प्लेबैक अपने आप लैंडस्केप में बदल जाएगा",
+            "इस बग की जानकारी देने के लिए JollyBuffalo को धन्यवाद"
+          ]
+        }
+      }
+    },
+    {
       "version": "Jan 2, 2027",
       "title": "App now supports 8 more languages",
       "highlight": true,
