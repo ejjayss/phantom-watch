@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.core.ioDispatcher
+import dev.phantomwatch.core.nowMs
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
@@ -65,7 +66,6 @@ import dev.phantomwatch.res.ic_kind_movie
 import dev.phantomwatch.res.ic_kind_series
 import dev.phantomwatch.res.ic_play_filled
 import dev.phantomwatch.res.ic_star
-import dev.phantomwatch.core.nowMs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -288,18 +288,23 @@ private fun HeroActions(item: Title, onOpen: (Title) -> Unit, scale: Float = 1f,
         ) {
             Icon(painterResource(Res.drawable.ic_play_filled), contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp * scale))
             Spacer(Modifier.width(7.dp * scale))
-            Text(stringResource(Res.string.common_play), color = Color.Black, fontFamily = WorkSans, fontWeight = FontWeight.Bold,
-                fontSize = 14.sp * scale, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(Res.string.common_play), color = Color.Black, fontFamily = WorkSans, fontWeight = FontWeight.Bold,
+                fontSize = 14.sp * scale, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         Row(
-            modifier = Modifier.weight(1f, fill = false).height(42.dp * scale).clip(RoundedCornerShape(21.dp * scale)).background(Color.White.copy(alpha = 0.16f))
+            modifier = Modifier.weight(1f, fill = false).height(42.dp * scale).clip(RoundedCornerShape(21.dp * scale))
+                .background(Color.White.copy(alpha = 0.16f))
                 .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(21.dp * scale))
                 .pressClick { onOpen(item) }.padding(horizontal = 18.dp * scale),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(Res.string.hero_details), color = Color.White, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp * scale, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(Res.string.hero_details), color = Color.White, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp * scale, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
