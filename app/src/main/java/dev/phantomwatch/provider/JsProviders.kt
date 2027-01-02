@@ -13,6 +13,7 @@ import dev.phantomwatch.core.AppLog
 import dev.phantomwatch.core.Http
 import dev.phantomwatch.core.RemoteConfig
 import dev.phantomwatch.data.Settings
+import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.data.initialQualityOrder
 import dev.phantomwatch.data.qualityHeights
 import kotlinx.coroutines.CompletableDeferred
@@ -307,37 +308,50 @@ object JsProviders : ProviderBridge {
         @JavascriptInterface
         fun http(id: String, reqJson: String) {
             pool.execute {
-                val res = try {
-                    val req = JSONObject(reqJson)
-                    val b = Request.Builder().url(req.optString("url"))
-                        .header("User-Agent", Providers.UA)
-                    req.optString("referer").takeIf { it.isNotEmpty() }?.let { b.header("Referer", it) }
-                    req.optJSONObject("headers")?.let { h ->
-                        h.keys().forEach { k -> b.header(k, h.optString(k)) }
+                // tmdb hosts walk on failure here too, legs build urls from the one preferred base
+                val startUrl = runCatching { JSONObject(reqJson).optString("url") }.getOrDefault("")
+                var lastError = "http"
+                var res: JSONObject? = null
+                for (url in TmdbHost.hostsFor(startUrl)) {
+                    try {
+                        res = fetch(url, reqJson)
+                        break
+                    } catch (e: Exception) {
+                        AppLog.d("http ${reqJson.take(80)} ${e.toString().take(80)}")
+                        lastError = e.javaClass.simpleName
                     }
-                    val method = req.optString("method", "GET").trim().uppercase().ifEmpty { "GET" }
-                    val body = req.optString("body")
-                    val type = req.optString("contentType", "application/json").ifEmpty { "application/json" }
-                    if (method == "GET" || method == "HEAD") b.method(method, null)
-                    else b.method(method, body.toRequestBody(type.toMediaType()))
-                    val sec = req.optLong("timeout", 10).coerceIn(1, 20)
-                    val call = (if (sec > 10) longClient else Http.client).newCall(b.build())
-                    call.timeout().deadline(sec, TimeUnit.SECONDS)
-                    call.execute().use { r ->
-                        val body = r.body?.string().orEmpty()
-                        val host = req.optString("url").substringAfter("://").substringBefore('/')
-                        if (r.code !in 200..299) AppLog.d("http $host ${r.code}")
-                        val hs = JSONObject()
-                        r.headers.toMultimap().forEach { (k, v) -> hs.put(k, JSONArray(v)) }
-                        JSONObject().put("code", r.code).put("headers", hs).put("body", body)
-                    }
-                } catch (e: Exception) {
-                    AppLog.d("http ${reqJson.take(80)} ${e.toString().take(80)}")
-                    JSONObject().put("error", e.javaClass.simpleName)
                 }
+                val out = res ?: JSONObject().put("error", lastError)
                 reply(
-                    "window.__pwBridge.httpDone(${JSONObject.quote(id)}, ${JSONObject.quote(res.toString())})",
+                    "window.__pwBridge.httpDone(${JSONObject.quote(id)}, ${JSONObject.quote(out.toString())})",
                 )
+            }
+        }
+
+        private fun fetch(url: String, reqJson: String): JSONObject {
+            val req = JSONObject(reqJson)
+            val b = Request.Builder().url(url)
+                .header("User-Agent", Providers.UA)
+            req.optString("referer").takeIf { it.isNotEmpty() }?.let { b.header("Referer", it) }
+            req.optJSONObject("headers")?.let { h ->
+                h.keys().forEach { k -> b.header(k, h.optString(k)) }
+            }
+            val method = req.optString("method", "GET").trim().uppercase().ifEmpty { "GET" }
+            val reqBody = req.optString("body")
+            val type = req.optString("contentType", "application/json").ifEmpty { "application/json" }
+            if (method == "GET" || method == "HEAD") b.method(method, null)
+            else b.method(method, reqBody.toRequestBody(type.toMediaType()))
+            val sec = req.optLong("timeout", 10).coerceIn(1, 20)
+            val call = (if (sec > 10) longClient else Http.client).newCall(b.build())
+            call.timeout().deadline(sec, TimeUnit.SECONDS)
+            return call.execute().use { r ->
+                val body = r.body?.string().orEmpty()
+                val host = url.substringAfter("://").substringBefore('/')
+                if (r.code !in 200..299) AppLog.d("http $host ${r.code}")
+                TmdbHost.promote(url)
+                val hs = JSONObject()
+                r.headers.toMultimap().forEach { (k, v) -> hs.put(k, JSONArray(v)) }
+                JSONObject().put("code", r.code).put("headers", hs).put("body", body)
             }
         }
 

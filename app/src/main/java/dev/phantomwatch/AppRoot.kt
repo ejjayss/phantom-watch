@@ -46,6 +46,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,10 +125,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
+private val RouteSaver = Saver<Route, String>(
+    save = { it.path },
+    restore = { path ->
+        // a playing route has no data in its path, the live one still holds the title
+        Playback.lastScreen?.takeIf { path.startsWith("/player/") && Playback.player?.isPlaying == true }
+            ?: Route.fromPath(path)
+    },
+)
+
 @Composable
 internal fun AppRoot() {
     // not playing is dead screen, restoring there resolves forever
-    var screen by remember {
+    var screen by rememberSaveable(stateSaver = RouteSaver) {
         mutableStateOf<Route>(
             Playback.lastScreen?.takeIf { Playback.player?.isPlaying == true } ?: Route.Home,
         )

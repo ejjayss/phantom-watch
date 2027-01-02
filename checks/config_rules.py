@@ -40,6 +40,9 @@ def problems(cfg, script, require_script=True):
                     out.append(f"services.tmdb.{field} is not an http url")
             if "key" in tmdb and not isinstance(tmdb["key"], str):
                 out.append("services.tmdb.key is not a string")
+            bases = tmdb.get("bases")
+            if bases is not None and (not isinstance(bases, list) or not bases or not all(isinstance(u, str) and u.startswith("http") for u in bases)):
+                out.append("services.tmdb.bases is not a list of http urls")
     trailer = cfg.get("trailer")
     if trailer is not None:
         if not isinstance(trailer, dict):

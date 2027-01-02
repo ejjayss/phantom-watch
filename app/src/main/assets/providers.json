@@ -3,7 +3,8 @@
   "ua": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Safari/537.36",
   "services": {
     "tmdb": {
-      "base": "https://api.themoviedb.org/3",
+      "base": "https://api.tmdb.org/3",
+      "bases": ["https://api.tmdb.org/3", "https://api.themoviedb.org/3"],
       "image": "https://image.tmdb.org/t/p/"
     },
     "oracle": {

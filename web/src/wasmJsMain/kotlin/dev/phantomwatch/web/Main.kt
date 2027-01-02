@@ -2,6 +2,7 @@ package dev.phantomwatch.web
 
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.window.ComposeViewport
+import dev.phantomwatch.data.AppLanguages
 import dev.phantomwatch.data.Chart
 import dev.phantomwatch.data.TmdbHost
 import dev.phantomwatch.ui.Geo
@@ -11,6 +12,7 @@ import kotlinx.browser.window
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     TmdbHost.key = TMDB_KEY
+    TmdbHost.lang = AppLanguages.tmdbLang(window.navigator.language.substringBefore('-').lowercase())
     // tools/serve.py answers /top10 and /geo on this origin, anywhere else resolver does, because
     // static host has no route for either, rows would fall back to guesses
     val host = window.location.hostname

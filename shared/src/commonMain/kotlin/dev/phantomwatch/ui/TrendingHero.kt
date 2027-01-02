@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.phantomwatch.core.ioDispatcher
+import dev.phantomwatch.core.nowMs
 import dev.phantomwatch.data.Title
 import dev.phantomwatch.data.TitleDetail
 import dev.phantomwatch.data.Tmdb
@@ -66,11 +67,13 @@ import dev.phantomwatch.res.ic_kind_series
 import dev.phantomwatch.res.ic_play_filled
 import dev.phantomwatch.res.ic_star
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val HERO_MS = 9000
+private const val TICK_MS = 50L
 
 @Composable
 fun TrendingHero(
@@ -119,7 +122,14 @@ private fun PhoneHeroCarousel(
     LaunchedEffect(index, idle, items) {
         progress.snapTo(0f)
         if (idle || items.size < 2) return@LaunchedEffect
-        progress.animateTo(1f, tween(HERO_MS, easing = LinearEasing))
+        // animator scale 0 collapses the tween to nothing and the hero flips every frame
+        val started = nowMs()
+        while (true) {
+            val t = ((nowMs() - started).toFloat() / HERO_MS).coerceIn(0f, 1f)
+            progress.snapTo(t)
+            if (t >= 1f) break
+            delay(TICK_MS)
+        }
         index = (index + 1) % items.size
     }
 
@@ -192,7 +202,7 @@ private fun PhoneHeroCarousel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    HeroActions(item, onOpen)
+                    HeroActions(item, onOpen, modifier = Modifier.weight(1f, fill = false))
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -268,27 +278,33 @@ private fun HeroMeta(item: Title, detail: TitleDetail?, scale: Float = 1f) {
 }
 
 @Composable
-private fun HeroActions(item: Title, onOpen: (Title) -> Unit, scale: Float = 1f) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp * scale), verticalAlignment = Alignment.CenterVertically) {
+private fun HeroActions(item: Title, onOpen: (Title) -> Unit, scale: Float = 1f, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            modifier = Modifier.height(42.dp * scale).clip(RoundedCornerShape(21.dp * scale)).background(Color.White)
+            modifier = Modifier.weight(1f, fill = false).height(42.dp * scale).clip(RoundedCornerShape(21.dp * scale)).background(Color.White)
                 .pressClick { onOpen(item) }.padding(horizontal = 22.dp * scale),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(Res.drawable.ic_play_filled), contentDescription = null, tint = Color.Black, modifier = Modifier.size(15.dp * scale))
             Spacer(Modifier.width(7.dp * scale))
-            Text(stringResource(Res.string.common_play), color = Color.Black, fontFamily = WorkSans, fontWeight = FontWeight.Bold, fontSize = 14.sp * scale)
+            Text(
+                stringResource(Res.string.common_play), color = Color.Black, fontFamily = WorkSans, fontWeight = FontWeight.Bold,
+                fontSize = 14.sp * scale, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
         Row(
-            modifier = Modifier.height(42.dp * scale).clip(RoundedCornerShape(21.dp * scale)).background(Color.White.copy(alpha = 0.16f))
+            modifier = Modifier.weight(1f, fill = false).height(42.dp * scale).clip(RoundedCornerShape(21.dp * scale))
+                .background(Color.White.copy(alpha = 0.16f))
                 .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(21.dp * scale))
                 .pressClick { onOpen(item) }.padding(horizontal = 18.dp * scale),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(Res.string.hero_details), color = Color.White, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp * scale,)
+            Text(
+                stringResource(Res.string.hero_details), color = Color.White, fontFamily = WorkSans, fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp * scale, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -325,7 +341,14 @@ private fun TabletBillboard(
     LaunchedEffect(index, idle, items) {
         progress.snapTo(0f)
         if (idle || items.size < 2) return@LaunchedEffect
-        progress.animateTo(1f, tween(HERO_MS, easing = LinearEasing))
+        // animator scale 0 collapses the tween to nothing and the hero flips every frame
+        val started = nowMs()
+        while (true) {
+            val t = ((nowMs() - started).toFloat() / HERO_MS).coerceIn(0f, 1f)
+            progress.snapTo(t)
+            if (t >= 1f) break
+            delay(TICK_MS)
+        }
         index = (index + 1) % items.size
     }
 
@@ -380,7 +403,7 @@ private fun TabletBillboard(
                             overflow = TextOverflow.Ellipsis,)
                     }
                     Spacer(Modifier.height(14.dp * s))
-                    HeroActions(item, onOpen, s)
+                    HeroActions(item, onOpen, s, Modifier.weight(1f, fill = false))
                 }
             }
         }

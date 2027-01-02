@@ -40,6 +40,10 @@ internal class SettingsViewModel(
                 account.saveNotifyPref(mentions = value != 0)
             }
             SettingsKeys.NOTIFY_RELEASES -> push.setReleasesTopic(value != 0)
+            SettingsKeys.APP_LANG -> {
+                dev.phantomwatch.data.DetailCache.clear()
+                dev.phantomwatch.core.AppLocale.reload?.invoke()
+            }
         }
     }
 }

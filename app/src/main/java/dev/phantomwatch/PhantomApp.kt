@@ -18,6 +18,11 @@ import dev.phantomwatch.ui.countryChoiceCode
 class PhantomApp : Application() {
     internal val container: AppContainer by lazy { AppContainer(this) }
 
+    // as good as the language on screen at process start, later switch refreshes it through AppLocale.of
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(dev.phantomwatch.core.AppLocale.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         AppLog.init(this)
@@ -29,7 +34,8 @@ class PhantomApp : Application() {
         TorrentEngine.init(this)
         Log.sink = AppLog::d
         TmdbHost.key = RemoteConfig.tmdbKey()
-        TmdbHost.base = RemoteConfig.tmdbBase()
+        TmdbHost.bases = RemoteConfig.tmdbBases()
+        TmdbHost.base = TmdbHost.bases.first()
         TmdbHost.image = RemoteConfig.tmdbImage()
         Chart.url = BuildConfig.TELEMETRY_URL.removeSuffix("/e")
         Chart.key = BuildConfig.TELEMETRY_KEY

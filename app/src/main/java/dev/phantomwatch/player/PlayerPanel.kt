@@ -53,8 +53,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -111,10 +109,8 @@ import dev.phantomwatch.ui.CloseIcon
 import dev.phantomwatch.ui.CommentIcon
 import dev.phantomwatch.ui.CommentsSheet
 import dev.phantomwatch.ui.Cyan
-import dev.phantomwatch.ui.DownloadMenuIcon
 import dev.phantomwatch.ui.EpisodesScreen
 import dev.phantomwatch.ui.Lilita
-import dev.phantomwatch.ui.MoreIcon
 import dev.phantomwatch.ui.PosterCard
 import dev.phantomwatch.ui.ShareIcon
 import dev.phantomwatch.ui.Slate200
@@ -454,7 +450,6 @@ private fun PlayerInfo(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var moreExpanded by remember { mutableStateOf(false) }
     var freshChip by remember { mutableStateOf(true) }
     LaunchedEffect(episode) {
         freshChip = true
@@ -538,63 +533,12 @@ private fun PlayerInfo(
                 }
                 Spacer(Modifier.weight(1f))
                 InlineReactions(stats, 24.dp, onReactions)
-                Box {
-                    ActionIcon(onClick = { moreExpanded = true }) {
-                        MoreIcon(
-                            contentDescription = stringResource(R.string.player_more_options),
-                            tint = Slate300,
-                            size = 24.dp,
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = moreExpanded,
-                        onDismissRequest = { moreExpanded = false },
-                        shape = RoundedCornerShape(18.dp),
-                    ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(R.string.common_share),
-                                    color = Color.White,
-                                    fontFamily = WorkSans,
-                                    fontSize = 15.sp,
-                                )
-                            },
-                            leadingIcon = {
-                                ShareIcon(
-                                    contentDescription = null,
-                                    tint = Slate300,
-                                    size = 20.dp,
-                                )
-                            },
-                            onClick = {
-                                moreExpanded = false
-                                shareLink(context)
-                            },
-                        )
-                        DropdownMenuItem(
-                            enabled = onDownload != null,
-                            text = {
-                                Text(
-                                    stringResource(R.string.player_download),
-                                    color = if (onDownload != null) Color.White else Slate500,
-                                    fontFamily = WorkSans,
-                                    fontSize = 15.sp,
-                                )
-                            },
-                            leadingIcon = {
-                                DownloadMenuIcon(
-                                    contentDescription = null,
-                                    tint = if (onDownload != null) Slate300 else Slate500,
-                                    size = 20.dp,
-                                )
-                            },
-                            onClick = {
-                                moreExpanded = false
-                                onDownload?.invoke()
-                            },
-                        )
-                    }
+                ActionIcon(onClick = { shareLink(context) }) {
+                    ShareIcon(
+                        contentDescription = stringResource(R.string.common_share),
+                        tint = Slate300,
+                        size = 28.dp,
+                    )
                 }
             }
         }

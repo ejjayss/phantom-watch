@@ -141,6 +141,7 @@ object Push {
     }
 
     fun show(context: Context, title: String, body: String) {
+        val context = AppLocale.of(context)
         val open = Intent(context, MainActivity::class.java)
             .setData(Uri.parse("pw://release"))
             .putExtra(PushOpen.EXTRA, PushOpen.ABOUT)
@@ -187,7 +188,7 @@ object Push {
     }
 
     fun handleComment(context: Context, data: Map<String, String>) {
-        val ctx = context.applicationContext
+        val ctx = AppLocale.of(context.applicationContext)
         if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
         scope.launch {
             val avatar = runCatching { PushArt.avatarFor(ctx, data["avatar"].orEmpty()) }.getOrNull()
@@ -341,7 +342,7 @@ object Push {
     }
 
     fun handleDevMessage(context: Context, data: Map<String, String>) {
-        val ctx = context.applicationContext
+        val ctx = AppLocale.of(context.applicationContext)
         if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
         val viewing = DevChatCache.openThread
         if (viewing != null && (DevChatCache.isDev != true || viewing == data["sender_id"])) return
@@ -376,7 +377,7 @@ object Push {
     }
 
     fun handleAnnouncement(context: Context, data: Map<String, String>) {
-        val ctx = context.applicationContext
+        val ctx = AppLocale.of(context.applicationContext)
         if (!Settings.on(ctx, SettingsKeys.NOTIFY_ALL, true)) return
         scope.launch {
             val imageUrl = data["image_url"].orEmpty()
@@ -428,6 +429,7 @@ object Push {
         title: String,
         rootId: Long,
     ) {
+        val context = AppLocale.of(context)
         val nid = if (rootId > 0L) rootId.toInt() else ID
         val shownTitle = title.ifBlank {
             context.getString(R.string.push_reply_title)

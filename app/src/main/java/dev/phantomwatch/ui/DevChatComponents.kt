@@ -142,14 +142,29 @@ internal class ReactionStore(private val prefs: SharedPreferences) {
 }
 
 private val LocalTz = TimeZone.getDefault()
-private val TimeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-private val MonthDayFormat = SimpleDateFormat("MMM d", Locale.getDefault())
-private val MonthDayYearFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-private val DaysOfWeekUpper = arrayOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
-private val DaysOfWeekTitle = arrayOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 private val timeLabelCache = ConcurrentHashMap<Long, String>()
 private val dayLabelCache = ConcurrentHashMap<Pair<Long, Long>, String>()
 private val daySeparatorCache = ConcurrentHashMap<Pair<Long, Long>, String>()
+
+// the app language changes without a process restart
+private class DateFormats(val locale: Locale) {
+    val time = SimpleDateFormat("h:mm a", locale)
+    val monthDay = SimpleDateFormat("MMM d", locale)
+    val monthDayYear = SimpleDateFormat("MMM d, yyyy", locale)
+    val weekday = SimpleDateFormat("EEE", locale)
+}
+
+private var dateFormats = DateFormats(Locale.getDefault())
+
+private fun currentFormats(): DateFormats {
+    val locale = Locale.getDefault()
+    if (dateFormats.locale == locale) return dateFormats
+    dateFormats = DateFormats(locale)
+    timeLabelCache.clear()
+    dayLabelCache.clear()
+    daySeparatorCache.clear()
+    return dateFormats
+}
 
 private fun todayIndex(): Long = System.currentTimeMillis() / 86_400_000L
 
@@ -163,7 +178,8 @@ internal fun sameDay(a: Long, b: Long): Boolean = isSameDay(a, b)
 
 internal fun formatTimeLabel(timestamp: Long): String =
     timeLabelCache.getOrPut(timestamp) {
-        synchronized(TimeFormat) { TimeFormat.format(Date(timestamp)) }
+        val format = currentFormats().time
+        synchronized(format) { format.format(Date(timestamp)) }
     }
 
 internal fun formatDayLabel(timestamp: Long): String =
@@ -176,12 +192,13 @@ internal fun formatDayLabel(timestamp: Long): String =
             else -> {
                 val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
                 val todayCal = Calendar.getInstance().apply { timeInMillis = now }
+                val formats = currentFormats()
                 if (now - timestamp < 7 * 24 * 3600 * 1000L) {
-                    DaysOfWeekUpper[cal.get(Calendar.DAY_OF_WEEK) - 1]
+                    synchronized(formats.weekday) { formats.weekday.format(Date(timestamp)).uppercase() }
                 } else if (cal.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR)) {
-                    synchronized(MonthDayFormat) { MonthDayFormat.format(Date(timestamp)).uppercase() }
+                    synchronized(formats.monthDay) { formats.monthDay.format(Date(timestamp)).uppercase() }
                 } else {
-                    synchronized(MonthDayYearFormat) { MonthDayYearFormat.format(Date(timestamp)).uppercase() }
+                    synchronized(formats.monthDayYear) { formats.monthDayYear.format(Date(timestamp)).uppercase() }
                 }
             }
         }
@@ -195,7 +212,10 @@ internal fun formatDaySeparator(timestamp: Long): String =
         val dayLabel = when {
             isSameDay(timestamp, now) -> "TODAY"
             isSameDay(timestamp, yesterday) -> "YESTERDAY"
-            else -> DaysOfWeekUpper[cal.get(Calendar.DAY_OF_WEEK) - 1]
+            else -> {
+                val format = currentFormats().weekday
+                synchronized(format) { format.format(Date(timestamp)).uppercase() }
+            }
         }
         val hour = cal.get(Calendar.HOUR)
         val minute = cal.get(Calendar.MINUTE)
@@ -227,8 +247,8 @@ internal fun formatMessageStatus(timestamp: Long, seen: Boolean = false, withSta
         isSameDay(timestamp, now) -> "today"
         isSameDay(timestamp, yesterday) -> "yesterday"
         else -> {
-            val cal = Calendar.getInstance().apply { timeInMillis = timestamp }
-            DaysOfWeekTitle[cal.get(Calendar.DAY_OF_WEEK) - 1]
+            val format = currentFormats().weekday
+            synchronized(format) { format.format(Date(timestamp)) }
         }
     }
     return if (withStatus) "$status $dayLabel" else dayLabel

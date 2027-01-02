@@ -149,6 +149,7 @@ fun WebApp() {
                                     settings = WebSettings.values,
                                     sourcePrefs = false,
                                     logs = false,
+                                    appLanguage = false,
                                     onValue = { key, value -> WebSettings.set(key, value) },
                                     onAction = { action ->
                                         when (action) {

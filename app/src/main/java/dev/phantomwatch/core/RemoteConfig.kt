@@ -97,7 +97,19 @@ object RemoteConfig {
 
     fun tmdbKey(): String = svc("tmdb", "key") ?: BuildConfig.TMDB_API_KEY
 
-    fun tmdbBase(): String = (svc("tmdb", "base") ?: "https://api.themoviedb.org/3").trimEnd('/')
+    fun tmdbBase(): String = (svc("tmdb", "base") ?: "https://api.tmdb.org/3").trimEnd('/')
+
+    fun tmdbBases(): List<String> =
+        parseBases(root.optJSONObject("services")?.optJSONObject("tmdb"), tmdbBase())
+
+    internal fun parseBases(tmdb: JSONObject?, fallback: String): List<String> {
+        val arr = tmdb?.optJSONArray("bases") ?: return listOf(fallback)
+        val out = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            arr.optString(i).trim().trimEnd('/').takeIf { it.isNotEmpty() }?.let(out::add)
+        }
+        return out.distinct().ifEmpty { listOf(fallback) }
+    }
 
     fun tmdbImage(): String = (svc("tmdb", "image") ?: "https://image.tmdb.org/t/p/").trimEnd('/') + "/"
 
