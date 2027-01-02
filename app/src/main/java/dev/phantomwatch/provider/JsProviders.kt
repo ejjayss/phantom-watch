@@ -313,42 +313,45 @@ object JsProviders : ProviderBridge {
                 var lastError = "http"
                 var res: JSONObject? = null
                 for (url in TmdbHost.hostsFor(startUrl)) {
-                    res = try {
-                        val req = JSONObject(reqJson)
-                        val b = Request.Builder().url(url)
-                            .header("User-Agent", Providers.UA)
-                        req.optString("referer").takeIf { it.isNotEmpty() }?.let { b.header("Referer", it) }
-                        req.optJSONObject("headers")?.let { h ->
-                            h.keys().forEach { k -> b.header(k, h.optString(k)) }
-                        }
-                        val method = req.optString("method", "GET").trim().uppercase().ifEmpty { "GET" }
-                        val reqBody = req.optString("body")
-                        val type = req.optString("contentType", "application/json").ifEmpty { "application/json" }
-                        if (method == "GET" || method == "HEAD") b.method(method, null)
-                        else b.method(method, reqBody.toRequestBody(type.toMediaType()))
-                        val sec = req.optLong("timeout", 10).coerceIn(1, 20)
-                        val call = (if (sec > 10) longClient else Http.client).newCall(b.build())
-                        call.timeout().deadline(sec, TimeUnit.SECONDS)
-                        call.execute().use { r ->
-                            val body = r.body?.string().orEmpty()
-                            val host = url.substringAfter("://").substringBefore('/')
-                            if (r.code !in 200..299) AppLog.d("http $host ${r.code}")
-                            TmdbHost.promote(url)
-                            val hs = JSONObject()
-                            r.headers.toMultimap().forEach { (k, v) -> hs.put(k, JSONArray(v)) }
-                            JSONObject().put("code", r.code).put("headers", hs).put("body", body)
-                        }
+                    try {
+                        res = fetch(url, reqJson)
+                        break
                     } catch (e: Exception) {
                         AppLog.d("http ${reqJson.take(80)} ${e.toString().take(80)}")
                         lastError = e.javaClass.simpleName
-                        null
                     }
-                    if (res != null) break
                 }
                 val out = res ?: JSONObject().put("error", lastError)
                 reply(
                     "window.__pwBridge.httpDone(${JSONObject.quote(id)}, ${JSONObject.quote(out.toString())})",
                 )
+            }
+        }
+
+        private fun fetch(url: String, reqJson: String): JSONObject {
+            val req = JSONObject(reqJson)
+            val b = Request.Builder().url(url)
+                .header("User-Agent", Providers.UA)
+            req.optString("referer").takeIf { it.isNotEmpty() }?.let { b.header("Referer", it) }
+            req.optJSONObject("headers")?.let { h ->
+                h.keys().forEach { k -> b.header(k, h.optString(k)) }
+            }
+            val method = req.optString("method", "GET").trim().uppercase().ifEmpty { "GET" }
+            val reqBody = req.optString("body")
+            val type = req.optString("contentType", "application/json").ifEmpty { "application/json" }
+            if (method == "GET" || method == "HEAD") b.method(method, null)
+            else b.method(method, reqBody.toRequestBody(type.toMediaType()))
+            val sec = req.optLong("timeout", 10).coerceIn(1, 20)
+            val call = (if (sec > 10) longClient else Http.client).newCall(b.build())
+            call.timeout().deadline(sec, TimeUnit.SECONDS)
+            return call.execute().use { r ->
+                val body = r.body?.string().orEmpty()
+                val host = url.substringAfter("://").substringBefore('/')
+                if (r.code !in 200..299) AppLog.d("http $host ${r.code}")
+                TmdbHost.promote(url)
+                val hs = JSONObject()
+                r.headers.toMultimap().forEach { (k, v) -> hs.put(k, JSONArray(v)) }
+                JSONObject().put("code", r.code).put("headers", hs).put("body", body)
             }
         }
 
