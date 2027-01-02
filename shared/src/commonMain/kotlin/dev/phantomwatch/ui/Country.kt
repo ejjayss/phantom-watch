@@ -13,17 +13,20 @@ private val Articled = setOf(
     "KY", "MH", "MP", "MV", "NL", "PH", "SB", "SC", "TC", "US", "VA", "VG", "VI",
 )
 
-internal fun countryName(code: String, name: String): String = if (code in Articled) "the $name" else name
+internal fun countryName(code: String, name: String, locale: String = "en"): String =
+    if (locale == "en" && code in Articled) "the $name" else name
 
 // sim country not ui locale, en gb phone in manila still gets ph
 @Composable
 expect fun deviceCountry(): Country
 
+expect fun deviceLanguageTag(): String
+
 // where host without own geo route asks for visitor country, blank means this origin
 object Geo {
     var url: String = ""
 
-    // manual override from settings; state so changing region reloads the home feed
+    // manual override from settings, state so changing region reloads the home feed
     var overrideCode: String by mutableStateOf("")
 }
 

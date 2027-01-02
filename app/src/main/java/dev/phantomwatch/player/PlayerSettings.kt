@@ -436,7 +436,7 @@ private fun RootTrackRows(m: SettingsMenu, p: PageSpec) {
             stringResource(R.string.player_settings_subs),
             if (m.subsOff) stringResource(R.string.player_settings_off)
             else (m.currentSub ?: stringResource(R.string.player_settings_auto)),
-            R.drawable.ic_cc_off,
+            R.drawable.ic_cat_subtitles,
             chevron = true,
             extra = RowExtra(badge = if (p.floating) langPill(m.subs) else null),
         )) {

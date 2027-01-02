@@ -5,8 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -147,11 +149,10 @@ private fun TabIcon(icon: DrawableResource, tint: Color, onBounds: ((Rect) -> Un
 
 @Composable
 private fun TabLabel(label: StringResource, tint: Color) {
-    Text(
+    BasicText(
         stringResource(label),
-        color = tint,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        lineHeight = 14.sp,
+        style = TextStyle(color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
     )
 }

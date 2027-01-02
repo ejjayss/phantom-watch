@@ -155,20 +155,36 @@ abstract class SyncSharedStrings : DefaultTask() {
 
     @TaskAction
     fun sync() {
+        val file = source.get().asFile
+        write(file, outputDir.get().file("values/strings.xml").asFile)
+        // locale folders ride along so R.string stays translated on app side screens
+        file.parentFile.parentFile.listFiles()
+            ?.filter { it.isDirectory && it.name.startsWith("values-") }
+            ?.forEach { dir ->
+                val localized = dir.resolve("strings.xml")
+                if (localized.isFile) {
+                    write(localized, outputDir.get().file("${dir.name}/strings.xml").asFile)
+                }
+            }
+    }
+
+    private fun write(from: java.io.File, out: java.io.File) {
         val blocks = Regex("""<(string|plurals)\b[^>]*>.*?</\1>""", RegexOption.DOT_MATCHES_ALL)
-            .findAll(source.get().asFile.readText())
+            .findAll(from.readText())
             .map { it.value }
             .filter { Regex("""\bname="[^"]+""").containsMatchIn(it) }
             .joinToString("\n")
-        val out = outputDir.get().file("values/strings.xml").asFile
         out.parentFile.mkdirs()
         // compose accepts bare apostrophe, aapt2 reads it as quote
         out.writeText("<resources>\n${blocks.replace("'", "\\'")}\n</resources>\n")
     }
 }
+
 val syncSharedStrings = tasks.register<SyncSharedStrings>("syncSharedStrings") {
     source.set(rootProject.file("shared/src/commonMain/composeResources/values/strings.xml"))
     outputDir.set(layout.buildDirectory.dir("generated/sharedStrings/res"))
+    // the locale folders are read too, a plain input hash on the base file misses them
+    outputs.upToDateWhen { false }
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {

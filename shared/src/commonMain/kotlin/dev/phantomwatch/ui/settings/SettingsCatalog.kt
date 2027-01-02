@@ -4,6 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.painter.Painter
 import dev.phantomwatch.data.SettingsKeys
 import dev.phantomwatch.res.Res
+import dev.phantomwatch.res.app_lang_de
+import dev.phantomwatch.res.app_lang_en
+import dev.phantomwatch.res.app_lang_es
+import dev.phantomwatch.res.app_lang_fr
+import dev.phantomwatch.res.app_lang_hi
+import dev.phantomwatch.res.app_lang_id
+import dev.phantomwatch.res.app_lang_pt
+import dev.phantomwatch.res.app_lang_ru
+import dev.phantomwatch.res.app_lang_system
+import dev.phantomwatch.res.app_lang_tl
 import dev.phantomwatch.res.country_au
 import dev.phantomwatch.res.country_auto
 import dev.phantomwatch.res.country_ca
@@ -35,9 +45,11 @@ import dev.phantomwatch.res.ic_row_caption_bg
 import dev.phantomwatch.res.ic_row_cc
 import dev.phantomwatch.res.ic_row_clock
 import dev.phantomwatch.res.ic_row_countdown
+import dev.phantomwatch.res.ic_row_country
 import dev.phantomwatch.res.ic_row_download
 import dev.phantomwatch.res.ic_row_forward
 import dev.phantomwatch.res.ic_row_globe
+import dev.phantomwatch.res.ic_row_lang
 import dev.phantomwatch.res.ic_row_mention
 import dev.phantomwatch.res.ic_row_message
 import dev.phantomwatch.res.ic_row_open
@@ -64,6 +76,8 @@ import dev.phantomwatch.res.you_about_updates_note
 import dev.phantomwatch.res.you_about_version
 import dev.phantomwatch.res.you_about_whats_new
 import dev.phantomwatch.res.you_about_whats_new_note
+import dev.phantomwatch.res.you_app_lang
+import dev.phantomwatch.res.you_app_lang_note
 import dev.phantomwatch.res.you_library_clear
 import dev.phantomwatch.res.you_library_continue
 import dev.phantomwatch.res.you_library_continue_note
@@ -229,6 +243,7 @@ fun settingsCatalog(
     developer: Boolean = false,
     sourcePrefs: Boolean = true,
     logs: Boolean = true,
+    appLanguage: Boolean = true,
 ): List<SettingCategory> = listOf(
     SettingCategory(
         id = "playback",
@@ -451,11 +466,29 @@ fun settingsCatalog(
         icon = Res.drawable.ic_row_globe,
         title = Res.string.you_section_region,
         blurb = Res.string.you_section_region_blurb,
-        items = listOf(
+        items = listOfNotNull(
+            if (appLanguage) {
+                SettingItem.Choice(
+                    SettingsKeys.APP_LANG,
+                    Res.string.you_app_lang,
+                    Res.drawable.ic_row_lang,
+                    Res.string.you_app_lang_note,
+                    options = listOf(
+                        Res.string.app_lang_system, Res.string.app_lang_en, Res.string.app_lang_ru,
+                        Res.string.app_lang_es, Res.string.app_lang_pt, Res.string.app_lang_fr,
+                        Res.string.app_lang_de, Res.string.app_lang_id, Res.string.app_lang_tl,
+                        Res.string.app_lang_hi,
+                    ),
+                    shortLabels = listOf("auto", "EN", "RU", "ES", "PT", "FR", "DE", "ID", "FIL", "HI"),
+                    default = 0,
+                )
+            } else {
+                null
+            },
             SettingItem.Choice(
                 SettingsKeys.COUNTRY,
                 Res.string.you_region_country,
-                Res.drawable.ic_row_globe,
+                Res.drawable.ic_row_country,
                 Res.string.you_region_country_note,
                 options = listOf(
                     Res.string.country_auto, Res.string.country_ph, Res.string.country_us,

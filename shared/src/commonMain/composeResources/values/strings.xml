@@ -290,4 +290,16 @@
 <string name="you_support_get_phantom">Phantom DL</string>
 <string name="you_support_open_phantom">Open Phantom DL</string>
 <string name="you_support_get_phantom_note">Companion app for downloads</string>
+<string name="you_app_lang">App language</string>
+<string name="you_app_lang_note">Follow the device or pick one yourself</string>
+<string name="app_lang_system">System default</string>
+<string name="app_lang_en" translatable="false">English</string>
+<string name="app_lang_ru" translatable="false">Русский</string>
+<string name="app_lang_es" translatable="false">Español</string>
+<string name="app_lang_pt" translatable="false">Português</string>
+<string name="app_lang_fr" translatable="false">Français</string>
+<string name="app_lang_de" translatable="false">Deutsch</string>
+<string name="app_lang_id" translatable="false">Bahasa Indonesia</string>
+<string name="app_lang_tl" translatable="false">Filipino</string>
+<string name="app_lang_hi" translatable="false">हिन्दी</string>
 </resources>

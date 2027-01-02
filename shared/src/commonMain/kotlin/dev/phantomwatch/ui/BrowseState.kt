@@ -184,7 +184,7 @@ internal suspend fun railOf(def: RailDef, key: String, country: Country): RailSt
     return RailState(def.key, def.title, def.path, r.items, 1, r.totalPages, arg = def.arg, ranked = def.ranked, landscape = def.landscape)
 }
 
-private const val FEED_CACHE_VERSION = 7
+private const val FEED_CACHE_VERSION = 8
 
 internal fun feedTitle(e: JSONObject): Title? {
     val id = e.optString("id")
@@ -251,6 +251,7 @@ class BrowseState {
         val o = runCatching { JSONObject(raw) }.getOrNull() ?: return
         if (o.optInt("v") != FEED_CACHE_VERSION) return
         if (o.optString("c") != country.code) return
+        if (o.optString("l") != TmdbHost.lang) return
         val arr = o.optJSONArray("rails") ?: return
         val defs = railDefs(country).associateBy { it.key }
         val restored = (0 until arr.length()).mapNotNull { i ->
@@ -287,6 +288,7 @@ class BrowseState {
         if (trending.isEmpty() && keep.isEmpty()) return null
         val o = JSONObject().put("v", FEED_CACHE_VERSION)
         o.put("c", country.code)
+        o.put("l", TmdbHost.lang)
         o.put("at", nowMs())
         o.put("trending", JSONArray().also { a -> trending.forEach { a.put(titleJson(it)) } })
         o.put(

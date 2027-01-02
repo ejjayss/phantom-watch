@@ -50,6 +50,10 @@ liability. You are responsible for what you watch and how you use the app.
 It hosts nothing; a stream passes from its source to your screen and nothing
 from it is kept.
 
+### Translations
+
+Russian by ZookeepergameDry2223.
+
 ### License
 
 Phantom Watch is free software under [AGPL-3.0](LICENSE). Use it, study it,

@@ -1,5 +1,6 @@
 package dev.phantomwatch.core
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +36,20 @@ class RemoteConfigTest {
         assertTrue(RemoteConfig.acceptsRemote(14, 14))
         assertTrue(RemoteConfig.acceptsRemote(14, 15))
         assertFalse(RemoteConfig.acceptsRemote(14, 13))
+    }
+
+    @Test
+    fun basesAreTrimmedAndDeduped() {
+        val tmdb = JSONObject().put("bases", JSONArray().put("https://a/3/").put("https://b/3").put("https://a/3"))
+        assertEquals(listOf("https://a/3", "https://b/3"), RemoteConfig.parseBases(tmdb, "https://fallback/3"))
+    }
+
+    @Test
+    fun basesFallBackToTheSingleBase() {
+        assertEquals(listOf("https://fallback/3"), RemoteConfig.parseBases(JSONObject(), "https://fallback/3"))
+        assertEquals(listOf("https://fallback/3"), RemoteConfig.parseBases(null, "https://fallback/3"))
+        val empty = JSONObject().put("bases", JSONArray())
+        assertEquals(listOf("https://fallback/3"), RemoteConfig.parseBases(empty, "https://fallback/3"))
     }
 
     @Test
